@@ -260,10 +260,17 @@ fun ChatScreen(conversation: String) {
                         tr("Notifications for this chat"))
                 }
                 org.highbridge.app.ui.HbDropdownMenu(bell, { bell = false }) {
-                    listOf("ALL" to "Every message", "MENTIONS" to "Only when someone @mentions me", "NONE" to "Off (SOS still alerts)").forEach { (k, label) ->
-                        androidx.compose.material3.DropdownMenuItem({ Text((if (notifyLevel == k) "✓ " else "") + tr(label)) },
-                            { app.prefs.setNotifyLevel(conversation, k); notifyLevel = k; bell = false })
+                    val isCh = org.highbridge.app.data.NotifySettings.isChannel(conversation)
+                    val explicit = app.prefs.notifyLevelSet(conversation)
+                    (listOf("ALL" to "Every message") + (if (isCh) listOf("MENTIONS" to "Only when someone @mentions me") else emptyList()) +
+                        listOf("NONE" to "Off (SOS still alerts)", "DEFAULT" to "Use my default")).forEach { (k, label) ->
+                        val chosen = if (k == "DEFAULT") explicit == null else explicit == k
+                        androidx.compose.material3.DropdownMenuItem({ Text((if (chosen) "✓ " else "") + tr(label)) },
+                            { app.prefs.setNotifyLevel(conversation, k); notifyLevel = app.prefs.notifyLevel(conversation); bell = false })
                     }
+                    androidx.compose.material3.HorizontalDivider()
+                    androidx.compose.material3.DropdownMenuItem({ Text(tr("Sound and more…")) },
+                        { bell = false; nav.navigate("notifications") })
                 }
             }
             if (target.toNodeId == null) ChannelActions(target.protocol, target.channel, title)

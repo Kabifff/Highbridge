@@ -1,0 +1,4 @@
+New: Settings › Notifications lets you customize every notification.
+- Turn direct messages, channel messages, mentions, SOS, geofence alerts, shared waypoints and automations on or off, each with its own Android sound and vibration
+- Defaults for new channels and DMs, plus a level and sound for each chat
+- Quiet hours (SOS can still ring) and hiding message text on the lock screen

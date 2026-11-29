@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.6.0 (November 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.6.2 (November 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 ## Meshtastic (official Android app)
 
@@ -12,7 +12,7 @@ as of version 0.6.0 (November 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 | Replies and emoji reactions | ✓ | |
 | Quick replies / canned messages | ✓ | Radio canned messages editable too |
 | Message search, resend failed, delete | ✓ | |
-| Notifications: per-chat levels, @mentions, reply and mark read from the notification | ✓ | |
+| Notifications: every kind customizable (DMs, channels, mentions, SOS, geofences, waypoints, automations), per-chat level and sound, quiet hours, lock-screen privacy, reply and mark read from the notification | ✓ | |
 | Node list, favorites, ignore (synced to radio) | ✓ | |
 | Node detail: signal, hops, battery, altitude, telemetry graphs | ✓ | Battery, voltage, channel use, temperature |
 | Traceroute and traceroute history | ✓ | Also drawn on the map |

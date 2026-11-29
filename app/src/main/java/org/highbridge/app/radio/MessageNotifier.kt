@@ -28,7 +28,8 @@ object MessageNotifier {
     const val ACTION_READ = "org.highbridge.MARK_READ"
 
     @SuppressLint("MissingPermission")
-    fun show(ctx: Context, conv: String, lines: List<Pair<String, String>>) {
+    fun show(ctx: Context, conv: String, lines: List<Pair<String, String>>, channelId: String = RadioManager.CH_MESSAGES,
+             silent: Boolean = false, hideOnLock: Boolean = false) {
         val id = conv.hashCode()
         val me = Person.Builder().setName("You").build()
         val style = NotificationCompat.MessagingStyle(me).setConversationTitle(if (conv.contains(":ch:")) titleOf(conv) else null)
@@ -47,10 +48,16 @@ object MessageNotifier {
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).setAllowGeneratedReplies(true).build()
         val read = NotificationCompat.Action.Builder(R.drawable.ic_stat_highbridge, "Mark as read", readPi)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build()
-        val n = NotificationCompat.Builder(ctx, RadioManager.CH_MESSAGES).setSmallIcon(R.drawable.ic_stat_highbridge)
+        val n = NotificationCompat.Builder(ctx, channelId).setSmallIcon(R.drawable.ic_stat_highbridge)
             .setStyle(style).setContentIntent(open).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .addAction(reply).addInvisibleAction(read)
-            .setSilent(HighbridgeApp.instance.prefs.messageTune.value.isNotBlank())   // the chosen tune plays instead
+            .setSilent(silent)   // quiet hours, a silent chat, or a ringtone that plays instead
+            .apply {
+                // On a locked phone, show only that a message came in.
+                if (hideOnLock) setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(
+                    NotificationCompat.Builder(ctx, channelId).setSmallIcon(R.drawable.ic_stat_highbridge)
+                        .setContentTitle("New mesh message").setCategory(NotificationCompat.CATEGORY_MESSAGE).build())
+            }
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(id, n) }
     }

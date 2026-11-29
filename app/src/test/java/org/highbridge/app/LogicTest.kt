@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.app
 
+import org.highbridge.app.data.NotifySettings as NS
+import org.highbridge.app.data.NotifyKind as K
 import org.highbridge.core.protocol.*
 import org.highbridge.core.media.*
 import org.highbridge.feature.bridge.*
@@ -352,6 +354,33 @@ fun everything() = runBlocking {
     check("Automations save and load", Automations.load(saved) == listOf(kw, daily) && Automations.load("garbage").isEmpty())
     check("Accent themes: twelve, all distinct", org.highbridge.app.ui.theme.Accent.entries.size == 12 &&
         org.highbridge.app.ui.theme.Accent.entries.map { it.light }.toSet().size == 12)
+
+    // 0.6.2: notification settings
+    run {
+        val d = NS()
+        check("Notify: a DM notifies as a direct message", NS.kindForMessage(d, false, "ALL", false, false) == K.DM)
+        check("Notify: a channel message notifies as a channel message", NS.kindForMessage(d, true, "ALL", false, false) == K.CHANNEL)
+        check("Notify: a mention gets the mentions kind", NS.kindForMessage(d, true, "ALL", true, false) == K.MENTION)
+        check("Notify: mentions-only chats skip other messages", NS.kindForMessage(d, true, "MENTIONS", false, false) == null &&
+            NS.kindForMessage(d, true, "MENTIONS", true, false) == K.MENTION)
+        check("Notify: muted chats stay quiet, but SOS gets through", NS.kindForMessage(d, true, "NONE", true, false) == null &&
+            NS.kindForMessage(d, true, "NONE", false, true) == K.SOS)
+        val noCh = d.with(K.CHANNEL, false)
+        check("Notify: mentions still come through with channel messages off", NS.kindForMessage(noCh, true, "ALL", false, false) == null &&
+            NS.kindForMessage(noCh, true, "ALL", true, false) == K.MENTION)
+        check("Notify: mentions off falls back to channel messages", NS.kindForMessage(d.with(K.MENTION, false), true, "ALL", true, false) == K.CHANNEL)
+        check("Notify: SOS can be turned off", NS.kindForMessage(d.with(K.SOS, false), false, "ALL", false, true) == null)
+        check("Notify: DMs off", NS.kindForMessage(d.with(K.DM, false), false, "ALL", false, false) == null)
+        val q = d.copy(quietOn = true, quietFrom = 22 * 60, quietTo = 7 * 60)
+        check("Quiet hours cross midnight", q.inQuietHours(23 * 60) && q.inQuietHours(3 * 60) && !q.inQuietHours(12 * 60) && !q.inQuietHours(7 * 60))
+        check("Quiet hours in the day", d.copy(quietOn = true, quietFrom = 9 * 60, quietTo = 17 * 60).let { it.inQuietHours(10 * 60) && !it.inQuietHours(18 * 60) })
+        check("Quiet hours let SOS through unless told not to", !NS.quietFor(q, K.SOS, 60) && NS.quietFor(q, K.DM, 60) &&
+            NS.quietFor(q.copy(quietLetSos = false), K.SOS, 60) && !NS.quietFor(d, K.DM, 60))
+        val full = d.with(K.WAYPOINT, false).with(K.GEOFENCE, false).copy(defaultChannel = "MENTIONS", defaultDm = "NONE", hideOnLockScreen = true,
+            quietOn = true, quietFrom = 21 * 60 + 30, quietTo = 6 * 60, quietLetSos = false)
+        check("Notification settings save and load", NS.fromJson(full.toJson()) == full && NS.fromJson("nonsense") == NS() && NS.fromJson(null) == NS())
+        check("Notification channel IDs are unique", K.entries.map { it.channelId }.toSet().size == K.entries.size)
+    }
 
     coroutineContext.cancelChildren()
     println(if (fails == 0) "ALL PASSED" else "$fails FAILED")

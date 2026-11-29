@@ -218,6 +218,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         composable("licenses") { LicensesScreen() }
                         composable("mtsettings") { org.highbridge.app.ui.screens.MeshtasticSettingsScreen() }
                         composable("mtremote/{n}") { b -> org.highbridge.app.ui.screens.MeshtasticSettingsScreen(Uri.decode(b.arguments?.getString("n") ?: "")) }
+                        composable("notifications") { org.highbridge.app.ui.screens.NotificationsScreen() }
                         composable("wardrive") { org.highbridge.app.ui.screens.WardriveScreen() }
                         composable("search") { org.highbridge.app.ui.screens.SearchScreen() }
                         composable("discover") { org.highbridge.app.ui.screens.DiscoverScreen() }

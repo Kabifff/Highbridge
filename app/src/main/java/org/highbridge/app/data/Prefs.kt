@@ -109,10 +109,30 @@ class Prefs(ctx: Context) {
     fun setWardriveHideM(v: Int) { wardriveHideM.value = v; save { putInt("wdHideM", v) } }
     fun setWardriveAsked(v: Boolean) { wardriveAsked.value = v; save { putBoolean("wdAsked", v) } }
     fun setMcRegion(v: String) { mcRegion.value = v; save { putString("mcRegion", v) } }
-    fun notifyLevel(conv: String): String = notifyLevels.value.lineSequence().firstOrNull { it.startsWith("$conv=") }?.substringAfter('=') ?: "ALL"
+    /** This chat's own level, or null if it follows the default for its kind of chat. */
+    fun notifyLevelSet(conv: String): String? = notifyLevels.value.lineSequence().firstOrNull { it.startsWith("$conv=") }?.substringAfter('=')
+    fun notifyLevel(conv: String): String = notifyLevelSet(conv)
+        ?: notifySettings.value.let { if (NotifySettings.isChannel(conv)) it.defaultChannel else it.defaultDm }
+    /** "ALL", "MENTIONS" or "NONE"; "DEFAULT" goes back to following the default. */
     fun setNotifyLevel(conv: String, level: String) {
-        val v = (notifyLevels.value.lineSequence().filter { it.isNotBlank() && !it.startsWith("$conv=") } + if (level == "ALL") emptySequence() else sequenceOf("$conv=$level")).joinToString("\n")
+        val v = (notifyLevels.value.lineSequence().filter { it.isNotBlank() && !it.startsWith("$conv=") } + if (level == "DEFAULT") emptySequence() else sequenceOf("$conv=$level")).joinToString("\n")
         notifyLevels.value = v; save { putString("notifyLevels", v) }
+    }
+
+    /** How notifications behave overall (see [NotifySettings]). */
+    val notifySettings = state(NotifySettings.fromJson(sp.getString("notifySettings", null)))
+    fun setNotifySettings(v: NotifySettings) { notifySettings.value = v; save { putString("notifySettings", v.toJson()) } }
+
+    /** Per-chat sounds, as conv=tune lines: a ringtone (RTTTL) or SILENT. Chats not listed use the message sound. */
+    val notifyTunes = state(sp.getString("notifyTunes", "") ?: "")
+    fun restoreNotifyLines(levels: String, tunes: String) {
+        notifyLevels.value = levels; notifyTunes.value = tunes
+        save { putString("notifyLevels", levels); putString("notifyTunes", tunes) }
+    }
+    fun notifyTune(conv: String): String? = notifyTunes.value.lineSequence().firstOrNull { it.startsWith("$conv=") }?.substringAfter('=')
+    fun setNotifyTune(conv: String, tune: String) {
+        val v = (notifyTunes.value.lineSequence().filter { it.isNotBlank() && !it.startsWith("$conv=") } + if (tune.isBlank()) emptySequence() else sequenceOf("$conv=$tune")).joinToString("\n")
+        notifyTunes.value = v; save { putString("notifyTunes", v) }
     }
     /** "BLE|MESHTASTIC|AA:BB:..." or "USB|AUTO|vid:pid", used to reconnect after a reboot. */
     fun rememberDevice(entry: String) {

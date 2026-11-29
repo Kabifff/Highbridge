@@ -45,6 +45,8 @@ import org.highbridge.app.pro.AirtimeMonitor
 import org.highbridge.app.pro.AtakCotBridge
 import org.highbridge.app.pro.GeofenceRules
 import org.highbridge.app.pro.Automations
+import org.highbridge.app.data.NotifyKind
+import org.highbridge.app.data.NotifySettings
 import org.highbridge.app.pro.Geo
 import org.highbridge.app.rns.ReticulumSupport
 import org.highbridge.core.media.LoRaImageCompressor
@@ -395,7 +397,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                 if (e.deleted) dao.deleteWaypoint(key) else {
                     val isNew = dao.waypointNow(key) == null
                     dao.upsertWaypoint(WaypointEntity(key, proto, e.id, e.name, e.description, e.lat, e.lon, e.icon, e.expireMs, e.fromId, System.currentTimeMillis()))
-                    if (isNew) notify("Waypoint: ${e.name.ifBlank { "pin" }}", "Shared by ${dao.node("$proto:${e.fromId}")?.shortName ?: e.fromId}", "wp$key".hashCode())
+                    if (isNew) notify("Waypoint: ${e.name.ifBlank { "pin" }}", "Shared by ${dao.node("$proto:${e.fromId}")?.shortName ?: e.fromId}", "wp$key".hashCode(), NotifyKind.WAYPOINT)
                 }
             }
             is RadioEvent.RxLog -> {}
@@ -456,7 +458,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             val was = fenceState.put(k, inside)
             if (was != null && was != inside && (inside || g.alertOnExit)) {
                 val what = "$name ${if (inside) "entered" else if (kind == GeofenceRules.Kind.TRAIL) "drifted off" else "left"} ${g.name}"
-                notify("Geofence: ${g.name}", what, "fence$k".hashCode())
+                notify("Geofence: ${g.name}", what, "fence$k".hashCode(), NotifyKind.GEOFENCE)
                 fireAutomations(automationRules().filter { it.enabled && it.trigger == Automations.Trigger.GEOFENCE && System.currentTimeMillis() - it.lastRunMs >= 60_000 },
                     Automations.Event(name, what, nodeKey.substringBefore(':'), nodeKey = nodeKey))
             }
@@ -555,7 +557,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                 Automations.Action.CHECKIN -> "checked in on " + broadcastStatus(false).joinToString().ifBlank { error("No radio connected") }
                 Automations.Action.WEBHOOK -> withContext(Dispatchers.IO) { Automations.postWebhook(r.target.trim(), r, e.copy(text = e.text.ifBlank { text }), ifttt = false).getOrThrow() }.let { "web address answered $it" }
                 Automations.Action.IFTTT -> withContext(Dispatchers.IO) { Automations.postWebhook(Automations.iftttUrl(r.target), r, e.copy(text = e.text.ifBlank { text }), ifttt = true).getOrThrow() }.let { "IFTTT answered $it" }
-                Automations.Action.NOTIFY -> { notify(r.name, text.ifBlank { e.text }, "auto${r.id}".hashCode()); "notification shown" }
+                Automations.Action.NOTIFY -> { notify(r.name, text.ifBlank { e.text }, "auto${r.id}".hashCode(), NotifyKind.AUTOMATION); "notification shown" }
             }
         }
         val line = "%tR %s: %s".format(java.util.Date(), r.name, result.fold({ it }, { "failed (${it.message})" }))
@@ -858,11 +860,17 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     // ------------------------------------------------------------------ notifications
 
+    /** One Android channel per kind of notification, so each can have its own sound, vibration and pop-up in Android's settings. */
     private fun createNotificationChannels() {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH_MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH))
-        nm.createNotificationChannel(NotificationChannel(CH_ALERTS, "Alerts (geofence, SOS)", NotificationManager.IMPORTANCE_HIGH))
+        NotifyKind.entries.forEach { k ->
+            // Names follow the app's language, so Android's settings show them the same way.
+            nm.createNotificationChannel(NotificationChannel(k.channelId, org.highbridge.app.ui.tr(k.label),
+                if (k.high) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT).apply { description = org.highbridge.app.ui.tr(k.about) })
+        }
     }
+
+    private fun minuteNow() = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
 
     /** True if [text] mentions you: "@[Your name]" (MeshCore style) or "@yourname". */
     fun mentionsMe(text: String): Boolean {
@@ -874,20 +882,33 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     private val recentByConv = java.util.concurrent.ConcurrentHashMap<String, MutableList<Pair<String, String>>>()
 
     private fun notifyMessage(conv: String, from: String, text: String) {
-        val sos = SOS.containsMatchIn(text)
-        val level = prefs.notifyLevel(conv)
-        if (!sos && (level == "NONE" || (level == "MENTIONS" && !mentionsMe(text)))) return
-        if (sos) { notify("SOS from $from", text, conv.hashCode(), CH_ALERTS, conv); return }
+        val settings = prefs.notifySettings.value
+        val isCh = NotifySettings.isChannel(conv)
+        val kind = NotifySettings.kindForMessage(settings, isCh, prefs.notifyLevel(conv),
+            mentionsMe = isCh && mentionsMe(text), sos = SOS.containsMatchIn(text)) ?: return
+        val quiet = NotifySettings.quietFor(settings, kind, minuteNow())
+        if (kind == NotifyKind.SOS) { notify("SOS from $from", text, conv.hashCode(), kind, conv); return }
+        // This chat's sound, else the message sound. A ringtone plays instead of the system sound.
+        val tune = prefs.notifyTune(conv) ?: prefs.messageTune.value
         // Messaging-style notification with Reply and Mark as read, which phones, watches and Android Auto all understand.
         val lines = recentByConv.getOrPut(conv) { mutableListOf() }.apply { add(from to text); while (size > 6) removeAt(0) }
-        MessageNotifier.show(ctx, conv, lines.toList())
-        playMessageTune()
+        MessageNotifier.show(ctx, conv, lines.toList(), kind.channelId, silent = quiet || tune.isNotBlank(), hideOnLock = settings.hideOnLockScreen)
+        if (!quiet && tune != NotifySettings.SILENT) playMessageTune(tune)
     }
 
-    /** The phone's message tune, if one is chosen, only when the ringer is on (not silent or vibrate). */
-    private fun playMessageTune() {
-        val tune = prefs.messageTune.value
-        if (tune.isBlank()) return
+    /** Shows a sample of one kind of notification, from the Notifications screen. */
+    fun testNotification(kind: NotifyKind) {
+        if (kind == NotifyKind.DM || kind == NotifyKind.CHANNEL || kind == NotifyKind.MENTION) {
+            val conv = if (kind == NotifyKind.DM) "TEST:dm" else "TEST:ch:0"
+            val text = if (kind == NotifyKind.MENTION) "@${prefs.displayName.value.ifBlank { "you" }} this is a test" else "This is a test notification"
+            MessageNotifier.show(ctx, conv, listOf("Highbridge" to text), kind.channelId, silent = false,
+                hideOnLock = prefs.notifySettings.value.hideOnLockScreen)
+        } else notify(kind.label, "This is a test notification", "test${kind.name}".hashCode(), kind, respectSettings = false)
+    }
+
+    /** A ringtone for a new message, only when the ringer is on (not silent or vibrate). */
+    private fun playMessageTune(tune: String) {
+        if (tune.isBlank() || tune == NotifySettings.SILENT) return
         val am = ctx.getSystemService(android.media.AudioManager::class.java)
         if (am.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return
         scope.launch { org.highbridge.app.pro.Rtttl.play(tune, android.media.AudioAttributes.USAGE_NOTIFICATION) }
@@ -897,14 +918,21 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     fun clearNotification(conv: String) { recentByConv.remove(conv); NotificationManagerCompat.from(ctx).cancel(conv.hashCode()) }
 
     @SuppressLint("MissingPermission")
-    private fun notify(title: String, text: String, id: Int, channel: String = CH_ALERTS, conversation: String? = null) {
+    private fun notify(title: String, text: String, id: Int, kind: NotifyKind, conversation: String? = null, respectSettings: Boolean = true) {
+        val settings = prefs.notifySettings.value
+        if (respectSettings && !settings.on(kind)) return
+        val quiet = respectSettings && NotifySettings.quietFor(settings, kind, minuteNow())
+        val channel = kind.channelId
         val intent = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             conversation?.let { putExtra("conversation", it) }
         }
         val pi = PendingIntent.getActivity(ctx, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_stat_highbridge).setContentTitle(title).setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(pi).build()
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(pi).setSilent(quiet)
+            .apply { if (settings.hideOnLockScreen) setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_stat_highbridge).setContentTitle(kind.label).build()) }
+            .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(id, n) }
     }
 

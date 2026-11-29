@@ -124,6 +124,11 @@ fun SettingsScreen() {
         HbHeader(tr("Settings"), "Highbridge ${BuildConfig.VERSION_NAME}", onBack = { nav.popBackStack() })
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             HbCard {
+                Text(tr("Notifications"), fontWeight = FontWeight.Bold)
+                Text(tr("Direct messages, channels, mentions, SOS, quiet hours, sounds and each chat"), fontSize = 13.sp)
+                Button(onClick = { nav.navigate("notifications") }) { Text(tr("Customize notifications")) }
+            }
+            HbCard {
                 Text(tr("Your name on the mesh"), fontWeight = FontWeight.Bold)
                 OutlinedTextField(nameDraft, { nameDraft = it.take(39) }, Modifier.fillMaxWidth(), singleLine = true)
                 Button(onClick = {
@@ -249,6 +254,9 @@ object Backup {
             put("geofences", JSONArray(dao.activeGeofences().map { g -> JSONObject(mapOf("name" to g.name, "kind" to g.kind, "points" to g.points, "radiusM" to g.radiusM, "nodeKey" to g.nodeKey)) }))
             put("displayName", app.prefs.displayName.value)
             put("region", app.prefs.region.value.code)
+            put("notify", app.prefs.notifySettings.value.toJson())
+            put("notifyLevels", app.prefs.notifyLevels.value)
+            put("notifyTunes", app.prefs.notifyTunes.value)
         }.toString()
     }
 
@@ -266,6 +274,8 @@ object Backup {
             points = g.getString("points"), radiusM = g.getDouble("radiusM"), nodeKey = g.optString("nodeKey").ifBlank { null }.takeIf { it != "null" })) } }
         o.optString("displayName").takeIf { it.isNotBlank() }?.let { app.prefs.setDisplayName(it) }
         org.highbridge.core.protocol.MeshtasticRegion.fromCode(o.optInt("region", 0))?.let { app.prefs.setRegion(it) }
+        o.optString("notify").takeIf { it.isNotBlank() }?.let { app.prefs.setNotifySettings(org.highbridge.app.data.NotifySettings.fromJson(it)) }
+        if (o.has("notifyLevels")) app.prefs.restoreNotifyLines(o.optString("notifyLevels"), o.optString("notifyTunes"))
     }
 }
 
