@@ -24,14 +24,27 @@ import org.highbridge.app.radio.RadioManager
 import org.highbridge.core.protocol.PowerProfile
 
 /**
- * GPS without Google Play Services: Fast (35 s, recommended) or Battery Saving (5 min), with the
+ * GPS without Google Play Services: Fast (35 s, recommended) through Ultra Eco (15 min), with the
  * distance filter from the power profile. Uses Android's own fused provider on Android 12+.
  */
 class LocationScheduler(private val ctx: Context, private val prefs: Prefs, private val radios: RadioManager) {
     private val lm = ctx.getSystemService(LocationManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var running = false
-    private val listener = LocationListener { l: Location -> radios.onLocation(l.latitude, l.longitude, if (l.hasAltitude()) l.altitude else null) }
+
+    /** What the GPS is doing: satellites seen and used, accuracy, and when the last fix came in. */
+    data class GpsStatus(val satsInView: Int = 0, val satsUsed: Int = 0, val accuracyM: Float? = null, val lastFixMs: Long = 0, val provider: String = "")
+    val status = MutableStateFlow(GpsStatus())
+
+    private val listener = LocationListener { l: Location ->
+        status.value = status.value.copy(accuracyM = if (l.hasAccuracy()) l.accuracy else null, lastFixMs = System.currentTimeMillis(), provider = l.provider ?: "")
+        radios.onLocation(l.latitude, l.longitude, if (l.hasAltitude()) l.altitude else null)
+    }
+    private val gnss = object : android.location.GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(s: android.location.GnssStatus) {
+            status.value = status.value.copy(satsInView = s.satelliteCount, satsUsed = (0 until s.satelliteCount).count { s.usedInFix(it) })
+        }
+    }
 
     private var started = false
 
@@ -40,22 +53,29 @@ class LocationScheduler(private val ctx: Context, private val prefs: Prefs, priv
         if (started) return
         started = true
         scope.launch {
-            combine(prefs.locationMode, prefs.powerProfile) { m, p -> m to p }.collect { (mode, profile) ->
+            runCatching { lm.registerGnssStatusCallback(gnss, android.os.Handler(Looper.getMainLooper())) }
+            combine(prefs.locationMode, prefs.powerProfile, radios.trackRecording) { m, p, rec -> Triple(m, p, rec) }.collect { (mode, profile, recording) ->
                 stopUpdates()
                 val provider = when {
                     Build.VERSION.SDK_INT >= 31 && lm.allProviders.contains(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
                     lm.allProviders.contains(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
                     else -> LocationManager.NETWORK_PROVIDER
                 }
-                val interval = if (profile == PowerProfile.ULTRA_LOW_POWER) maxOf(mode.intervalMs, profile.locationMode.intervalMs) else mode.intervalMs
+                val interval = when {
+                    recording -> TRACK_INTERVAL_MS   // a recorded track needs frequent fixes; points are kept every 10 m moved
+                    profile == PowerProfile.ULTRA_LOW_POWER -> maxOf(mode.intervalMs, profile.locationMode.intervalMs)
+                    else -> mode.intervalMs
+                }
                 runCatching {
-                    lm.requestLocationUpdates(provider, interval, profile.minDistanceMeters, listener, Looper.getMainLooper())
+                    lm.requestLocationUpdates(provider, interval, if (recording) 0f else profile.minDistanceMeters, listener, Looper.getMainLooper())
                     lm.getLastKnownLocation(provider)?.let { listener.onLocationChanged(it) }
                     running = true
                 }
             }
         }
     }
+
+    companion object { const val TRACK_INTERVAL_MS = 10_000L }
 
     private fun stopUpdates() { if (running) runCatching { lm.removeUpdates(listener) }; running = false }
 }

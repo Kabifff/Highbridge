@@ -382,6 +382,31 @@ fun everything() = runBlocking {
         check("Notification channel IDs are unique", K.entries.map { it.channelId }.toSet().size == K.entries.size)
     }
 
+    // 0.6.3: suggestions, Morse key, GPS modes, location precision
+    run {
+        val G = org.highbridge.app.pro.Geo
+        val (fl, fo) = G.fuzz(44.95123, -93.10456, 500)
+        check("Location precision: rounded to within the chosen distance", G.distanceM(44.95123, -93.10456, fl, fo) <= 500 * 0.75)
+        check("Location precision: same spot, same answer", G.fuzz(44.95123, -93.10456, 500) == G.fuzz(44.95124, -93.10457, 500))
+        check("Location precision: exact leaves it alone", G.fuzz(44.95123, -93.10456, 0) == (44.95123 to -93.10456))
+        check("Location precision: nearby spots in one square share a position", G.fuzz(44.9501, -93.1001, 5000) == G.fuzz(44.9502, -93.1002, 5000))
+        val wp = org.highbridge.app.pro.WordPredictor.seeded()
+        repeat(3) { wp.learn("Heading to Mississippi Market for coffee", 2.0) }
+        check("Suggestions finish the word", wp.suggest("Heading to Miss").firstOrNull() == "Mississippi")
+        check("Suggestions guess the next word", wp.suggest("Heading to Mississippi ").firstOrNull() == "Market")
+        check("Suggestions start from common phrases", wp.suggest("").isNotEmpty() && wp.suggest("Copy ").contains("that"))
+        check("Suggestions complete @names", wp.suggest("hi @Ir", listOf("IrvinePark", "Highbridge")) == listOf("@IrvinePark"))
+        check("Choosing a suggestion", wp.apply("Heading to Miss", "Mississippi") == "Heading to Mississippi " && wp.apply("Copy ", "that") == "Copy that ")
+        val mk = org.highbridge.app.pro.MorseKeying(100.0)
+        mk.press(90); mk.press(320)   // · –
+        check("Morse key: short is a dot, long a dash", mk.pattern == ".-" && mk.finishLetter() == "A" && mk.finishLetter() == null)
+        mk.add('-'); mk.add('-'); mk.add('-')
+        check("Morse buttons", mk.finishLetter() == "O")
+        mk.add('.'); mk.add('.'); mk.add('.'); mk.add('.'); mk.add('.'); mk.add('.'); mk.add('.')
+        check("Morse: unknown pattern is ?", mk.finishLetter() == "?")
+        check("GPS modes run fast to ultra eco", org.highbridge.core.protocol.LocationUpdateMode.entries.map { it.intervalSeconds } == listOf(35, 60, 120, 300, 900))
+    }
+
     coroutineContext.cancelChildren()
     println(if (fails == 0) "ALL PASSED" else "$fails FAILED")
     org.junit.Assert.assertEquals(0, fails)

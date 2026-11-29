@@ -113,7 +113,7 @@ fun AprsScreen() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { scope.launch {
                         val loc = me ?: return@launch ctx.toast(tr("Waiting for your location"))
-                        ctx.toast(aprs.sendPosition(loc.first, loc.second, app.radios.myAltitudeM.value?.toInt()).exceptionOrNull()?.message ?: tr("Position sent"))
+                        ctx.toast(app.radios.sharedPosition(loc.first, loc.second).let { (la, lo) -> aprs.sendPosition(la, lo, app.radios.myAltitudeM.value?.toInt()) }.exceptionOrNull()?.message ?: tr("Position sent"))
                     } }, enabled = aprs.canTransmit) { Text(tr("Beacon now")) }
                     TextButton(onClick = { scope.launch { app.radios.disconnect(ProtocolType.APRS) } }) { Text(tr("Disconnect")) }
                 }

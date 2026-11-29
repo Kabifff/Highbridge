@@ -403,13 +403,18 @@ fun TracksScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val ids by app.db.dao().trackIds().collectAsState(emptyList())
-    var recording by remember { mutableStateOf(app.radios.recordingTrackId != null) }
+    val recording by app.radios.trackRecording.collectAsState()
+    val stats by app.radios.trackStats.collectAsState()
+    val metric by app.prefs.metric.collectAsState()
     LazyColumn(Modifier.fillMaxSize()) {
         item { HbHeader(tr("GPX tracks"), tr("Record and export GPX 1.1"), onBack = { nav.popBackStack() }) }
         item {
             Column(Modifier.padding(20.dp)) {
-                Button(onClick = { if (recording) app.radios.stopTrack() else app.radios.startTrack(); recording = !recording }) { Text(if (recording) "Stop recording" else "Start recording") }
-                Text(tr("Points are saved at your GPS interval (Settings › Location)."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { if (recording) app.radios.stopTrack() else app.radios.startTrack() }) { Text(tr(if (recording) "Stop recording" else "Start recording")) }
+                if (recording) Text(tr("Recording") + ": ${stats.first} " + tr("points") + " · " +
+                    (if (metric) "%.2f km".format(stats.second / 1000) else "%.2f mi".format(stats.second / 1609.344)), fontWeight = FontWeight.Bold)
+                Text(tr("While recording, the GPS checks every 10 seconds and saves a point each time you've moved 10 m (33 ft), so standing still doesn't fill the track. Restarting the app ends the recording."),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         items(ids) { id ->

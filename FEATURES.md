@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.6.2 (November 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.6.3 (November 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 ## Meshtastic (official Android app)
 
@@ -102,6 +102,13 @@ as of version 0.6.2 (November 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 | Watch app | - | ✓ Wear OS, free (Google Play edition) |
 | Line of sight over terrain | - | ✓ Free, with Fresnel zone |
 | Cloud sync | - | Encrypted backup file instead |
+| Predictive text, word completion | - | ✓ Free, learns from your own chats on the phone |
+| Morse code input with sidetone | - | ✓ Free |
+| GPS duty-cycle modes (Fast to Ultra Eco) | - | ✓ Free, five modes |
+| GPS location precision / privacy | - | ✓ Free, exact to ~5 km |
+| GPS track recording (point per 10 m moved), GPX | - | ✓ Free |
+| Power saving | - | ✓ Free: phone power profiles and radio power-saving settings |
+| Extra languages | - | English, Spanish and Norwegian, free |
 
 ## Only in Highbridge
 

@@ -12,6 +12,20 @@ object Geo {
     private const val R = 6_371_000.0
     private fun rad(d: Double) = Math.toRadians(d)
 
+    /**
+     * Location privacy: snaps a position to the middle of a grid square about [meters] across.
+     * The same spot always gives the same answer, so sending it again and again can't be averaged back to the exact point.
+     * 0 or less leaves it exact.
+     */
+    fun fuzz(lat: Double, lon: Double, meters: Int): Pair<Double, Double> {
+        if (meters <= 0) return lat to lon
+        val dLat = meters / 111_320.0
+        val snappedLat = (Math.floor(lat / dLat) + 0.5) * dLat
+        val dLon = meters / (111_320.0 * Math.cos(Math.toRadians(snappedLat)).coerceAtLeast(0.01))
+        val snappedLon = (Math.floor(lon / dLon) + 0.5) * dLon
+        return snappedLat.coerceIn(-90.0, 90.0) to snappedLon
+    }
+
     fun distanceM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val dLat = rad(lat2 - lat1); val dLon = rad(lon2 - lon1)
         val a = sin(dLat / 2).let { it * it } + cos(rad(lat1)) * cos(rad(lat2)) * sin(dLon / 2).let { it * it }

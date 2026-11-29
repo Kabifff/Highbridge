@@ -94,6 +94,12 @@ class Prefs(ctx: Context) {
     fun setRegion(v: MeshtasticRegion) { region.value = v; save { putInt("region", v.code) } }
     fun setLocationMode(v: LocationUpdateMode) { locationMode.value = v; save { putString("locationMode", v.name) } }
     fun setShareLocation(v: Boolean) { shareLocation.value = v; save { putBoolean("shareLocation", v) } }
+    /** How precisely your position is shared, in meters (0 = exact). Applies to the mesh, APRS, check-ins and SOS text. */
+    val sharePrecisionM = state(sp.getInt("sharePrecisionM", 0))
+    fun setSharePrecisionM(v: Int) { sharePrecisionM.value = v; save { putInt("sharePrecisionM", v) } }
+    /** Word suggestions above the message box, learned from your own chats on this phone. */
+    val suggestWords = state(sp.getBoolean("suggestWords", true))
+    fun setSuggestWords(v: Boolean) { suggestWords.value = v; save { putBoolean("suggestWords", v) } }
     fun setPowerProfile(v: PowerProfile) { powerProfile.value = v; save { putString("power", v.name) } }
     fun setAutoLowBattery(v: Boolean) { autoLowBattery.value = v; save { putBoolean("autoLowBattery", v) } }
     fun setMapStyle(v: String) { mapStyle.value = v; save { putString("mapStyle", v) } }

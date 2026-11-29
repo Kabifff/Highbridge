@@ -68,8 +68,11 @@ data class MeshCoreRoomServerConfig(
 )
 
 enum class LocationUpdateMode(val intervalSeconds: Int, val title: String, val subtitle: String, val isRecommended: Boolean = false) {
-    FAST(35, "Fast Update", "Every 35 seconds", isRecommended = true),
-    BATTERY_SAVING(300, "Battery Saving", "Every 5 minutes");
+    FAST(35, "Fast", "Every 35 seconds", isRecommended = true),
+    STANDARD(60, "Standard", "Every minute"),
+    BASIC(120, "Basic", "Every 2 minutes"),
+    BATTERY_SAVING(300, "Eco", "Every 5 minutes"),
+    ULTRA_ECO(900, "Ultra Eco", "Every 15 minutes, for long trips on one charge");
     val intervalMs: Long get() = intervalSeconds * 1000L
 }
 

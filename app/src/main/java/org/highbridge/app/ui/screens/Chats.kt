@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -86,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import org.highbridge.app.HighbridgeApp
 import org.highbridge.app.LocalNav
 import org.highbridge.app.data.MessageEntity
@@ -223,6 +225,17 @@ fun ChatScreen(conversation: String) {
     val reactions = remember(msgs) { msgs.filter { it.emoji && it.replyTo != null }.groupBy { it.replyTo!! } }
     val byPacket = remember(msgs) { msgs.associateBy { it.packetId } }
     var recording by remember { mutableStateOf(false) }
+    var morseOn by remember { mutableStateOf(false) }
+    val suggestOn by app.prefs.suggestWords.collectAsState()
+    var predictor by remember { mutableStateOf<org.highbridge.app.pro.WordPredictor?>(null) }
+    var learned by remember { mutableStateOf(0) }
+    var names by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(suggestOn) {
+        if (suggestOn && predictor == null) {
+            predictor = ChatPredictor.get(app)
+            names = app.db.dao().nodesNow().flatMap { listOf(it.longName, it.shortName) }.filter { it.isNotBlank() && !it.contains(' ') }
+        }
+    }
     var live by remember { mutableStateOf(false) }
     var level by remember { mutableStateOf(0f) }
     val progress = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }
@@ -292,6 +305,18 @@ fun ChatScreen(conversation: String) {
                 items(QUICK_REPLIES) { q -> androidx.compose.material3.AssistChip({ quick = false; scope.launch { app.radios.sendText(conversation, q).onFailure { ctx.toast(it.message, long = true) } } }, { Text(q) }) }
             }
         }
+        val suggestions = remember(text, predictor, learned, names) {
+            if (!suggestOn || recording) emptyList() else predictor?.suggest(text, names).orEmpty()
+        }
+        if (suggestions.isNotEmpty()) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            suggestions.forEach { w ->
+                androidx.compose.material3.SuggestionChip({ predictor?.apply(text, w)?.let { if (it.toByteArray().size <= maxBytes) text = it } }, { Text(w, maxLines = 1) })
+            }
+        }
+        if (morseOn) org.highbridge.app.ui.MorseKeyPanel(
+            onText = { add -> val next = if (add == " " && (text.isEmpty() || text.endsWith(" "))) text else text + add; if (next.toByteArray().size <= maxBytes) text = next },
+            onBackspace = { text = text.dropLast(1) },
+            onClose = { morseOn = false })
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             var more by remember { mutableStateOf(false) }
             Box {
@@ -301,6 +326,8 @@ fun ChatScreen(conversation: String) {
                 }
                 org.highbridge.app.ui.HbDropdownMenu(more, { more = false }) {
                     androidx.compose.material3.DropdownMenuItem({ Text(tr("Quick replies")) }, { more = false; quick = !quick }, leadingIcon = { Icon(Icons.Filled.Bolt, null) })
+                    androidx.compose.material3.DropdownMenuItem({ Text((if (morseOn) "✓ " else "") + tr("Morse key")) }, { more = false; morseOn = !morseOn },
+                        leadingIcon = { Icon(Icons.Filled.Keyboard, null) })
                     if (target.protocol != ProtocolType.RETICULUM && target.protocol != ProtocolType.APRS) {
                         androidx.compose.material3.DropdownMenuItem({ Text(tr("Photo")) }, { more = false; pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             leadingIcon = { Icon(Icons.Filled.Image, null) })
@@ -342,6 +369,7 @@ fun ChatScreen(conversation: String) {
             } else {
                 IconButton(onClick = {
                     val t = text.trim(); text = ""
+                    predictor?.learn(t, 2.0); learned++
                     val rt = replyTo?.packetId; replyTo = null
                     scope.launch { app.radios.sendText(conversation, t, replyTo = rt).onFailure { ctx.toast(it.message, long = true) } }
                 }, enabled = radio != null) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
@@ -433,4 +461,17 @@ fun wavToPcm(wav: ByteArray): ShortArray {
     if (wav.size <= 44) return ShortArray(0)
     val n = (wav.size - 44) / 2
     return ShortArray(n) { i -> ((wav[44 + 2 * i].toInt() and 0xFF) or (wav[45 + 2 * i].toInt() shl 8)).toShort() }
+}
+
+
+/** One word predictor for all chats, learned from the messages stored on this phone. */
+private object ChatPredictor {
+    private var cached: org.highbridge.app.pro.WordPredictor? = null
+    private val lock = kotlinx.coroutines.sync.Mutex()
+    suspend fun get(app: HighbridgeApp): org.highbridge.app.pro.WordPredictor = lock.withLock {
+        cached ?: org.highbridge.app.pro.WordPredictor.seeded().also { p ->
+            app.db.dao().recentMessages(3000).asReversed().forEach { m -> if (!m.emoji) p.learn(m.text, if (m.outgoing) 2.0 else 1.0) }
+            cached = p
+        }
+    }
 }

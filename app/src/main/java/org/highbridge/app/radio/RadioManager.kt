@@ -117,6 +117,14 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     @Volatile var recordingTrackId: Long? = null
         private set
+    /** True while a GPS track is recording; GPS then checks every 10 s. */
+    val trackRecording = MutableStateFlow(false)
+    /** Points and meters in the track being recorded. */
+    val trackStats = MutableStateFlow(0 to 0.0)
+    private var lastTrackPoint: Pair<Double, Double>? = null
+
+    /** Your position as you've chosen to share it (exact, or rounded for privacy). */
+    fun sharedPosition(lat: Double, lon: Double): Pair<Double, Double> = Geo.fuzz(lat, lon, prefs.sharePrecisionM.value)
 
     init {
         // APRS is ham radio: never offered to the bridge, so unlicensed mesh traffic can't reach it that way.
@@ -551,7 +559,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             when (r.action) {
                 Automations.Action.SEND -> { require(r.target.isNotBlank() && text.isNotBlank()) { "Choose a chat and write the message" }
                     sendText(r.target, text).getOrThrow(); "sent to ${conversationTitle(r.target)}" }
-                Automations.Action.POSITION -> { val p = myLocation.value ?: error("No location yet")
+                Automations.Action.POSITION -> { val p = myLocation.value?.let { sharedPosition(it.first, it.second) } ?: error("No location yet")
                     _radios.value.values.filter { it.protocol != ProtocolType.APRS || prefs.aprsBeacon.value }.forEach { it.sendPosition(p.first, p.second, myAltitudeM.value?.toInt()) }
                     "position sent" }
                 Automations.Action.CHECKIN -> "checked in on " + broadcastStatus(false).joinToString().ifBlank { error("No radio connected") }
@@ -744,7 +752,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     /** One-tap check-in or SOS on channel 0 of every connected radio, with location if known. */
     suspend fun broadcastStatus(sos: Boolean): List<String> {
         val loc = myLocation.value
-        val where = loc?.let { "%.5f,%.5f".format(it.first, it.second) } ?: "location unknown"
+        val where = loc?.let { sharedPosition(it.first, it.second) }?.let { "%.5f,%.5f".format(java.util.Locale.US, it.first, it.second) } ?: "location unknown"
         val text = if (sos) "SOS! Need help at $where" else "Check-in: OK at $where"
         val sent = mutableListOf<String>()
         for ((p, r) in _radios.value) {
@@ -753,7 +761,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             if (!sos && airtime.mustHold()) continue
             val ok = r.sendText(0, text, null).isSuccess
             if (ok) sent += p.shortTag
-            if (loc != null) runCatching { r.sendPosition(loc.first, loc.second) }
+            if (loc != null) runCatching { sharedPosition(loc.first, loc.second).let { (la, lo) -> r.sendPosition(la, lo) } }
             dao.insertMessage(MessageEntity(packetId = "status-${System.nanoTime()}", protocol = p.name, conversation = "${p.name}:ch:0", fromId = "me",
                 fromName = "You", text = text, timeMs = System.currentTimeMillis(), outgoing = true, status = if (ok) 1 else 3))
         }
@@ -816,11 +824,20 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         myLocation.value = lat to lon
         if (alt != null) myAltitudeM.value = alt
         scope.launch {
-            recordingTrackId?.let { dao.insertTrackPoint(TrackPointEntity(trackId = it, lat = lat, lon = lon, altM = alt, timeMs = System.currentTimeMillis())) }
+            // A track point every fix (10 s while recording), but only once you've moved 10 m, so standing still doesn't fill it.
+            recordingTrackId?.let { id ->
+                val last = lastTrackPoint
+                val moved = last?.let { Geo.distanceM(it.first, it.second, lat, lon) }
+                if (last == null || moved!! >= TRACK_MIN_MOVE_M) {
+                    dao.insertTrackPoint(TrackPointEntity(trackId = id, lat = lat, lon = lon, altM = alt, timeMs = System.currentTimeMillis()))
+                    lastTrackPoint = lat to lon
+                    trackStats.value = (trackStats.value.first + 1) to (trackStats.value.second + (moved ?: 0.0))
+                }
+            }
             if ((prefs.shareLocation.value || prefs.aprsBeacon.value) && shouldShare(lat, lon)) for (r in _radios.value.values) {
                 // APRS beacons follow their own switch; the meshes follow "share my location".
                 val wanted = if (r.protocol == ProtocolType.APRS) prefs.aprsBeacon.value else prefs.shareLocation.value
-                if (wanted) runCatching { r.sendPosition(lat, lon, alt?.toInt()) }
+                if (wanted) runCatching { sharedPosition(lat, lon).let { (la, lo) -> r.sendPosition(la, lo, alt?.toInt()) } }
             }
             aprs?.let { a -> val last = aprsFilterAt; if (last == null || Geo.distanceM(last.first, last.second, lat, lon) > 5_000) { aprsFilterAt = lat to lon; a.refreshFilter() } }
         }
@@ -841,8 +858,12 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         return true
     }
 
-    fun startTrack(): Long { val id = System.currentTimeMillis(); recordingTrackId = id; return id }
-    fun stopTrack() { recordingTrackId = null }
+    fun startTrack(): Long {
+        val id = System.currentTimeMillis(); recordingTrackId = id
+        lastTrackPoint = null; trackStats.value = 0 to 0.0; trackRecording.value = true
+        return id
+    }
+    fun stopTrack() { recordingTrackId = null; trackRecording.value = false }
 
     /** Periodic range-test pings on Meshtastic. */
     private var rangeJob: Job? = null
@@ -940,6 +961,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         const val CH_MESSAGES = "messages"
         const val CH_ALERTS = "alerts"
         private const val POSITION_EVERY_MS = 15 * 60_000L
+        const val TRACK_MIN_MOVE_M = 10.0
         private const val POSITION_MIN_MS = 2 * 60_000L
         private const val POSITION_MOVE_M = 200.0
         /** "SOS!" at the start, or after a bridge tag like "[MT:bob] ". */

@@ -39,6 +39,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -141,10 +142,38 @@ fun SettingsScreen() {
             }
             HbCard {
                 Text(tr("Location"), fontWeight = FontWeight.Bold)
+                Text(tr("How often the GPS checks. Slower modes save battery."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LocationUpdateMode.entries.forEach { m ->
-                    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(mode == m, { p.setLocationMode(m) }); Column { Text(m.title + if (m.isRecommended) " (recommended)" else ""); Text(m.subtitle, fontSize = 12.sp) } }
+                    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(mode == m, { p.setLocationMode(m) }); Column { Text(tr(m.title) + if (m.isRecommended) " (" + tr("recommended") + ")" else ""); Text(tr(m.subtitle), fontSize = 12.sp) } }
                 }
+                val gps by app.location.status.collectAsState()
+                val nowMs by produceState(System.currentTimeMillis()) { while (true) { kotlinx.coroutines.delay(5_000); value = System.currentTimeMillis() } }
+                Text(
+                    tr("GPS") + ": " + (if (gps.lastFixMs == 0L) tr("no fix yet") else tr("last fix") + " " + ((nowMs - gps.lastFixMs) / 1000).coerceAtLeast(0) + " s " + tr("ago")) +
+                        (gps.accuracyM?.let { " · ±" + (if (metric) "%.0f m".format(it) else "%.0f ft".format(it * 3.28084)) } ?: "") +
+                        (if (gps.satsInView > 0) " · " + tr("satellites") + " ${gps.satsUsed}/${gps.satsInView}" else ""),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(tr("Share my position with the mesh"), Modifier.weight(1f)); Switch(share, { p.setShareLocation(it) }) }
+                val precision by p.sharePrecisionM.collectAsState()
+                Text(tr("How precisely to share it"))
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0, 10, 50, 100, 500, 1000, 5000).forEach { m ->
+                        val label = when {
+                            m == 0 -> tr("Exact")
+                            metric -> if (m < 1000) "~$m m" else "~${m / 1000} km"
+                            else -> when (m) { 10 -> "~30 ft"; 50 -> "~160 ft"; 100 -> "~330 ft"; 500 -> "~0.3 mi"; 1000 -> "~0.6 mi"; else -> "~3 mi" }
+                        }
+                        FilterChip(precision == m, { p.setSharePrecisionM(m) }, { Text(label) })
+                    }
+                }
+                Text(tr("Rounds your position before it leaves this phone: mesh positions, APRS beacons, check-ins and SOS. Highbridge still uses your exact location for maps and tools on this phone."),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val suggest by p.suggestWords.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(tr("Word suggestions")); Text(tr("Suggests the next word above the message box, learned from your chats on this phone"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Switch(suggest, { p.setSuggestWords(it) })
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(tr("Metric units"), Modifier.weight(1f)); Switch(metric, { p.setMetric(it) }) }
                 val haptic by p.haptics.collectAsState()
                 Text(tr("Vibrate on taps"))

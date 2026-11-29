@@ -1,0 +1,6 @@
+New, and free like everything in Highbridge:
+- Word suggestions above the message box, learned from your own chats on this phone
+- Morse key: write messages by tapping a key, with sidetone
+- Five GPS modes, from Fast to Ultra Eco, plus satellite and accuracy status
+- Location privacy: share your exact position or round it to 10 m to 5 km
+- Track recording saves a point every 10 m you move
