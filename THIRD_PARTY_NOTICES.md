@@ -52,7 +52,7 @@ The Codec2 files are unmodified copies from https://github.com/drowe67/codec2. T
 ## Not included: Reticulum (RNS) and LXMF
 
 Highbridge's Reticulum support uses the RNS and LXMF Python packages by Mark Qvist. Their
-"Reticulum License" adds two use restrictions: no systems meant to purposely harm people, and no
+"Reticulum License" adds use restrictions: no systems meant to purposely harm people, and no
 use as training data. GPL-3.0 §7 and §10 don't allow further
 restrictions in a GPL program, so these packages are **not shipped** in Highbridge's source or
 app.

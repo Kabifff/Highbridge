@@ -92,23 +92,21 @@ as of version 0.6.3 (November 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 ## Also included, free
 
-| Feature | Elsewhere | Highbridge |
-|---|---|---|
-| Rangefinder (distance and height with the camera) | - | ✓ Free |
-| Accent color themes | - | ✓ 12, free |
-| RTTTL ringtone library, send a tune to the radio | - | ✓ Free |
-| Automations and scheduled broadcasts | - | ✓ Free |
-| Webhooks and IFTTT | - | ✓ Free |
-| Watch app | - | ✓ Wear OS, free (Google Play edition) |
-| Line of sight over terrain | - | ✓ Free, with Fresnel zone |
-| Cloud sync | - | Encrypted backup file instead |
-| Predictive text, word completion | - | ✓ Free, learns from your own chats on the phone |
-| Morse code input with sidetone | - | ✓ Free |
-| GPS duty-cycle modes (Fast to Ultra Eco) | - | ✓ Free, five modes |
-| GPS location precision / privacy | - | ✓ Free, exact to ~5 km |
-| GPS track recording (point per 10 m moved), GPX | - | ✓ Free |
-| Power saving | - | ✓ Free: phone power profiles and radio power-saving settings |
-| Extra languages | - | English, Spanish and Norwegian, free |
+| Feature | Highbridge |
+|---|---|
+| Rangefinder (distance and height with the camera) | ✓ |
+| 12 accent color themes | ✓ |
+| RTTTL ringtone library, send a tune to the radio | ✓ |
+| Automations and scheduled broadcasts | ✓ |
+| Webhooks and IFTTT | ✓ |
+| Watch app | ✓ Wear OS (Google Play edition) |
+| Line of sight over terrain, with Fresnel zone | ✓ |
+| Word suggestions, learned from your own chats on the phone | ✓ |
+| Morse code input with sidetone | ✓ |
+| Five GPS modes, from Fast to Ultra Eco | ✓ |
+| Location precision for everything you share | ✓ |
+| GPS track recording (a point per 10 m moved), GPX export | ✓ |
+| Encrypted backup and restore | ✓ |
 
 ## Only in Highbridge
 
