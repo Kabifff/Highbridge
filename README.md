@@ -1,10 +1,25 @@
 # Highbridge
 
-**One bridge for every mesh.** Highbridge is an Android app for off-grid LoRa mesh radios. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge public channels between them.
+**One bridge for every mesh.** Highbridge is an app for off-grid LoRa mesh radios, for Android phones and Windows computers. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge public channels between them.
 
 It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood to the West Side bluffs. It's made in Saint Paul and works with any LoRa band in the world.
 
 > Status: early. The code builds and its logic tests pass, but it has not been extensively tested on real radios yet. Please report what works and what doesn't.
+
+## Download
+
+| For | Download | Notes |
+|---|---|---|
+| Android, full edition | [Highbridge-full.apk](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-full.apk) | Meshtastic, MeshCore and Reticulum |
+| Android, lite edition | [Highbridge-lite.apk](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-lite.apk) | Meshtastic and MeshCore, same as the store version |
+| Windows 10 and 11 | [Highbridge-windows-setup.exe](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows-setup.exe) | Installer for Windows (64-bit) |
+| Windows, for IT departments | [Highbridge-windows.msi](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows.msi) | The same app as an MSI package |
+
+These links always get the newest release. Older versions are on the [Releases page](https://github.com/Kabifff/Highbridge/releases).
+
+**Installing on Android:** open the `.apk` on your phone. If Android asks, allow your browser or file app to install apps. Updates install over the old version and keep your data.
+
+**Installing on Windows:** run `Highbridge-windows-setup.exe`. The installer isn't signed with a paid certificate yet, so Windows may show "Windows protected your PC". Click **More info**, then **Run anyway**. Highbridge then appears in the Start menu.
 
 ## Features
 
@@ -61,6 +76,21 @@ It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood t
 
 See [FEATURES.md](FEATURES.md) for how Highbridge compares with the official Meshtastic and MeshCore apps.
 
+## Highbridge for Windows
+
+The Windows app shares its radio code with the Android app, so it speaks the same protocols the same way.
+
+- **Connect** Meshtastic and MeshCore radios with USB (it works out which firmware is on the port), Bluetooth (with PIN pairing) or Wi-Fi, several at once
+- **Chats** for every channel and private chat, with delivery checkmarks, word suggestions and a byte counter
+- **Nodes** list with signal, battery, hops and distance, and a **map** (OpenStreetMap) of every node that shares its position
+- **Bridge** a Meshtastic channel to a MeshCore channel
+- **Join Saint Paul Mesh** in one click: adds the local channels and radio settings
+- **Notifications** in the Windows notification area, per chat, with quiet hours. Highbridge can keep running in the tray
+- **APRS** over the internet (APRS-IS) or through a KISS TNC on USB or the network (Direwolf), for licensed hams
+- Light and dark themes that follow Windows. Messages and settings stay on your computer (`%APPDATA%\Highbridge`)
+
+Reticulum, photos and voice notes, and the field tools are Android-only for now.
+
 ## Editions
 
 | Edition | Networks | Where | Build task |
@@ -82,6 +112,23 @@ Requires JDK 17+, the Android SDK (platform 36, build-tools 36, NDK 28.2.1367635
 
 If Python 3.12 isn't at `/usr/bin/python3.12`, change `buildPython` in `rns-python/build.gradle.kts`.
 
+### Windows app
+
+Requires JDK 17+ (21 recommended). The Android SDK isn't needed.
+
+```
+gradlew -Phb.desktopOnly=true :desktop:run                          (try it)
+gradlew -Phb.desktopOnly=true :desktop:packageExe :desktop:packageMsi    (installers, on Windows)
+```
+
+Bluetooth uses a small helper program, built with the .NET 8 SDK:
+
+```
+dotnet publish desktop/ble-helper/HighbridgeBle.csproj -c Release -o desktop/resources/windows
+```
+
+The release workflow builds both on GitHub's Windows machines and attaches the installers to each release.
+
 The app targets arm64 phones (almost every Android phone from the last several years). Native libraries are 16 KB page aligned.
 
 ### Release signing
@@ -102,22 +149,26 @@ that file is ever committed. Without them, release builds are unsigned.
 | `feature-bridge` | Bridge engine and background service |
 | `rns-python` | Python runtime and Reticulum engine glue (full edition only) |
 | `app` | Screens, database, radio manager, field tools, flashers; `src/full` and `src/lite` hold the edition switches |
+| `wear` | Wear OS watch app |
+| `desktop` | Windows app (Compose Desktop): screens, USB serial, network links and the installer settings |
+| `desktop/ble-helper` | Small Windows program (C#, .NET 8) that gives the Windows app Bluetooth LE |
 
 ## License
 
 Highbridge is free software under the **GNU General Public License v3.0 or later** (see `LICENSE`).
 Copyright (C) 2026 Kabifff and the Highbridge contributors. It comes with ABSOLUTELY NO WARRANTY.
 
-Everything bundled in the source and the app uses a GPL-3.0-compatible license:
+Everything bundled in the source and the apps uses a GPL-3.0-compatible license:
 - Meshtastic protobufs: GPL-3.0
 - Codec2: LGPL-2.1
 - Apache-2.0, MIT and BSD libraries
 - Python (full edition): PSF
+- Windows: the bundled Java runtime (GPL-2.0 with the Classpath Exception) and the .NET runtime inside the Bluetooth helper (MIT)
 
 `THIRD_PARTY_NOTICES.md` lists each component with its version and copyright. The full license texts are in `app/src/main/assets/licenses/` and in the app under **Settings › Open-source licenses**.
 
 **Reticulum (RNS) and LXMF are not included.** Their Reticulum License adds use restrictions that the GPL doesn't allow inside a GPL program. The app downloads them from PyPI only when a user turns Reticulum on and agrees to that license. The download is checked against fixed SHA-256 sums.
 
-If you share a Highbridge APK, you must also offer its matching source code, for example by linking to the release tag in this repository.
+If you share a Highbridge APK or Windows installer, you must also offer its matching source code, for example by linking to the release tag in this repository.
 
 Highbridge isn't affiliated with the Meshtastic, MeshCore or Reticulum projects.

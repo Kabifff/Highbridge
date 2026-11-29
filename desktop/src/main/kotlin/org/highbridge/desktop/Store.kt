@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kabifff and the Highbridge contributors
+package org.highbridge.desktop
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.highbridge.app.data.NotifySettings
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** One chat message, sent or received. */
+data class ChatMsg(
+    val id: String,
+    val conv: String,
+    val fromId: String,
+    val fromName: String,
+    val text: String,
+    val timeMs: Long,
+    val mine: Boolean,
+    /** "sending", "sent", "delivered", "failed" for messages you sent; "" for received ones. */
+    val status: String = "",
+    val bridged: Boolean = false,
+) {
+    fun toJson() = JSONObject().put("id", id).put("conv", conv).put("from", fromId).put("name", fromName).put("text", text)
+        .put("t", timeMs).put("mine", mine).put("st", status).put("br", bridged)
+
+    companion object {
+        fun fromJson(o: JSONObject) = ChatMsg(o.optString("id"), o.optString("conv"), o.optString("from"), o.optString("name"),
+            o.optString("text"), o.optLong("t"), o.optBoolean("mine"), o.optString("st"), o.optBoolean("br"))
+    }
+}
+
+/** A connection the app can reopen with one click. */
+data class SavedLink(val kind: String, val protocol: String, val address: String, val label: String) {
+    val key get() = "$kind|$protocol|$address"
+    fun toJson() = JSONObject().put("kind", kind).put("protocol", protocol).put("address", address).put("label", label)
+    companion object {
+        fun fromJson(o: JSONObject) = SavedLink(o.optString("kind"), o.optString("protocol"), o.optString("address"), o.optString("label"))
+    }
+}
+
+data class Settings(
+    val longName: String = "",
+    val shortName: String = "",
+    /** "system", "light" or "dark". */
+    val theme: String = "system",
+    val accent: String = "COMO",
+    val notify: NotifySettings = NotifySettings(),
+    /** Per-chat notification level: ALL, MENTIONS or NONE. */
+    val notifyLevels: Map<String, String> = emptyMap(),
+    val keepInTray: Boolean = true,
+    val suggestions: Boolean = true,
+    val aprsCall: String = "",
+    val aprsSymbol: String = "/[",
+    val aprsComment: String = "Highbridge",
+    val aprsPath: String = "WIDE1-1,WIDE2-1",
+    val aprsIsHost: String = "rotate.aprs2.net:14580",
+    val aprsRadiusKm: Int = 50,
+    val homeLat: Double? = null,
+    val homeLon: Double? = null,
+    /** Rounds the position you share to this many meters (0 = exact). */
+    val sharePrecisionM: Int = 0,
+    val recent: List<SavedLink> = emptyList(),
+    val bridgeChannelMt: Int = 0,
+    val bridgeChannelMc: Int = 0,
+    val mapLat: Double = 44.9537,
+    val mapLon: Double = -93.0900,
+    val mapZoom: Int = 11,
+    val lastRead: Map<String, Long> = emptyMap(),
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("longName", longName).put("shortName", shortName).put("theme", theme).put("accent", accent)
+        .put("notify", notify.toJson()).put("notifyLevels", JSONObject(notifyLevels)).put("keepInTray", keepInTray)
+        .put("suggestions", suggestions).put("aprsCall", aprsCall).put("aprsSymbol", aprsSymbol).put("aprsComment", aprsComment)
+        .put("aprsPath", aprsPath).put("aprsIsHost", aprsIsHost).put("aprsRadiusKm", aprsRadiusKm)
+        .put("homeLat", homeLat ?: JSONObject.NULL).put("homeLon", homeLon ?: JSONObject.NULL).put("sharePrecisionM", sharePrecisionM)
+        .put("recent", JSONArray(recent.map { it.toJson() })).put("bridgeChannelMt", bridgeChannelMt).put("bridgeChannelMc", bridgeChannelMc)
+        .put("mapLat", mapLat).put("mapLon", mapLon).put("mapZoom", mapZoom).put("lastRead", JSONObject(lastRead))
+
+    companion object {
+        private fun JSONObject.strMap(key: String): Map<String, String> =
+            optJSONObject(key)?.let { o -> o.keySet().associateWith { o.optString(it) } } ?: emptyMap()
+        private fun JSONObject.longMap(key: String): Map<String, Long> =
+            optJSONObject(key)?.let { o -> o.keySet().associateWith { o.optLong(it) } } ?: emptyMap()
+        private fun JSONObject.optDoubleOrNull(key: String): Double? = if (isNull(key) || !has(key)) null else optDouble(key).takeIf { !it.isNaN() }
+
+        fun fromJson(o: JSONObject): Settings {
+            val d = Settings()
+            return Settings(
+                longName = o.optString("longName", d.longName), shortName = o.optString("shortName", d.shortName),
+                theme = o.optString("theme", d.theme), accent = o.optString("accent", d.accent),
+                notify = NotifySettings.fromJson(o.optString("notify", "")), notifyLevels = o.strMap("notifyLevels"),
+                keepInTray = o.optBoolean("keepInTray", d.keepInTray), suggestions = o.optBoolean("suggestions", d.suggestions),
+                aprsCall = o.optString("aprsCall", d.aprsCall), aprsSymbol = o.optString("aprsSymbol", d.aprsSymbol),
+                aprsComment = o.optString("aprsComment", d.aprsComment), aprsPath = o.optString("aprsPath", d.aprsPath),
+                aprsIsHost = o.optString("aprsIsHost", d.aprsIsHost), aprsRadiusKm = o.optInt("aprsRadiusKm", d.aprsRadiusKm),
+                homeLat = o.optDoubleOrNull("homeLat"), homeLon = o.optDoubleOrNull("homeLon"),
+                sharePrecisionM = o.optInt("sharePrecisionM", d.sharePrecisionM),
+                recent = o.optJSONArray("recent")?.let { a -> (0 until a.length()).map { SavedLink.fromJson(a.getJSONObject(it)) } } ?: emptyList(),
+                bridgeChannelMt = o.optInt("bridgeChannelMt", 0), bridgeChannelMc = o.optInt("bridgeChannelMc", 0),
+                mapLat = o.optDouble("mapLat", d.mapLat), mapLon = o.optDouble("mapLon", d.mapLon), mapZoom = o.optInt("mapZoom", d.mapZoom),
+                lastRead = o.longMap("lastRead"),
+            )
+        }
+    }
+}
+
+/** Saves settings and messages as JSON in %APPDATA%\Highbridge (or ~/.highbridge elsewhere). */
+class Store(private val scope: CoroutineScope) {
+    val dir: File = (System.getenv("APPDATA")?.let { File(it, "Highbridge") } ?: File(System.getProperty("user.home"), ".highbridge"))
+        .apply { mkdirs() }
+    val cacheDir: File = (System.getenv("LOCALAPPDATA")?.let { File(it, "Highbridge") } ?: File(dir, "cache")).apply { mkdirs() }
+
+    private val settingsFile = File(dir, "settings.json")
+    private val messagesFile = File(dir, "messages.json")
+
+    val settings = MutableStateFlow(load(settingsFile) { Settings.fromJson(JSONObject(it)) } ?: Settings())
+    val messages = MutableStateFlow(load(messagesFile) { text ->
+        val a = JSONArray(text)
+        (0 until a.length()).map { ChatMsg.fromJson(a.getJSONObject(it)) }.groupBy { it.conv }
+    } ?: emptyMap())
+
+    private var settingsJob: Job? = null
+    private var messagesJob: Job? = null
+
+    private fun <T> load(f: File, parse: (String) -> T): T? = runCatching { if (f.exists()) parse(f.readText()) else null }.getOrNull()
+
+    private fun writeAtomically(f: File, text: String) {
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+    }
+
+    fun updateSettings(change: (Settings) -> Settings) {
+        settings.update(change)
+        settingsJob?.cancel()
+        settingsJob = scope.launch(Dispatchers.IO) {
+            delay(400)
+            runCatching { writeAtomically(settingsFile, settings.value.toJson().toString(2)) }
+        }
+    }
+
+    fun updateMessages(change: (Map<String, List<ChatMsg>>) -> Map<String, List<ChatMsg>>) {
+        messages.update { m -> change(m).mapValues { (_, list) -> if (list.size > MAX_PER_CHAT) list.takeLast(MAX_PER_CHAT) else list } }
+        messagesJob?.cancel()
+        messagesJob = scope.launch(Dispatchers.IO) {
+            delay(800)
+            runCatching { writeAtomically(messagesFile, JSONArray(messages.value.values.flatten().map { it.toJson() }).toString()) }
+        }
+    }
+
+    /** Writes anything still waiting, for when the app is closing. */
+    fun flush() {
+        runCatching { writeAtomically(settingsFile, settings.value.toJson().toString(2)) }
+        runCatching { writeAtomically(messagesFile, JSONArray(messages.value.values.flatten().map { it.toJson() }).toString()) }
+    }
+
+    companion object { const val MAX_PER_CHAT = 2000 }
+}

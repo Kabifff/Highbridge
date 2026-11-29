@@ -18,7 +18,7 @@ inside the app (Settings › Open-source licenses) and in `app/src/main/assets/l
 
 | Component | Version | License | Copyright | Where |
 |---|---|---|---|---|
-| Meshtastic protobufs | commit ae43c7c | GPL-3.0 | Meshtastic contributors | `protocol-meshtastic/src/main/proto` |
+| Meshtastic protobufs | commit ae43c7c (localonly and clientonly from master, November 2026) | GPL-3.0 | Meshtastic contributors | `protocol-meshtastic/src/main/proto` |
 | Codec2, speech codec subset | commit 310777b | LGPL-2.1 | David Rowe and contributors; Perens LLC (`pack.c`) | `core-media/src/main/cpp/codec2` |
 | KISS FFT, part of Codec2 | bundled with Codec2 | BSD-3-Clause | Mark Borgerding | `codec2/kiss_fft*.c`, `_kiss_fft_guts.h` |
 
@@ -34,6 +34,7 @@ The Codec2 files are unmodified copies from https://github.com/drowe67/codec2. T
 | osmdroid | 6.1.20 | Apache-2.0 | osmdroid contributors |
 | ZXing core | 3.5.3 | Apache-2.0 (see NOTICE) | ZXing authors |
 | zxing-android-embedded | 4.3.0 | Apache-2.0 | JourneyApps |
+| AndroidX CameraX (camera2, lifecycle, view) | 1.4.2 | Apache-2.0 | The Android Open Source Project |
 | usb-serial-for-android | 3.8.1 | MIT | Google Inc.; Mike Wakerly |
 | Nordic Android DFU Library | 2.5.0 | BSD-3-Clause | Nordic Semiconductor |
 | Chaquopy runtime (full edition only) | 17.2.0 | MIT | Chaquo Ltd and contributors |
@@ -41,6 +42,38 @@ The Codec2 files are unmodified copies from https://github.com/drowe67/codec2. T
 | OpenSSL, bundled with Python (full edition only) | 3.5.9 | Apache-2.0 | The OpenSSL Project Authors |
 | SQLite, bundled with Python (full edition only) | — | Public domain | — |
 | pySerial (full edition only) | 3.5 | BSD-3-Clause | Chris Liechti |
+
+## Highbridge for Windows
+
+The Windows installer has the same GPL-3.0 radio code as the Android app (the Meshtastic protobufs
+above included), plus these parts:
+
+| Component | Version | License | Copyright |
+|---|---|---|---|
+| Compose Multiplatform for desktop, with Skiko | 1.7.3 | Apache-2.0 | JetBrains s.r.o. and the Android Open Source Project |
+| Skia, inside Skiko | — | BSD-3-Clause | Google LLC |
+| Kotlin standard library, kotlinx.coroutines | 2.1.0, 1.9.0 | Apache-2.0 | JetBrains s.r.o. and Kotlin contributors |
+| Wire runtime, Okio | 5.3.11, 3.9.1 | Apache-2.0 | Square, Inc. / Block, Inc. |
+| jSerialComm | 2.11.0 | Apache-2.0 (it is also offered under LGPL-3.0) | Fazecast, Inc. |
+| JSON-java (org.json) | 20240303 | Public domain | Sean Leary |
+| Java runtime (OpenJDK), bundled by the installer | 21 | GPL-2.0 with the Classpath Exception | Oracle and/or its affiliates, and others |
+| .NET runtime, inside the Bluetooth helper `HighbridgeBle.exe` | 8.0 | MIT | .NET Foundation and Contributors |
+
+The Bluetooth helper's own code (`desktop/ble-helper`) is GPL-3.0-or-later. The Java runtime's
+license texts are in the `runtime/legal` folder of the installed app.
+
+.NET runtime license (MIT): Copyright (c) .NET Foundation and Contributors. Permission is hereby
+granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions: The above copyright notice and this permission notice shall
+be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS
+IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Two editions
 
@@ -67,3 +100,5 @@ Highbridge's own Reticulum glue code (`rns-python/src/main/python/highbridge_rns
 
 Map tiles and data © OpenStreetMap contributors, available under the Open Database License (ODbL).
 The topographic style uses OpenTopoMap (CC-BY-SA).
+USGS topo, imagery, shaded relief and hydrography tiles come from The National Map (U.S. Geological Survey), public domain.
+AR landmarks come from OpenStreetMap through the Overpass API (ODbL).

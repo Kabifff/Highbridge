@@ -8,4 +8,6 @@ plugins {
     id("com.google.devtools.ksp") version "2.1.0-1.0.29" apply false
     id("com.squareup.wire") version "5.3.11" apply false
     id("com.chaquo.python") version "17.2.0" apply false
+    id("org.jetbrains.kotlin.jvm") version "2.1.0" apply false
+    id("org.jetbrains.compose") version "1.7.3" apply false
 }

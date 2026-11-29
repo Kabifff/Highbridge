@@ -64,7 +64,11 @@ private val Light = lightColorScheme(
     background = StPaulMeshPalette.Cream, onBackground = StPaulMeshPalette.Ink,
     surface = StPaulMeshPalette.Card, onSurface = StPaulMeshPalette.Ink,
     surfaceVariant = Color(0xFFF4EAD8), onSurfaceVariant = StPaulMeshPalette.Moss,
-    outline = StPaulMeshPalette.Line, error = StPaulMeshPalette.Danger,
+    outline = StPaulMeshPalette.Line, outlineVariant = StPaulMeshPalette.Line, error = StPaulMeshPalette.Danger,
+    // Warm paper tones for cards and panels, so nothing falls back to Material's default lavender.
+    surfaceContainerLowest = Color(0xFFFFFDF8), surfaceContainerLow = Color(0xFFFAF2E5), surfaceContainer = Color(0xFFF6EDDD),
+    surfaceContainerHigh = Color(0xFFF2E8D6), surfaceContainerHighest = Color(0xFFEDE2CD),
+    surfaceBright = StPaulMeshPalette.Card, surfaceDim = Color(0xFFE9DFCB),
 )
 
 private val Dark = darkColorScheme(
@@ -76,7 +80,10 @@ private val Dark = darkColorScheme(
     background = StPaulMeshPalette.NightBg, onBackground = StPaulMeshPalette.NightFg,
     surface = StPaulMeshPalette.NightCard, onSurface = StPaulMeshPalette.NightFg,
     surfaceVariant = Color(0xFF223024), onSurfaceVariant = StPaulMeshPalette.NightMuted,
-    outline = StPaulMeshPalette.NightLine, error = Color(0xFFF2B8B5),
+    outline = StPaulMeshPalette.NightLine, outlineVariant = StPaulMeshPalette.NightLine, error = Color(0xFFF2B8B5),
+    surfaceContainerLowest = Color(0xFF0C130D), surfaceContainerLow = Color(0xFF162018), surfaceContainer = Color(0xFF1A251B),
+    surfaceContainerHigh = Color(0xFF202C21), surfaceContainerHighest = Color(0xFF273528),
+    surfaceBright = Color(0xFF2C3A2D), surfaceDim = StPaulMeshPalette.NightBg,
 )
 
 /** Headings use the site's italic serif (Georgia on the web, the system serif on Android). */

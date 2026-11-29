@@ -3,6 +3,8 @@
 How Highbridge compares with the official Meshtastic and MeshCore apps,
 as of version 0.6.3 (November 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
+There is also a Windows app with the everyday features (chats, nodes, map, bridge, notifications); see the README.
+
 ## Meshtastic (official Android app)
 
 | Feature | Highbridge | Notes |

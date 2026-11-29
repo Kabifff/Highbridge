@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kabifff and the Highbridge contributors
+//
+// Highbridge for Windows: a Compose Desktop app that shares the radio code with the Android app.
+// Build the installer on Windows with:  gradlew :desktop:packageMsi   (or packageExe)
+// Run it during development with:        gradlew :desktop:run
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.compose")
+    id("com.squareup.wire")
+}
+
+val appVersion = "0.6.3"
+
+// The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
+val sharedSources by tasks.registering(Sync::class) {
+    from("../core-protocol/src/main/java") {
+        include("org/highbridge/core/protocol/MeshModels.kt", "org/highbridge/core/protocol/RadioConfigModels.kt",
+            "org/highbridge/core/protocol/LoRaAirtime.kt", "org/highbridge/core/protocol/LoRaRegions.kt",
+            "org/highbridge/core/protocol/link/StreamLinkApi.kt", "org/highbridge/core/protocol/link/TcpStreamLink.kt")
+    }
+    from("../protocol-meshtastic/src/main/java") {
+        include("org/highbridge/protocol/meshtastic/MeshtasticRadio.kt", "org/highbridge/protocol/meshtastic/MeshtasticLinks.kt",
+            "org/highbridge/protocol/meshtastic/MqttProxy.kt")
+    }
+    from("../protocol-meshcore/src/main/java") { include("org/highbridge/protocol/meshcore/*.kt") }
+    from("../feature-bridge/src/main/java") { include("org/highbridge/feature/bridge/BridgeEngine.kt") }
+    from("../app/src/main/java") {
+        include("org/highbridge/app/aprs/Aprs.kt", "org/highbridge/app/aprs/AprsRadio.kt",
+            "org/highbridge/app/data/NotifySettings.kt", "org/highbridge/app/ui/theme/StPaulMeshTheme.kt",
+            "org/highbridge/app/pro/Geo.kt", "org/highbridge/app/pro/Predict.kt")
+    }
+    into(layout.buildDirectory.dir("sharedSrc"))
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+    sourceSets["main"].kotlin.srcDir(sharedSources)
+}
+
+wire {
+    sourcePath { srcDir("../protocol-meshtastic/src/main/proto") }
+    kotlin {}
+}
+
+dependencies {
+    implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
+    implementation(compose.materialIconsExtended)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+    implementation("com.squareup.wire:wire-runtime:5.3.11")
+    implementation("com.fazecast:jSerialComm:2.11.0")
+    implementation("org.json:json:20240303")
+}
+
+compose.desktop {
+    application {
+        mainClass = "org.highbridge.desktop.MainKt"
+        jvmArgs += listOf("-Dfile.encoding=UTF-8")
+        nativeDistributions {
+            targetFormats(TargetFormat.Msi, TargetFormat.Exe)
+            packageName = "Highbridge"
+            // Windows installers need a version with a major number above 0; 0.6.3 is installed as 1.6.3.
+            packageVersion = appVersion.split('.').let { "${it[0].toInt() + 1}.${it[1]}.${it[2]}" }
+            description = "Off-grid mesh radio messaging for Meshtastic and MeshCore"
+            copyright = "© 2026 Kabifff and the Highbridge contributors. GPL-3.0-or-later."
+            vendor = "St Paul Radio Authority"
+            licenseFile.set(rootProject.file("LICENSE"))
+            // The Bluetooth helper (HighbridgeBle.exe) is copied here by the release workflow.
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
+            modules("java.net.http", "java.desktop", "java.naming", "java.instrument", "java.sql", "jdk.unsupported", "jdk.crypto.ec", "jdk.accessibility")
+            windows {
+                iconFile.set(project.file("src/main/resources/highbridge.ico"))
+                menuGroup = "Highbridge"
+                menu = true
+                shortcut = true
+                dirChooser = true
+                perUserInstall = false
+                // Never change: lets new versions upgrade the old one in place.
+                upgradeUuid = "8b9a3e2c-5f61-4d8e-9a07-3c2f1b6d4e71"
+            }
+        }
+    }
+}
+
+// The version, the GPL and the third-party notices go inside the app so the About screen can show them.
+val versionFile by tasks.registering {
+    val out = layout.buildDirectory.file("generated/version/highbridge-version.txt")
+    inputs.property("v", appVersion)
+    outputs.file(out)
+    doLast { out.get().asFile.apply { parentFile.mkdirs(); writeText(appVersion) } }
+}
+tasks.processResources {
+    from(versionFile)
+    from(rootProject.file("LICENSE")) { rename { "LICENSE.txt" } }
+    from(rootProject.file("app/src/main/assets/licenses/THIRD_PARTY_NOTICES.md"))
+}
+
+tasks.register("printVersion") { doLast { println(appVersion) } }
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

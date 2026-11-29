@@ -10,3 +10,8 @@ keystore.properties
 *.jks
 *.keystore
 __pycache__/
+
+# Windows Bluetooth helper build output
+desktop/ble-helper/bin/
+desktop/ble-helper/obj/
+desktop/resources/windows/HighbridgeBle.exe

@@ -1,5 +1,6 @@
-# When you publish a GitHub release (tag like v0.2.0), builds the signed full and lite APKs and
-# attaches them to it. "Run workflow" by hand builds the same files as a downloadable artifact,
+# When you publish a GitHub release (tag like v0.2.0), builds the signed full and lite APKs and the
+# Windows installers, and attaches them to it. The files keep the same names in every release, so
+# links like .../releases/latest/download/Highbridge-full.apk always get the newest one. "Run workflow" by hand builds the same files as a downloadable artifact,
 # including the Play bundle (.aab). The signing key lives only in this repository's secrets:
 #   HB_KEYSTORE_BASE64   the .jks file, base64-encoded
 #   HB_KEYSTORE_PASSWORD, HB_KEY_ALIAS, HB_KEY_PASSWORD
@@ -42,8 +43,8 @@ jobs:
         run: |
           mkdir out
           v="${GITHUB_REF_NAME#v}"; v="${v//\//-}"
-          cp app/build/outputs/apk/full/release/*.apk "out/Highbridge-$v-full.apk"
-          cp app/build/outputs/apk/lite/release/*.apk "out/Highbridge-$v-lite.apk"
+          cp app/build/outputs/apk/full/release/*.apk "out/Highbridge-full.apk"
+          cp app/build/outputs/apk/lite/release/*.apk "out/Highbridge-lite.apk"
           cp app/build/outputs/bundle/liteRelease/*.aab "out/Highbridge-$v-play.aab"
           cp wear/build/outputs/bundle/release/*.aab "out/Highbridge-$v-wear.aab"
           rm -f "$RUNNER_TEMP/release.jks"
@@ -53,3 +54,29 @@ jobs:
         if: github.event_name == 'release'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release upload "${{ github.event.release.tag_name }}" out/*.apk --clobber
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - name: Bluetooth helper
+        run: dotnet publish desktop/ble-helper/HighbridgeBle.csproj -c Release -o desktop/resources/windows
+      - name: Windows installers
+        run: ./gradlew --no-daemon -Phb.desktopOnly=true :desktop:packageMsi :desktop:packageExe
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir out
+          cp desktop/build/compose/binaries/main/exe/*.exe out/Highbridge-windows-setup.exe
+          cp desktop/build/compose/binaries/main/msi/*.msi out/Highbridge-windows.msi
+      - uses: actions/upload-artifact@v4
+        with: { name: highbridge-windows, path: out/ }
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "${{ github.event.release.tag_name }}" out/* --clobber

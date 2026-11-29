@@ -28,14 +28,6 @@ import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.util.UUID
 
-/** A two-way byte stream: a USB serial port or a Bluetooth UART (Nordic UART Service). */
-interface StreamLink : Closeable {
-    val name: String
-    val incoming: SharedFlow<ByteArray>
-    val isOpen: StateFlow<Boolean>
-    suspend fun open(): Result<Unit>
-    suspend fun write(data: ByteArray): Result<Unit>
-}
 
 object UsbDevices {
     /** Devices the stock prober misses: ESP32-S2/S3/C3/C6 native USB, Adafruit/Seeed/RAK nRF52 bootloaders. */

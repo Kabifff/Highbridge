@@ -13,12 +13,19 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Highbridge"
-include(
-    ":app", ":core-protocol", ":core-media", ":feature-bridge",
-    ":protocol-meshtastic", ":protocol-meshcore", ":protocol-reticulum"
-)
-// The Python/Reticulum module is only for the full edition. Builders of the store edition
-// (F-Droid) pass -Phb.liteOnly=true so no Python tooling is configured at all.
-if (providers.gradleProperty("hb.liteOnly").orNull != "true") include(":rns-python")
-// Wear OS companion. It needs Google Play services, so F-Droid's recipe deletes the folder.
-if (file("wear").exists() && providers.gradleProperty("hb.liteOnly").orNull != "true") include(":wear")
+// -Phb.desktopOnly=true builds just the Windows app (no Android SDK needed); the release workflow uses it on Windows.
+val desktopOnly = providers.gradleProperty("hb.desktopOnly").orNull == "true"
+val liteOnly = providers.gradleProperty("hb.liteOnly").orNull == "true"
+if (!desktopOnly) {
+    include(
+        ":app", ":core-protocol", ":core-media", ":feature-bridge",
+        ":protocol-meshtastic", ":protocol-meshcore", ":protocol-reticulum"
+    )
+    // The Python/Reticulum module is only for the full edition. Builders of the store edition
+    // (F-Droid) pass -Phb.liteOnly=true so no Python tooling is configured at all.
+    if (!liteOnly) include(":rns-python")
+    // Wear OS companion. It needs Google Play services, so F-Droid's recipe deletes the folder.
+    if (file("wear").exists() && !liteOnly) include(":wear")
+}
+// Highbridge for Windows (Compose Desktop). F-Droid's recipe deletes the folder, like wear.
+if (file("desktop").exists() && !liteOnly) include(":desktop")

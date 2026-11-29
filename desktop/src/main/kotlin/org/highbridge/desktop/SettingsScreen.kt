@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kabifff and the Highbridge contributors
+package org.highbridge.desktop
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.highbridge.app.data.NotifyKind
+import org.highbridge.app.ui.theme.Accent
+import org.highbridge.core.protocol.ProtocolType
+import org.highbridge.feature.bridge.BridgeStats
+
+@Composable
+private fun SwitchRow(title: String, text: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Switch(checked, onChange)
+    }
+}
+
+private fun minutesLabel(m: Int): String {
+    val h = m / 60; val min = m % 60
+    val h12 = if (h % 12 == 0) 12 else h % 12
+    return "%d:%02d %s".format(h12, min, if (h < 12) "AM" else "PM")
+}
+
+@Composable
+fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
+    val s by hub.store.settings.collectAsState()
+    val scope = rememberCoroutineScope()
+    fun set(change: (Settings) -> Settings) = hub.store.updateSettings(change)
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle("Settings")
+        ScrollPage {
+            var nameResult by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
+            SectionCard("Your name", "What other people see on the mesh. Highbridge sets it on each radio you connect.") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(s.longName, { v -> set { it.copy(longName = v.take(36)) } }, Modifier.width(300.dp), singleLine = true, label = { Text("Name") })
+                    OutlinedTextField(s.shortName, { v -> set { it.copy(shortName = v.take(4)) } }, Modifier.width(140.dp), singleLine = true, label = { Text("Short (4)") })
+                    Button(onClick = { scope.launch { nameResult = hub.applyName() } }) { Text("Set on radios") }
+                }
+                ResultLines(nameResult)
+            }
+
+            var joinResult by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
+            var joining by remember { mutableStateOf(false) }
+            SectionCard("Join Saint Paul Mesh", "Adds the local channels (Meshtastic \"West7th\", MeshCore \"West Seventh\") and the radio settings used around Saint Paul: US, Medium Fast for Meshtastic and USA / Canada for MeshCore.") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { joining = true; scope.launch { joinResult = hub.joinSaintPaul(); joining = false } }, enabled = !joining) { Text("Join") }
+                    if (joining) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                }
+                ResultLines(joinResult)
+            }
+
+            SectionCard("Look") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Picker("Theme", listOf("system" to "Match Windows", "light" to "Light", "dark" to "Dark"), s.theme) { v -> set { it.copy(theme = v) } }
+                    Picker("Color", Accent.entries.map { it.name to it.label }, s.accent) { v -> set { it.copy(accent = v) } }
+                }
+            }
+
+            SectionCard("Notifications", "Shown in the Windows notification area while Highbridge is running.") {
+                SwitchRow("Keep running in the tray when I close the window", "So messages still arrive and notify. Quit from the tray icon.", s.keepInTray) { v -> set { it.copy(keepInTray = v) } }
+                listOf(NotifyKind.DM, NotifyKind.CHANNEL, NotifyKind.MENTION, NotifyKind.SOS).forEach { k ->
+                    SwitchRow(k.label, k.about, s.notify.on(k)) { v -> set { it.copy(notify = it.notify.with(k, v)) } }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val levels = listOf("ALL" to "Every message", "MENTIONS" to "Mentions only", "NONE" to "Off")
+                    Picker("Channels by default", levels, s.notify.defaultChannel) { v -> set { it.copy(notify = it.notify.copy(defaultChannel = v)) } }
+                    Picker("Private chats by default", levels, s.notify.defaultDm) { v -> set { it.copy(notify = it.notify.copy(defaultDm = v)) } }
+                }
+                SwitchRow("Quiet hours", "No notifications during these hours.", s.notify.quietOn) { v -> set { it.copy(notify = it.notify.copy(quietOn = v)) } }
+                if (s.notify.quietOn) {
+                    val times = (0 until 48).map { it * 30 to minutesLabel(it * 30) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Picker("From", times, s.notify.quietFrom) { v -> set { it.copy(notify = it.notify.copy(quietFrom = v)) } }
+                        Picker("To", times, s.notify.quietTo) { v -> set { it.copy(notify = it.notify.copy(quietTo = v)) } }
+                    }
+                    SwitchRow("Let SOS messages through", null, s.notify.quietLetSos) { v -> set { it.copy(notify = it.notify.copy(quietLetSos = v)) } }
+                }
+                SwitchRow("Word suggestions while typing", "Learns from what you send. Stays on this computer.", s.suggestions) { v -> set { it.copy(suggestions = v) } }
+            }
+
+            var posResult by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
+            SectionCard("Your location", "A desktop has no GPS, so type where you are. Leave it empty to never share a position.") {
+                var lat by remember { mutableStateOf(s.homeLat?.toString() ?: "") }
+                var lon by remember { mutableStateOf(s.homeLon?.toString() ?: "") }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(lat, { v -> lat = v.trim(); set { it.copy(homeLat = v.trim().toDoubleOrNull()?.takeIf { d -> d in -90.0..90.0 }) } },
+                        Modifier.width(180.dp), singleLine = true, label = { Text("Latitude") }, isError = lat.isNotEmpty() && lat.toDoubleOrNull() == null)
+                    OutlinedTextField(lon, { v -> lon = v.trim(); set { it.copy(homeLon = v.trim().toDoubleOrNull()?.takeIf { d -> d in -180.0..180.0 }) } },
+                        Modifier.width(180.dp), singleLine = true, label = { Text("Longitude") }, isError = lon.isNotEmpty() && lon.toDoubleOrNull() == null)
+                    Picker("Share", listOf(0 to "Exact", 100 to "Within 100 m", 1000 to "Within 1 km", 5000 to "Within 5 km"), s.sharePrecisionM) { v -> set { it.copy(sharePrecisionM = v) } }
+                }
+                Button(onClick = { scope.launch { posResult = hub.sendPosition() } }, enabled = s.homeLat != null && s.homeLon != null) { Text("Send my position now") }
+                ResultLines(posResult)
+            }
+
+            SectionCard("APRS", "For licensed amateur radio operators. Used by the APRS connections on the Radios screen.") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(s.aprsCall, { v -> set { it.copy(aprsCall = v.uppercase().trim().take(9)) } }, Modifier.width(170.dp), singleLine = true, label = { Text("Call sign-SSID") })
+                    OutlinedTextField(s.aprsSymbol, { v -> set { it.copy(aprsSymbol = v.take(2)) } }, Modifier.width(110.dp), singleLine = true, label = { Text("Symbol") })
+                    OutlinedTextField(s.aprsComment, { v -> set { it.copy(aprsComment = v.take(40)) } }, Modifier.width(260.dp), singleLine = true, label = { Text("Comment") })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(s.aprsPath, { v -> set { it.copy(aprsPath = v.uppercase()) } }, Modifier.width(220.dp), singleLine = true, label = { Text("Path") })
+                    OutlinedTextField(s.aprsIsHost, { v -> set { it.copy(aprsIsHost = v.trim()) } }, Modifier.width(260.dp), singleLine = true, label = { Text("APRS-IS server") })
+                    OutlinedTextField(s.aprsRadiusKm.toString(), { v -> set { it.copy(aprsRadiusKm = v.filter { c -> c.isDigit() }.take(4).toIntOrNull() ?: 0) } },
+                        Modifier.width(140.dp), singleLine = true, label = { Text("Range (km)") })
+                }
+            }
+
+            SectionCard("Your data", "Settings and messages are saved on this computer only.") {
+                Text(hub.store.dir.absolutePath, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { runCatching { java.awt.Desktop.getDesktop().open(hub.store.dir) } }) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(6.dp)); Text("Open folder") }
+                    OutlinedButton(onClick = onQuit) { Icon(Icons.Default.PowerSettingsNew, null); Spacer(Modifier.width(6.dp)); Text("Quit Highbridge") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BridgeScreen(hub: Hub) {
+    val radios by hub.radios.collectAsState()
+    val s by hub.store.settings.collectAsState()
+    val stats: BridgeStats by hub.bridgeStats.collectAsState()
+    var error by remember { mutableStateOf<String?>(null) }
+    val mt = radios[ProtocolType.MESHTASTIC]
+    val mc = radios[ProtocolType.MESHCORE]
+    val mtChannels = mt?.channels?.collectAsState()?.value.orEmpty()
+    val mcChannels = mc?.channels?.collectAsState()?.value.orEmpty()
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle("Bridge", "Pass messages between a Meshtastic channel and a MeshCore channel, so people on either network can talk.")
+        ScrollPage {
+            SectionCard("Radios") {
+                Text((if (mt != null) "✓" else "✗") + " Meshtastic " + (if (mt != null) "connected" else "not connected"))
+                Text((if (mc != null) "✓" else "✗") + " MeshCore " + (if (mc != null) "connected" else "not connected"))
+                if (mt == null || mc == null) Text("Connect one of each on the Radios screen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            SectionCard("Channels to join together") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Picker("Meshtastic", (mtChannels.map { it.index to "${it.index}: ${it.name.ifBlank { if (it.index == 0) "Primary" else "Channel ${it.index}" }}" })
+                        .ifEmpty { listOf(s.bridgeChannelMt to "Channel ${s.bridgeChannelMt}") }, s.bridgeChannelMt) { v -> hub.store.updateSettings { it.copy(bridgeChannelMt = v) } }
+                    Text("⇄", style = MaterialTheme.typography.titleLarge)
+                    Picker("MeshCore", (mcChannels.map { it.index to "${it.index}: ${it.name.ifBlank { if (it.index == 0) "Public" else "Channel ${it.index}" }}" })
+                        .ifEmpty { listOf(s.bridgeChannelMc to "Channel ${s.bridgeChannelMc}") }, s.bridgeChannelMc) { v -> hub.store.updateSettings { it.copy(bridgeChannelMc = v) } }
+                }
+                Text("Bridged messages start with the sender's name, like [MT:Alex]. Highbridge never sends a message back to the network it came from.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (stats.isRunning) Button(onClick = { hub.stopBridge() }) { Text("Stop the bridge") }
+                    else Button(onClick = { error = hub.startBridge() }, enabled = mt != null && mc != null) { Text("Start the bridge") }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+            SectionCard("Status") {
+                Text(if (stats.isRunning) "Running" else "Stopped", fontWeight = FontWeight.SemiBold)
+                Text("Passed along: ${stats.forwardedCount} · Echoes stopped: ${stats.loopsBlocked} · Failed: ${stats.failedCount}")
+                Text(stats.lastEvent, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun AboutScreen() {
+    var license by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle("About Highbridge")
+        ScrollPage {
+            SectionCard("Highbridge ${AppInfo.version} for Windows") {
+                Text("One app for Meshtastic, MeshCore and APRS: chat, see who's around, put them on a map, and bridge networks together. Free and open source, with no ads, accounts or tracking.")
+                LinkText("Source code and downloads on GitHub", AppInfo.REPO)
+                LinkText("Saint Paul Mesh", "https://stpaulmesh.com")
+                LinkText("Meshtastic", "https://meshtastic.org")
+                LinkText("MeshCore", "https://meshcore.io")
+            }
+            SectionCard("License") {
+                Text("Copyright © 2026 Kabifff and the Highbridge contributors.")
+                Text("Highbridge is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.")
+                Text("It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { license = resourceText("/LICENSE.txt") }) { Text("Read the GPL") }
+                    OutlinedButton(onClick = { license = resourceText("/THIRD_PARTY_NOTICES.md") }) { Text("Third-party notices") }
+                }
+            }
+            SectionCard("Map data") { Text("Map tiles © OpenStreetMap contributors, available under the Open Database License.") }
+        }
+    }
+    license?.let { text ->
+        AlertDialog(onDismissRequest = { license = null }, confirmButton = { TextButton(onClick = { license = null }) { Text("Close") } },
+            text = {
+                val scroll = androidx.compose.foundation.rememberScrollState()
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(text, Modifier.heightIn(max = 520.dp).verticalScroll(scroll), style = MaterialTheme.typography.bodySmall)
+                }
+            }, modifier = Modifier.widthIn(max = 760.dp))
+    }
+}
+
+
+private fun resourceText(path: String): String =
+    AppInfo::class.java.getResourceAsStream(path)?.bufferedReader()?.readText() ?: "Not found in this build."
