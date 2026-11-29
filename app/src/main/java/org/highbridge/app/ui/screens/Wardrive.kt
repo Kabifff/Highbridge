@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.app.ui.screens
@@ -44,6 +45,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.runtime.LaunchedEffect
+import android.annotation.SuppressLint
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.launch
 import org.highbridge.app.HighbridgeApp
 import org.highbridge.app.LocalNav
@@ -101,6 +112,39 @@ fun WardriveScreen() {
     }
     val mapView = remember { MapView(ctx).apply { setMultiTouchControls(true); setTileSource(TileSourceFactory.MAPNIK); controller.setZoom(15.0); controller.setCenter(GeoPoint(44.9340, -93.1180)) } }
     DisposableEffect(Unit) { onDispose { mapView.onDetach() } }
+    // Follow your position until you drag the map yourself; the button on the map turns it back on.
+    var follow by remember { mutableStateOf(true) }
+    DisposableEffect(mapView) {
+        @SuppressLint("ClickableViewAccessibility")
+        val l = android.view.View.OnTouchListener { v, e ->
+            // Let the map, not the page, take drags that start on it.
+            v.parent?.requestDisallowInterceptTouchEvent(true)
+            if (e.actionMasked == android.view.MotionEvent.ACTION_MOVE) follow = false
+            false
+        }
+        mapView.setOnTouchListener(l)
+        onDispose { mapView.setOnTouchListener(null) }
+    }
+    LaunchedEffect(samples) {
+        mapView.overlays.removeAll { it is Polygon }
+        samples.forEach { s ->
+            mapView.overlays += Polygon(mapView).apply {
+                points = Polygon.pointsAsCircle(GeoPoint(s.lat, s.lon), 30.0)
+                val c = coverageColor(s.kind, s.heard, s.snr); fillPaint.color = c; outlinePaint.color = c
+                setOnClickListener { _, _, _ -> false }
+            }
+        }
+        mapView.invalidate()
+    }
+    var centered by remember { mutableStateOf(false) }
+    LaunchedEffect(st.fix, follow) {
+        val (la, lo) = st.fix ?: return@LaunchedEffect
+        if (!follow) return@LaunchedEffect
+        val here = GeoPoint(la, lo)
+        // Jump the first time, then glide only when you've actually moved, so the map isn't nudged on every update.
+        if (!centered) { mapView.controller.setCenter(here); centered = true }
+        else if ((mapView.mapCenter as GeoPoint).distanceToAsDouble(here) > 15) mapView.controller.animateTo(here)
+    }
 
     LazyColumn {
         item {
@@ -137,19 +181,16 @@ fun WardriveScreen() {
             }
         }
         item {
-            AndroidView({ mapView }, Modifier.fillMaxWidth().height(320.dp).padding(horizontal = 16.dp), update = { mv ->
-                mv.overlays.clear()
-                samples.forEach { s ->
-                    mv.overlays += Polygon(mv).apply {
-                        points = Polygon.pointsAsCircle(GeoPoint(s.lat, s.lon), 30.0)
-                        val c = coverageColor(s.kind, s.heard, s.snr); fillPaint.color = c; outlinePaint.color = c
-                        setOnClickListener { _, _, _ -> false }
-                    }
-                }
-                st.fix?.let { (la, lo) -> mv.controller.animateTo(GeoPoint(la, lo)) }
-                mv.invalidate()
-            })
-            Row(Modifier.padding(16.dp, 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // osmdroid draws outside its own bounds while it loads and scrolls, which covered the buttons above,
+            // so the map lives in a clipped box. Drawing work happens in effects below, not on every recomposition,
+            // which is what made the map shake.
+            Box(Modifier.fillMaxWidth().height(320.dp).padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(12.dp)).clipToBounds()) {
+                AndroidView({ mapView }, Modifier.fillMaxSize())
+                if (!follow && st.fix != null) SmallFloatingActionButton(onClick = { follow = true; st.fix?.let { (la, lo) -> mapView.controller.animateTo(GeoPoint(la, lo)) } },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) { Icon(Icons.Default.MyLocation, tr("Follow me")) }
+            }
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(16.dp, 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf(Color(0xFF2EA043) to "Strong", Color(0xFFA0BE28) to "Fair", Color(0xFFE6961E) to "Weak", Color(0xFFC83228) to "Very weak", Color(0xFF787878) to "Nothing heard")
                     .forEach { (c, l) -> Text("● $l", color = c, fontSize = 12.sp) }
             }

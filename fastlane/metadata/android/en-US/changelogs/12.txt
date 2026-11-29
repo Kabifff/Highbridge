@@ -1,0 +1,3 @@
+Fixes:
+- Bluetooth: Meshtastic and MeshCore radios that were reflashed (or updated) connect again. Highbridge now clears Android's outdated record of the radio and looks again, instead of failing with "Characteristic … not found".
+- Wardriving: the map no longer covers the Start, Stop and Share buttons, and no longer shakes while it loads. Drag the map freely; tap the location button to follow yourself again.

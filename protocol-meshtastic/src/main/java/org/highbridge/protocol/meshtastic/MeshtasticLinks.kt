@@ -50,7 +50,7 @@ class MeshtasticBleLink(context: Context, device: BluetoothDevice) : MeshtasticL
 
     override suspend fun open() {
         gatt.ensureBonded()
-        gatt.connect(512)
+        gatt.connect(512, required = mapOf(SERVICE to listOf(TO_RADIO, FROM_RADIO, FROM_NUM)))
         check(gatt.hasService(SERVICE)) { "Not a Meshtastic radio (service missing)" }
         job = scope.launch { gatt.notifications.collect { if (it.uuid == FROM_NUM) drain() } }
         gatt.enableNotifications(SERVICE, FROM_NUM)

@@ -607,6 +607,7 @@ object I18n {
         "Mears Park magenta" to "Magenta Mears Park",
         "Landmark Center brick" to "Ladrillo Landmark Center",
         "Irvine Park olive" to "Oliva Irvine Park",
+        "Follow me" to "Seguirme",
     )
     val nb: Map<String, String> = hashMapOf(
         "Grid" to "Rute",
@@ -1205,6 +1206,7 @@ object I18n {
         "Mears Park magenta" to "Mears Park-magenta",
         "Landmark Center brick" to "Landmark Center-tegl",
         "Irvine Park olive" to "Irvine Park-oliven",
+        "Follow me" to "Følg meg",
     )
 }
 

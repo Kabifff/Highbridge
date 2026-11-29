@@ -126,7 +126,7 @@ class BleNusStream(context: Context, device: BluetoothDevice) : StreamLink {
 
     override suspend fun open(): Result<Unit> = runCatching {
         gatt.ensureBonded()
-        gatt.connect()
+        gatt.connect(required = mapOf(SERVICE to listOf(RX, TX)))
         check(gatt.hasService(SERVICE)) { "This device has no Bluetooth UART service" }
         job = scope.launch { gatt.notifications.collect { if (it.uuid == TX) _incoming.emit(it.value) } }
         gatt.enableNotifications(SERVICE, TX)
@@ -163,7 +163,7 @@ class BleKissStream(context: Context, device: BluetoothDevice) : StreamLink {
     private var job: Job? = null
 
     override suspend fun open(): Result<Unit> = runCatching {
-        gatt.connect()
+        gatt.connect(required = mapOf(SERVICE to listOf(RX)))
         check(gatt.hasService(SERVICE)) { "This device has no BLE KISS TNC service" }
         job = scope.launch { gatt.notifications.collect { if (it.uuid == RX) _incoming.emit(it.value) } }
         gatt.enableNotifications(SERVICE, RX)

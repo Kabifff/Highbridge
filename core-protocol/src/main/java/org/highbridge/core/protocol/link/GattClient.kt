@@ -84,12 +84,27 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
         } finally { pending = null }
     }
 
-    suspend fun connect(requestMtu: Int = 512) {
+    /**
+     * Connects and discovers services. [required] lists characteristics that must be there, by service.
+     * Android caches each device's service list, and that cache goes stale when a radio is reflashed
+     * (for example from MeshCore to Meshtastic, or to a newer firmware), so a characteristic can look
+     * missing. When that happens, the cache is cleared and discovery runs again.
+     */
+    suspend fun connect(requestMtu: Int = 512, required: Map<UUID, List<UUID>> = emptyMap()) {
         op<Any?>(20_000) {
             gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
             gatt != null
         }
+        // A bonded radio may send a "services changed" notice right after connecting; give it a moment.
+        if (device.bondState == BluetoothDevice.BOND_BONDED) kotlinx.coroutines.delay(600)
         op<Any?>(15_000) { it!!.discoverServices() }
+        var tries = 0
+        while (missing(required).isNotEmpty() && tries < 2) {
+            tries++
+            refreshCache()
+            kotlinx.coroutines.delay(800L * tries)
+            op<Any?>(15_000) { it!!.discoverServices() }
+        }
         runCatching { op<Int>(5_000) { it!!.requestMtu(requestMtu) } }
         live += this
         setConnectionPriority(preferredPriority)
@@ -114,9 +129,22 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
     }
 
     fun hasService(uuid: UUID) = gatt?.getService(uuid) != null
+    fun hasCharacteristic(service: UUID, uuid: UUID) = gatt?.getService(service)?.getCharacteristic(uuid) != null
+
+    /** Required services and characteristics that discovery didn't find (a stale cache can hide either). */
+    private fun missing(required: Map<UUID, List<UUID>>): List<UUID> = required.flatMap { (svc, chars) ->
+        if (gatt?.getService(svc) == null) listOf(svc) else chars.filter { !hasCharacteristic(svc, it) }
+    }
+
+    /** Clears Android's cached service list for this device. The method is hidden, but every Android version since 4.3 has it. */
+    private fun refreshCache(): Boolean = runCatching {
+        val g = gatt ?: return false
+        g.javaClass.getMethod("refresh").invoke(g) as Boolean
+    }.getOrDefault(false)
 
     private fun char(service: UUID, uuid: UUID): BluetoothGattCharacteristic =
-        gatt?.getService(service)?.getCharacteristic(uuid) ?: error("Characteristic $uuid not found")
+        gatt?.getService(service)?.getCharacteristic(uuid)
+            ?: error("The radio's Bluetooth didn't list a feature Highbridge needs ($uuid). Turn Bluetooth off and on, or forget the radio in Android's Bluetooth settings and pair it again.")
 
     suspend fun enableNotifications(service: UUID, uuid: UUID) {
         val c = char(service, uuid)
