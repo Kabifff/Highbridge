@@ -117,9 +117,11 @@ If Python 3.12 isn't at `/usr/bin/python3.12`, change `buildPython` in `rns-pyth
 Requires JDK 17+ (21 recommended). The Android SDK isn't needed.
 
 ```
-gradlew -Phb.desktopOnly=true :desktop:run                          (try it)
-gradlew -Phb.desktopOnly=true :desktop:packageExe :desktop:packageMsi    (installers, on Windows)
+gradlew "-Phb.desktopOnly=true" :desktop:run
+gradlew "-Phb.desktopOnly=true" :desktop:packageExe :desktop:packageMsi
 ```
+
+The first runs the app; the second makes the installers (on Windows). Keep the quotes in PowerShell.
 
 Bluetooth uses a small helper program, built with the .NET 8 SDK:
 
