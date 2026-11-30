@@ -1,0 +1,3 @@
+No changes to the Android app in this version.
+
+Highbridge for Windows gains Spanish and Norwegian, a PIN lock, the mesh-to-APRS gateway, and firmware updates over Wi-Fi and Bluetooth.

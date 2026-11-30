@@ -86,7 +86,7 @@ internal static class Program
                     break;
                 case "connect":
                     await Gate.WaitAsync();
-                    try { await Connect(req, ParseAddress(c["id"]!.GetValue<string>()), c["pin"]?.GetValue<string>() ?? ""); }
+                    try { await Connect(req, ParseAddress(c["id"]!.GetValue<string>()), c["pin"]?.GetValue<string>() ?? "", c["pair"]?.GetValue<bool>() ?? true); }
                     finally { Gate.Release(); }
                     break;
                 case "subscribe":
@@ -183,7 +183,8 @@ internal static class Program
 
     // ---------- Connecting ----------
 
-    private static async Task Connect(int req, ulong address, string pin)
+    // pair = false for firmware updaters (an nRF52 bootloader or the ESP32 OTA loader), which don't pair.
+    private static async Task Connect(int req, ulong address, string pin, bool pair = true)
     {
         _watcher?.Stop();
         Cleanup();
@@ -199,7 +200,7 @@ internal static class Program
             };
 
             var pairing = dev.DeviceInformation.Pairing;
-            if (!pairing.IsPaired && pairing.CanPair)
+            if (pair && !pairing.IsPaired && pairing.CanPair)
             {
                 var needsPin = false;
                 void OnPairing(DeviceInformationCustomPairing s, DevicePairingRequestedEventArgs a)

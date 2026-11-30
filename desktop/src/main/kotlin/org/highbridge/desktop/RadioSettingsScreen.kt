@@ -410,6 +410,8 @@ private fun MeshtasticSettings(
                 OutlinedButton(enabled = call.length >= 3, onClick = { ask(Confirm("Switch to licensed mode as $call? Encryption is turned off.") { mt.setHamMode(call, power.toIntOrNull() ?: 30) }) }) { Text("Turn on licensed mode") }
                 if (mt.isLicensed) OutlinedButton(onClick = { launch { done(mt.sendStationId(), "Station ID sent", false) } }) { Text("Send station ID") }
             }
+            val st by hub.store.settings.collectAsState()
+            Toggle("Identify automatically", st.autoStationId, "In licensed mode, re-sends your call sign every 10 minutes while you're transmitting (FCC 97.119).") { v -> hub.store.updateSettings { it.copy(autoStationId = v) } }
         }
         SectionCard("Radio actions") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

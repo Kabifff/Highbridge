@@ -103,6 +103,18 @@ data class Settings(
     val mapStyle: String = "osm",
     /** Nodes marked as favorites, keyed "PROTOCOL:id". */
     val favorites: Set<String> = emptySet(),
+    /** Mesh ⇄ APRS gateway for registered licensed users. */
+    val aprsGateway: Boolean = false,
+    /** Gateway registrations, lines of "PROTOCOL:nodeId=CALL". */
+    val aprsGatewayRegs: String = "",
+    /** Re-send the station ID (call sign) every 10 minutes while transmitting in Meshtastic licensed mode. */
+    val autoStationId: Boolean = true,
+    /** PIN lock: "salt|hash|iterations" (PBKDF2), or null when off. */
+    val pinRecord: String? = null,
+    /** A second PIN that erases Highbridge's data on this computer when typed. */
+    val duressRecord: String? = null,
+    /** "" follows Windows; otherwise "en", "es" or "nb". */
+    val language: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("longName", longName).put("shortName", shortName).put("theme", theme).put("accent", accent)
@@ -114,6 +126,8 @@ data class Settings(
         .put("mapLat", mapLat).put("mapLon", mapLon).put("mapZoom", mapZoom).put("lastRead", JSONObject(lastRead))
         .put("mcRegion", mcRegion).put("quickReplies", JSONArray(quickReplies)).put("automations", automations).put("atak", atak)
         .put("mapStyle", mapStyle).put("favorites", JSONArray(favorites.toList()))
+        .put("aprsGateway", aprsGateway).put("aprsGatewayRegs", aprsGatewayRegs).put("autoStationId", autoStationId)
+        .put("pinRecord", pinRecord ?: JSONObject.NULL).put("duressRecord", duressRecord ?: JSONObject.NULL).put("language", language)
 
     companion object {
         private fun JSONObject.strMap(key: String): Map<String, String> =
@@ -142,6 +156,11 @@ data class Settings(
                 quickReplies = o.optJSONArray("quickReplies")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: d.quickReplies,
                 automations = o.optString("automations", "[]"), atak = o.optBoolean("atak", false), mapStyle = o.optString("mapStyle", "osm"),
                 favorites = o.optJSONArray("favorites")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet(),
+                aprsGateway = o.optBoolean("aprsGateway", false), aprsGatewayRegs = o.optString("aprsGatewayRegs", ""),
+                autoStationId = o.optBoolean("autoStationId", true),
+                pinRecord = if (o.isNull("pinRecord")) null else o.optString("pinRecord").ifBlank { null },
+                duressRecord = if (o.isNull("duressRecord")) null else o.optString("duressRecord").ifBlank { null },
+                language = o.optString("language", ""),
             )
         }
     }
@@ -223,6 +242,18 @@ class Store(private val scope: CoroutineScope) {
         val m = (0 until a.length()).map { ChatMsg.fromJson(a.getJSONObject(it)) }.groupBy { it.conv }
         updateSettings { s }
         updateMessages { m }
+    }
+
+    /** The duress PIN: erases settings, messages, photos and map tiles on this computer. */
+    fun wipe() {
+        settingsJob?.cancel(); messagesJob?.cancel()
+        settings.value = Settings()
+        messages.value = emptyMap()
+        writeLock.withLock {
+            runCatching { dir.listFiles()?.forEach { it.deleteRecursively() } }
+            runCatching { cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
+        }
+        flush()
     }
 
     /** Writes anything still waiting, for when the app is closing. */

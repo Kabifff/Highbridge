@@ -3,7 +3,7 @@
 How Highbridge compares with the official Meshtastic and MeshCore apps,
 as of version 0.6.3 (November 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
-There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto, plus voice messages and Reticulum, which stay on Android); see the README.
+There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README.
 
 ## Meshtastic (official Android app)
 

@@ -37,7 +37,7 @@ private fun installable(project: String, name: String): Boolean {
     if (!UpdateChecker.isFlashable(name) || n.endsWith(".hex")) return false
     return when (project) {
         "Meshtastic" -> n.endsWith(".zip") || n.endsWith(".bin") || n.endsWith(".uf2")
-        "MeshCore" -> n.endsWith(".bin") || n.endsWith(".uf2") // its .zip files are Bluetooth update packages
+        "MeshCore" -> n.endsWith(".bin") || n.endsWith(".uf2") || n.endsWith(".zip") // its .zip files are Bluetooth update packages
         else -> n.endsWith(".uf2")
     }
 }
@@ -89,6 +89,7 @@ fun FirmwareScreen(hub: Hub) {
     var source by remember { mutableStateOf<File?>(null) }
     var entries by remember { mutableStateOf<List<String>>(emptyList()) }
     var image by remember { mutableStateOf<FirmwareImage?>(null) }
+    var dfu by remember { mutableStateOf<WirelessUpdate.DfuPackage?>(null) }
     var offset by remember { mutableStateOf("0x10000") }
 
     // 3. The radio
@@ -115,8 +116,12 @@ fun FirmwareScreen(hub: Hub) {
         say("Ready: ${img.name} (${img.bytes.size / 1024} KB)")
     }
     fun useFile(f: File) {
-        source = f; image = null; entries = emptyList()
-        if (f.name.endsWith(".zip", true)) {
+        source = f; image = null; entries = emptyList(); dfu = null
+        if (f.name.endsWith(".zip", true) && WirelessUpdate.isDfuPackage(f)) {
+            runCatching { WirelessUpdate.readDfuPackage(f) }
+                .onSuccess { dfu = it; say("${f.name} is a Bluetooth update package for nRF52 radios (${it.image.size / 1024} KB). Install it below.") }
+                .onFailure { say("Error: ${it.message}") }
+        } else if (f.name.endsWith(".zip", true)) {
             runCatching { FirmwareFiles.zipEntries(f) }
                 .onSuccess { entries = it; if (it.isEmpty()) say("${f.name} has no firmware files inside.") else say("Opened ${f.name}. Pick your board's file below.") }
                 .onFailure { say("Error: ${it.message}") }
@@ -244,14 +249,16 @@ fun FirmwareScreen(hub: Hub) {
                 val shown = entries.filter { FirmwareFiles.matches(it.substringAfterLast('/'), filter) }
                 Text("${shown.size} of ${entries.size} files" + if (filter.isNotBlank()) " match \"$filter\" (change the board name above)" else "",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("A .factory.bin is a full install. The plain .bin updates the firmware and keeps your settings.",
+                Text("A .factory.bin is a full install. The plain .bin updates the firmware and keeps your settings. An -ota.zip updates an nRF52 radio over Bluetooth.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 shown.take(80).forEach { e ->
                     val name = e.substringAfterLast('/')
                     Row(Modifier.fillMaxWidth().clickable(enabled = busy == null) {
-                        runCatching { FirmwareFiles.readEntry(src, e) }.onSuccess { useImage(it) }.onFailure { say("Error: ${it.message}") }
+                        if (e.endsWith(".zip", true)) runCatching { FirmwareFiles.extractEntry(src, e, File(FirmwareFiles.dir(hub.store), "packages")) }
+                            .onSuccess { f -> val keep = entries; val from = src; useFile(f); source = from; entries = keep }.onFailure { say("Error: ${it.message}") }
+                        else runCatching { FirmwareFiles.readEntry(src, e) }.onSuccess { useImage(it); dfu = null }.onFailure { say("Error: ${it.message}") }
                     }, verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(image?.name == name, null)
+                        RadioButton(image?.name == name || dfu?.name == name, null)
                         Spacer(Modifier.width(6.dp))
                         Text(name, fontSize = 13.sp)
                     }
@@ -262,7 +269,8 @@ fun FirmwareScreen(hub: Hub) {
             // ---------- 3. Install ----------
             SectionCard(if (src != null && entries.isNotEmpty()) "3. Install" else "2. Install") {
                 val img = image
-                if (img == null) Text("Choose a firmware file above first.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (img == null) Text(if (dfu != null) "This file is a Bluetooth update package: send it with \"Update without a cable\" below. To update over USB, choose the board's .uf2 file instead."
+                    else "Choose a firmware file above first.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else {
                     Text(img.name, fontWeight = FontWeight.SemiBold)
                     if (img.isUf2) {
@@ -349,6 +357,85 @@ fun FirmwareScreen(hub: Hub) {
                 }
                 if (log.isNotEmpty()) SelectionContainer {
                     Column { log.takeLast(30).forEach { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) } }
+                }
+            }
+
+            val espImage = image?.takeIf { !it.isUf2 && runCatching { org.highbridge.app.flasher.Esp32OtaCore.checkImage(it.name, it.bytes) }.isSuccess }
+            if (espImage != null || dfu != null) WirelessCard(hub, espImage, dfu, busy, ::task, ::say) { progress = it }
+        }
+    }
+}
+
+
+/** ESP32 updates over Wi-Fi or Bluetooth (Meshtastic's OTA loader) and nRF52 updates over Bluetooth (Nordic DFU). */
+@Composable
+private fun WirelessCard(hub: Hub, esp: FirmwareImage?, dfu: WirelessUpdate.DfuPackage?, busy: String?,
+                         task: (String, suspend () -> Unit) -> Unit, say: (String) -> Unit, setProgress: (Float) -> Unit) {
+    val radios by hub.radios.collectAsState()
+    val mt = radios[ProtocolType.MESHTASTIC] as? MeshtasticRadio
+    val mc = radios[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio
+    SectionCard("Update without a cable", "Experimental. If an update over the air fails, the radio keeps its old firmware or waits in its updater; you can always finish over USB.") {
+        if (!BleHelper.isWindows) Text("Bluetooth updates need Windows 10 or 11.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (esp != null) {
+            Text("ESP32: ${esp.name}", fontWeight = FontWeight.SemiBold)
+            Text("For Meshtastic 2.7.18 or newer installed with the web flasher (it includes the OTA loader). Connect the radio in Highbridge first.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var host by remember { mutableStateOf((hub.linkOf(ProtocolType.MESHTASTIC) as? LinkSpec.Tcp)?.host ?: "") }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(host, { host = it.trim() }, Modifier.width(220.dp), singleLine = true, label = { Text("Radio's IP address") })
+                Button(enabled = busy == null && mt != null && host.isNotBlank(), onClick = {
+                    task("Updating over Wi-Fi") {
+                        val radio = mt ?: error("Connect the Meshtastic radio first")
+                        say("Asking the radio to restart into its updater…")
+                        radio.rebootToOta(true, org.highbridge.app.flasher.Esp32OtaCore.sha256(esp.bytes)).getOrThrow()
+                        hub.disconnect(ProtocolType.MESHTASTIC)
+                        org.highbridge.app.flasher.Esp32OtaCore.updateWifi(host, esp.bytes, say, setProgress).getOrThrow()
+                    }
+                }) { Text("Update over Wi-Fi") }
+                OutlinedButton(enabled = busy == null && mt != null && BleHelper.isWindows, onClick = {
+                    task("Updating over Bluetooth") {
+                        val radio = mt ?: error("Connect the Meshtastic radio first")
+                        val known = (hub.linkOf(ProtocolType.MESHTASTIC) as? LinkSpec.Ble)?.id
+                        say("Asking the radio to restart into its updater…")
+                        radio.rebootToOta(false, org.highbridge.app.flasher.Esp32OtaCore.sha256(esp.bytes)).getOrThrow()
+                        hub.disconnect(ProtocolType.MESHTASTIC)
+                        delay(8_000)
+                        say("Looking for the updater over Bluetooth…")
+                        val found = WirelessUpdate.scan(12) { WirelessUpdate.looksLikeEspOta(it) || it.id == known }
+                            .firstOrNull { WirelessUpdate.looksLikeEspOta(it) || it.id == known } ?: error("The updater didn't show up over Bluetooth. Try Wi-Fi or USB.")
+                        WirelessUpdate.esp32Ble(found.id, esp.bytes, say, setProgress)
+                    }
+                }) { Text("Update over Bluetooth") }
+            }
+        }
+        if (dfu != null) {
+            Text("nRF52: ${dfu.name}", fontWeight = FontWeight.SemiBold)
+            Text("1. Put the radio in Bluetooth update mode. It then shows up as AdaDFU.", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (mt != null) OutlinedButton(enabled = busy == null, onClick = { task("Restarting into the bootloader") {
+                    mt.enterDfuMode().getOrThrow(); delay(1_000); hub.disconnect(ProtocolType.MESHTASTIC)
+                    say("Asked the Meshtastic radio to restart into its bootloader. If it's plugged into USB it may show up as a drive instead; unplug it to use Bluetooth.")
+                } }) { Text("Restart the Meshtastic radio") }
+                if (mc != null) OutlinedButton(enabled = busy == null, onClick = { task("Restarting into Bluetooth update mode") {
+                    mc.localCli("start ota").getOrThrow(); delay(1_000); hub.disconnect(ProtocolType.MESHCORE)
+                    say("Asked the MeshCore radio to restart into Bluetooth update mode.")
+                } }) { Text("Restart the MeshCore radio") }
+            }
+            Text("Or double-press the radio's reset button while it's unplugged from USB.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("2. Find it and send the update.", style = MaterialTheme.typography.bodySmall)
+            var found by remember { mutableStateOf<List<BleDevice>?>(null) }
+            OutlinedButton(enabled = busy == null && BleHelper.isWindows, onClick = { task("Looking for radios in update mode") {
+                found = WirelessUpdate.scan(10) { WirelessUpdate.looksLikeDfu(it) }.filter { WirelessUpdate.looksLikeDfu(it) || it.name.isNotBlank() }.take(12)
+                say(if (found.isNullOrEmpty()) "Nothing found. Make sure the radio is in update mode and close by." else "Found ${found!!.size} device(s).")
+            } }) { Text("Find radios in update mode") }
+            found?.forEach { d ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name.ifBlank { d.id }, fontWeight = if (WirelessUpdate.looksLikeDfu(d)) FontWeight.SemiBold else FontWeight.Normal)
+                        Text(listOfNotNull(d.id, d.rssi?.let { "$it dBm" }, if (WirelessUpdate.looksLikeDfu(d)) "in update mode" else null).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Button(enabled = busy == null, onClick = { task("Updating ${d.name.ifBlank { d.id }} over Bluetooth") { WirelessUpdate.nrfDfu(d.id, dfu, say, setProgress) } }) { Text("Update") }
                 }
             }
         }

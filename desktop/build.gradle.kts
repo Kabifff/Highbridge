@@ -13,7 +13,7 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.7.0"
+val appVersion = "0.8.0"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
@@ -37,7 +37,8 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/flasher/UpdateChecker.kt",
             "org/highbridge/app/pro/LinkBudget.kt", "org/highbridge/app/pro/Weather.kt", "org/highbridge/app/pro/SecurityTools.kt",
             "org/highbridge/app/pro/FieldTools.kt", "org/highbridge/app/pro/LineOfSight.kt", "org/highbridge/app/pro/Automations.kt",
-            "org/highbridge/app/aprs/CallsignLookup.kt")
+            "org/highbridge/app/aprs/CallsignLookup.kt", "org/highbridge/app/aprs/AprsGateway.kt",
+            "org/highbridge/app/ui/I18n.kt", "org/highbridge/app/flasher/Esp32OtaWifi.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }
@@ -70,7 +71,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Highbridge"
-            // Windows installers need a version with a major number above 0; 0.7.0 is installed as 1.7.0.
+            // Windows installers need a version with a major number above 0; 0.8.0 is installed as 1.8.0.
             packageVersion = appVersion.split('.').let { "${it[0].toInt() + 1}.${it[1]}.${it[2]}" }
             description = "Off-grid mesh radio messaging for Meshtastic and MeshCore"
             copyright = "© 2026 Kabifff and the Highbridge contributors. GPL-3.0-or-later."
