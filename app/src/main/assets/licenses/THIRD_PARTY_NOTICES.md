@@ -103,3 +103,5 @@ Map tiles and data © OpenStreetMap contributors, available under the Open Datab
 The topographic style uses OpenTopoMap (CC-BY-SA).
 USGS topo, imagery, shaded relief and hydrography tiles come from The National Map (U.S. Geological Survey), public domain.
 AR landmarks come from OpenStreetMap through the Overpass API (ODbL).
+Line-of-sight ground heights come from the Open-Meteo elevation API (CC BY 4.0), based on the Copernicus DEM.
+Call sign lookups use callook.info (FCC data) and HamDB.

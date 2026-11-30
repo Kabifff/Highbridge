@@ -1,0 +1,3 @@
+No changes to the Android app in this version.
+
+This release brings most of the Android app's features to Highbridge for Windows: radio settings, node details, chat replies, reactions and photos, map styles and pins, planning tools and automations.

@@ -13,7 +13,7 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.6.8"
+val appVersion = "0.7.0"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
@@ -28,12 +28,16 @@ val sharedSources by tasks.registering(Sync::class) {
     }
     from("../protocol-meshcore/src/main/java") { include("org/highbridge/protocol/meshcore/*.kt") }
     from("../feature-bridge/src/main/java") { include("org/highbridge/feature/bridge/BridgeEngine.kt") }
+    from("../core-media/src/main/java") { include("org/highbridge/core/media/MediaFraming.kt", "org/highbridge/core/media/MediaTransfer.kt") }
     from("../app/src/main/java") {
         include("org/highbridge/app/aprs/Aprs.kt", "org/highbridge/app/aprs/AprsRadio.kt",
             "org/highbridge/app/data/NotifySettings.kt", "org/highbridge/app/ui/theme/StPaulMeshTheme.kt",
             "org/highbridge/app/pro/Geo.kt", "org/highbridge/app/pro/Predict.kt",
             "org/highbridge/app/flasher/EspRomFlasher.kt", "org/highbridge/app/flasher/Uf2.kt",
-            "org/highbridge/app/flasher/UpdateChecker.kt")
+            "org/highbridge/app/flasher/UpdateChecker.kt",
+            "org/highbridge/app/pro/LinkBudget.kt", "org/highbridge/app/pro/Weather.kt", "org/highbridge/app/pro/SecurityTools.kt",
+            "org/highbridge/app/pro/FieldTools.kt", "org/highbridge/app/pro/LineOfSight.kt", "org/highbridge/app/pro/Automations.kt",
+            "org/highbridge/app/aprs/CallsignLookup.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }
@@ -66,7 +70,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Highbridge"
-            // Windows installers need a version with a major number above 0; 0.6.8 is installed as 1.6.8.
+            // Windows installers need a version with a major number above 0; 0.7.0 is installed as 1.7.0.
             packageVersion = appVersion.split('.').let { "${it[0].toInt() + 1}.${it[1]}.${it[2]}" }
             description = "Off-grid mesh radio messaging for Meshtastic and MeshCore"
             copyright = "© 2026 Kabifff and the Highbridge contributors. GPL-3.0-or-later."

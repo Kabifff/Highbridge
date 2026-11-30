@@ -69,7 +69,23 @@ import kotlin.math.pow
 import kotlin.math.sinh
 import kotlin.math.tan
 
-/** OpenStreetMap tiles, cached on disk so the map works offline for places you've already looked at. */
+/** A map look: where its tiles come from and who to credit. */
+data class TileStyle(val key: String, val label: String, val url: (Int, Int, Int) -> String, val credit: String, val maxZoom: Int = 18)
+
+object TileStyles {
+    private fun usgs(layer: String) = { z: Int, x: Int, y: Int -> "https://basemap.nationalmap.gov/arcgis/rest/services/$layer/MapServer/tile/$z/$y/$x" }
+    val ALL = listOf(
+        TileStyle("osm", "Street", { z, x, y -> "https://tile.openstreetmap.org/$z/$x/$y.png" }, "© OpenStreetMap contributors"),
+        TileStyle("topo", "Topographic", { z, x, y -> "https://tile.opentopomap.org/$z/$x/$y.png" }, "© OpenStreetMap contributors, SRTM · style © OpenTopoMap (CC-BY-SA)", 17),
+        TileStyle("usgs-topo", "USGS topo", usgs("USGSTopo"), "USGS The National Map", 16),
+        TileStyle("satellite", "Satellite", usgs("USGSImageryOnly"), "USGS The National Map: orthoimagery", 16),
+        TileStyle("hybrid", "Hybrid", usgs("USGSImageryTopo"), "USGS The National Map", 16),
+        TileStyle("terrain", "Terrain", usgs("USGSShadedReliefOnly"), "USGS The National Map: shaded relief", 16),
+    )
+    fun of(key: String) = ALL.firstOrNull { it.key == key } ?: ALL.first()
+}
+
+/** Map tiles, cached on disk so the map works offline for places you've already looked at. */
 object Tiles {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val http = HttpClient.newBuilder().proxy(java.net.ProxySelector.getDefault()).followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(10)).build()
@@ -83,9 +99,13 @@ object Tiles {
     val version = MutableStateFlow(0)
     var cacheDir: File = File(System.getProperty("java.io.tmpdir"), "highbridge-tiles")
     var userAgent = "Highbridge-desktop (+https://github.com/Kabifff/Highbridge)"
+    @Volatile var style: TileStyle = TileStyles.ALL.first()
+        set(v) { if (v != field) { field = v; synchronized(mem) { mem.clear() }; failed.clear(); version.value++ } }
 
     fun get(z: Int, x: Int, y: Int): ImageBitmap? {
-        val key = "$z/$x/$y"
+        val st = style
+        if (z > st.maxZoom) return null
+        val key = (if (st.key == "osm") "" else "${st.key}/") + "$z/$x/$y"
         synchronized(mem) { mem[key] }?.let { return it }
         if ((failed[key] ?: 0) > System.currentTimeMillis() - 60_000) return null
         if (loading.add(key)) scope.launch {
@@ -93,14 +113,14 @@ object Tiles {
                 limit.withPermit {
                     val f = File(cacheDir, "$key.png")
                     val bytes = if (f.isFile && f.lastModified() > System.currentTimeMillis() - 30L * 86_400_000) f.readBytes() else {
-                        val req = HttpRequest.newBuilder(URI("https://tile.openstreetmap.org/$key.png"))
+                        val req = HttpRequest.newBuilder(URI(st.url(z, x, y)))
                             .header("User-Agent", userAgent).timeout(Duration.ofSeconds(20)).build()
                         val resp = http.send(req, HttpResponse.BodyHandlers.ofByteArray())
                         if (resp.statusCode() != 200) { if (f.isFile) f.readBytes() else error("HTTP ${resp.statusCode()}") }
                         else resp.body().also { f.parentFile.mkdirs(); f.writeBytes(it) }
                     }
                     val img = org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
-                    synchronized(mem) { mem[key] = img }
+                    if (style == st) synchronized(mem) { mem[key] = img }
                     version.value++
                 }
             } catch (_: Exception) {
@@ -226,7 +246,7 @@ fun TileMap(
             SmallFloatingActionButton(onClick = { fitAll() }) { Icon(Icons.Default.CenterFocusStrong, "Show every node") }
         }
         Text(
-            "© OpenStreetMap contributors", fontSize = 11.sp, color = Color(0xFF333333),
+            Tiles.style.credit, fontSize = 11.sp, color = Color(0xFF333333),
             modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color(0xCCFFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }

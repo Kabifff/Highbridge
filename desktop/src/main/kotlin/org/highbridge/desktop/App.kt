@@ -37,6 +37,7 @@ enum class Screen(val title: String, val icon: ImageVector) {
     CHANNELS("Channels", Icons.Default.Tag),
     RADIOS("Radios", Icons.Default.SettingsInputAntenna),
     FIRMWARE("Firmware", Icons.Default.SystemUpdateAlt),
+    TOOLS("Tools", Icons.Default.Build),
     BRIDGE("Bridge", Icons.Default.SwapHoriz),
     SETTINGS("Settings", Icons.Default.Settings),
     ABOUT("About", Icons.Default.Info),
@@ -47,6 +48,10 @@ class Nav {
     var screen by mutableStateOf(Screen.CHATS)
     var chat by mutableStateOf<String?>(null)
     var mapFocus by mutableStateOf<String?>(null)
+    /** Radio settings page open on the Radios screen: which radio, and a node for remote admin (or null for your own). */
+    var radioSettings by mutableStateOf<Pair<ProtocolType, String?>?>(null)
+    /** Node details open on the Nodes screen, keyed "PROTOCOL:id". */
+    var node by mutableStateOf<String?>(null)
     fun openChat(conv: String) { chat = conv; screen = Screen.CHATS }
     fun showOnMap(nodeKey: String) { mapFocus = nodeKey; screen = Screen.MAP }
 }
@@ -67,8 +72,9 @@ fun App(hub: Hub, nav: Nav, onQuit: () -> Unit) {
                         Screen.NODES -> NodesScreen(hub, nav)
                         Screen.MAP -> MapScreen(hub, nav)
                         Screen.CHANNELS -> ChannelsScreen(hub)
-                        Screen.RADIOS -> RadiosScreen(hub)
+                        Screen.RADIOS -> nav.radioSettings?.let { (p, target) -> RadioSettingsScreen(hub, p, target) { nav.radioSettings = null } } ?: RadiosScreen(hub, nav)
                         Screen.FIRMWARE -> FirmwareScreen(hub)
+                        Screen.TOOLS -> ToolsScreen(hub)
                         Screen.BRIDGE -> BridgeScreen(hub)
                         Screen.SETTINGS -> SettingsScreen(hub, onQuit)
                         Screen.ABOUT -> AboutScreen()
