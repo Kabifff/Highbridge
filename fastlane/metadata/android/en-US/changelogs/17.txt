@@ -1,0 +1,7 @@
+Fixes:
+- Photos and voice sent in a private MeshCore chat no longer go out on the public channel. MeshCore can only send them on channels for now
+- Photo and voice transfers recover missing pieces more reliably
+- Bluetooth connections are steadier: late or mixed-up replies from the radio are handled properly
+- Radios without a GPS fix no longer jump to 0, 0 on the map
+- The MQTT proxy closes failed connections cleanly
+- The microphone and speaker are always released after recording or playing
