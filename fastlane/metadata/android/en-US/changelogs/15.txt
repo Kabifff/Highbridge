@@ -1,0 +1,3 @@
+Fixes:
+- Meshtastic over Bluetooth works again. Highbridge was looking for the wrong ID for one of Meshtastic's Bluetooth features, which caused "not found" and "status 133" errors
+- Bluetooth connections retry on their own when Android reports a temporary failure, and errors now say what went wrong
