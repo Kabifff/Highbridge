@@ -32,60 +32,82 @@ class MqttProxy(
     private val _status = MutableStateFlow("Off")
     val status: StateFlow<String> = _status
     private var job: Job? = null
-    private var socket: Socket? = null
-    private var out: OutputStream? = null
+    /** The connected session's socket and stream; null between sessions. */
+    @Volatile private var socket: Socket? = null
+    @Volatile private var out: OutputStream? = null
+    /** Bumped by stop(), so a session that was still connecting when stopped can't take over. */
+    private val generation = java.util.concurrent.atomic.AtomicInteger(0)
     private val lock = Mutex()
 
     fun start(c: Config) {
         stop()
+        val gen = generation.get()
         job = scope.launch(Dispatchers.IO) {
             var backoff = 5_000L
-            while (isActive) {
-                runCatching { session(c) }.onFailure { _status.value = "Disconnected: ${it.message}"; log("MQTT: ${it.message}") }
+            while (isActive && gen == generation.get()) {
+                runCatching { session(c, gen) }.onFailure {
+                    if (gen == generation.get()) { _status.value = "Disconnected: ${it.message}"; log("MQTT: ${it.message}") }
+                }
                 delay(backoff); backoff = minOf(backoff * 2, 120_000L)
             }
         }
     }
 
     fun stop() {
+        generation.incrementAndGet()
         job?.cancel(); job = null
-        runCatching { socket?.close() }
+        val s = socket
         socket = null; out = null
+        runCatching { s?.close() } // unblocks the session's read so it finishes
         _status.value = "Off"
     }
 
-    /** A message the radio wants published. */
+    /** A message the radio wants published. Dropped when no session is connected. */
     suspend fun publish(topic: String, payload: ByteArray, retained: Boolean) {
-        val o = out ?: return
         val t = utf8(topic)
-        lock.withLock { runCatching { o.write(packet(0x30 or (if (retained) 1 else 0), t + payload)); o.flush() } }
+        lock.withLock {
+            val o = out ?: return@withLock
+            runCatching { o.write(packet(0x30 or (if (retained) 1 else 0), t + payload)); o.flush() }
+                .onFailure { log("MQTT: publish failed: ${it.message}") }
+        }
     }
 
-    private suspend fun session(c: Config) {
+    private suspend fun session(c: Config, gen: Int) {
         _status.value = "Connecting to ${c.host}"
-        val s = if (c.tls) SSLSocketFactory.getDefault().createSocket(c.host, c.port) as Socket
-            else Socket().apply { connect(InetSocketAddress(c.host, c.port), 10_000) }
-        s.soTimeout = 0
-        socket = s; out = s.getOutputStream()
-        val input = DataInputStream(s.getInputStream())
-        // CONNECT: protocol "MQTT" level 4, clean session, username/password if set, keep-alive 60 s.
-        var flags = 0x02
-        if (c.user.isNotEmpty()) flags = flags or 0x80
-        if (c.pass.isNotEmpty()) flags = flags or 0x40
-        var body = utf8("MQTT") + byteArrayOf(4, flags.toByte(), 0, 60) + utf8(c.clientId)
-        if (c.user.isNotEmpty()) body += utf8(c.user)
-        if (c.pass.isNotEmpty()) body += utf8(c.pass)
-        lock.withLock { out!!.write(packet(0x10, body)); out!!.flush() }
-        val (type, ack) = read(input)
-        check(type shr 4 == 2 && ack.size >= 2 && ack[1].toInt() == 0) { "Broker refused the login (code ${ack.getOrNull(1)})" }
-        // SUBSCRIBE to every topic, QoS 0.
-        var sub = byteArrayOf(0, 1)
-        c.topics.forEach { sub += utf8(it) + byteArrayOf(0) }
-        lock.withLock { out!!.write(packet(0x82, sub)); out!!.flush() }
-        _status.value = "Connected to ${c.host}"
-        log("MQTT proxy connected to ${c.host}, ${c.topics.size} topics")
-        val ping = scope.launch(Dispatchers.IO) { while (isActive) { delay(45_000); lock.withLock { runCatching { out?.write(byteArrayOf(0xC0.toByte(), 0)); out?.flush() } } } }
+        var s: Socket? = null
+        var ping: Job? = null
         try {
+            // Everything up to the broker's OK uses this session's own socket; it's only shared
+            // (for publish and ping) once the login worked and the session is still current.
+            val sock = if (c.tls) SSLSocketFactory.getDefault().createSocket(c.host, c.port) as Socket
+                else Socket().apply { connect(InetSocketAddress(c.host, c.port), 10_000) }
+            s = sock
+            sock.soTimeout = 0
+            val o = sock.getOutputStream()
+            val input = DataInputStream(sock.getInputStream())
+            // CONNECT: protocol "MQTT" level 4, clean session, username/password if set, keep-alive 60 s.
+            var flags = 0x02
+            if (c.user.isNotEmpty()) flags = flags or 0x80
+            if (c.pass.isNotEmpty()) flags = flags or 0x40
+            var body = utf8("MQTT") + byteArrayOf(4, flags.toByte(), 0, 60) + utf8(c.clientId)
+            if (c.user.isNotEmpty()) body += utf8(c.user)
+            if (c.pass.isNotEmpty()) body += utf8(c.pass)
+            o.write(packet(0x10, body)); o.flush()
+            val (type, ack) = read(input)
+            check(type shr 4 == 2 && ack.size >= 2 && ack[1].toInt() == 0) { "Broker refused the login (code ${ack.getOrNull(1)})" }
+            // SUBSCRIBE to every topic, QoS 0.
+            var sub = byteArrayOf(0, 1)
+            c.topics.forEach { sub += utf8(it) + byteArrayOf(0) }
+            o.write(packet(0x82, sub)); o.flush()
+            lock.withLock {
+                if (gen != generation.get()) return // stopped while connecting
+                socket = sock; out = o
+            }
+            _status.value = "Connected to ${c.host}"
+            log("MQTT proxy connected to ${c.host}, ${c.topics.size} topics")
+            ping = scope.launch(Dispatchers.IO) {
+                while (isActive) { delay(45_000); lock.withLock { if (out === o) runCatching { o.write(byteArrayOf(0xC0.toByte(), 0)); o.flush() } } }
+            }
             while (true) {
                 val (t, p) = read(input)
                 if (t shr 4 == 3) { // PUBLISH
@@ -96,7 +118,11 @@ class MqttProxy(
                     toRadio(topic, p.copyOfRange(i, p.size), t and 1 == 1)
                 }
             }
-        } finally { ping.cancel(); runCatching { s.close() } }
+        } finally {
+            ping?.cancel()
+            if (socket === s) { socket = null; out = null }
+            runCatching { s?.close() }
+        }
     }
 
     private fun read(input: DataInputStream): Pair<Int, ByteArray> {

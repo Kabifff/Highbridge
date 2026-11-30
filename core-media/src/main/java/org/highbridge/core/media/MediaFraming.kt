@@ -72,9 +72,15 @@ class MediaFrame(
             return MediaFrame(frameType, mediaType, transferId, chunkIndex, totalChunks, payload)
         }
 
-        /** NACK listing missing chunk numbers (2 bytes each; up to 70 per frame). */
-        fun nack(mediaType: MediaType, transferId: Int, totalChunks: Int, missing: List<Int>): ByteArray {
-            val list = missing.take(DEFAULT_MAX_PAYLOAD / 2)
+        /**
+         * NACK listing missing chunk numbers (2 bytes each; up to 70 per frame). [startIndex]
+         * rotates the window on later NACKs so a transfer missing more than 70 chunks eventually
+         * asks for all of them instead of the same first 70 over and over.
+         */
+        fun nack(mediaType: MediaType, transferId: Int, totalChunks: Int, missing: List<Int>, startIndex: Int = 0): ByteArray {
+            val count = minOf(DEFAULT_MAX_PAYLOAD / 2, missing.size)
+            val from = if (missing.isEmpty()) 0 else ((startIndex % missing.size) + missing.size) % missing.size
+            val list = (0 until count).map { missing[(from + it) % missing.size] }
             val p = ByteBuffer.allocate(list.size * 2).order(ByteOrder.BIG_ENDIAN).apply { list.forEach { putShort(it.toShort()) } }.array()
             return encode(MediaFrame(FrameType.NACK, mediaType, transferId, 0, totalChunks, p))
         }

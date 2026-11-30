@@ -20,6 +20,7 @@ import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -42,7 +43,9 @@ fun main() {
     val store = Store(scope)
     Tiles.cacheDir = File(store.cacheDir, "tiles")
     Tiles.userAgent = "Highbridge-desktop/${AppInfo.version} (+${AppInfo.REPO})"
-    val notes = MutableSharedFlow<Note>(extraBufferCapacity = 32)
+    // Tray notifications are transient: drop the oldest if the UI can't keep up, rather than
+    // silently failing tryEmit when the buffer fills (with the default SUSPEND overflow policy).
+    val notes = MutableSharedFlow<Note>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val hub = Hub(store, scope) { title, text, conv -> notes.tryEmit(Note(title, text, conv)) }
     val nav = Nav()
 

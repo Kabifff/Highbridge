@@ -24,22 +24,27 @@ object VoiceIO {
     @SuppressLint("MissingPermission")
     suspend fun record(stopWhen: () -> Boolean, onLevel: (Float) -> Unit = {}): ShortArray = withContext(Dispatchers.IO) {
         val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 3200))
-        check(rec.state == AudioRecord.STATE_INITIALIZED) { "Microphone not available" }
-        val out = ArrayList<Short>(SAMPLE_RATE * MAX_SECONDS)
-        val buf = ShortArray(320)
-        rec.startRecording()
+        var rec: AudioRecord? = null
+        var started = false
         try {
+            val r = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 3200))
+            rec = r
+            check(r.state == AudioRecord.STATE_INITIALIZED) { "Microphone not available" }
+            val out = ArrayList<Short>(SAMPLE_RATE * MAX_SECONDS)
+            val buf = ShortArray(320)
+            r.startRecording(); started = true
             while (coroutineContext.isActive && !stopWhen() && out.size < SAMPLE_RATE * MAX_SECONDS) {
-                val n = rec.read(buf, 0, buf.size)
+                val n = r.read(buf, 0, buf.size)
                 if (n <= 0) continue
                 var peak = 0
                 for (i in 0 until n) { out.add(buf[i]); peak = maxOf(peak, kotlin.math.abs(buf[i].toInt())) }
                 onLevel(peak / 32768f)
             }
-        } finally { rec.stop(); rec.release() }
-        out.toShortArray()
+            out.toShortArray()
+        } finally {
+            rec?.let { r -> try { if (started) r.stop() } finally { r.release() } }
+        }
     }
 
     /** Push-to-talk: hands over [blockSamples] of audio at a time while recording, until [stopWhen]. */
@@ -47,16 +52,19 @@ object VoiceIO {
     suspend fun stream(stopWhen: () -> Boolean, blockSamples: Int = SAMPLE_RATE, maxSeconds: Int = 120, onLevel: (Float) -> Unit = {},
                        onBlock: suspend (ShortArray) -> Unit) = withContext(Dispatchers.IO) {
         val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, maxOf(min, blockSamples * 4))
-        check(rec.state == AudioRecord.STATE_INITIALIZED) { "Microphone not available" }
-        val block = ShortArray(blockSamples)
-        var fill = 0; var total = 0
-        val buf = ShortArray(320)
-        rec.startRecording()
+        var rec: AudioRecord? = null
+        var started = false
         try {
+            val r = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT, maxOf(min, blockSamples * 4))
+            rec = r
+            check(r.state == AudioRecord.STATE_INITIALIZED) { "Microphone not available" }
+            val block = ShortArray(blockSamples)
+            var fill = 0; var total = 0
+            val buf = ShortArray(320)
+            r.startRecording(); started = true
             while (coroutineContext.isActive && !stopWhen() && total < SAMPLE_RATE * maxSeconds) {
-                val n = rec.read(buf, 0, buf.size)
+                val n = r.read(buf, 0, buf.size)
                 if (n <= 0) continue
                 var peak = 0
                 for (i in 0 until n) {
@@ -67,7 +75,9 @@ object VoiceIO {
                 onLevel(peak / 32768f)
             }
             if (fill > SAMPLE_RATE / 4) onBlock(block.copyOf(fill - fill % 320))
-        } finally { rec.stop(); rec.release() }
+        } finally {
+            rec?.let { r -> try { if (started) r.stop() } finally { r.release() } }
+        }
     }
 
     /** Plays live push-to-talk blocks one after another as they arrive, without gaps between them. */
@@ -80,7 +90,10 @@ object VoiceIO {
                 try {
                     while (true) {
                         val first = kotlinx.coroutines.withTimeoutOrNull(4_000) { queue.receive() }
-                        if (first == null) { track?.stop(); track?.release(); track = null; continue }
+                        if (first == null) {
+                            try { track?.stop() } finally { track?.release(); track = null }
+                            continue
+                        }
                         val t = track ?: AudioTrack.Builder()
                             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                             .setAudioFormat(AudioFormat.Builder().setSampleRate(SAMPLE_RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
@@ -95,14 +108,19 @@ object VoiceIO {
 
     suspend fun play(pcm: ShortArray) = withContext(Dispatchers.IO) {
         if (pcm.isEmpty()) return@withContext
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            .setAudioFormat(AudioFormat.Builder().setSampleRate(SAMPLE_RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size * 2).build()
-        track.write(pcm, 0, pcm.size)
-        track.play()
-        kotlinx.coroutines.delay(pcm.size * 1000L / SAMPLE_RATE + 200)
-        track.release()
+        var track: AudioTrack? = null
+        try {
+            val t = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(SAMPLE_RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size * 2).build()
+            track = t
+            t.write(pcm, 0, pcm.size)
+            t.play()
+            kotlinx.coroutines.delay(pcm.size * 1000L / SAMPLE_RATE + 200)
+        } finally {
+            track?.release()
+        }
     }
 
     /** Small header so the receiver knows which Codec2 mode was used: [mode] + codec2 bytes. */

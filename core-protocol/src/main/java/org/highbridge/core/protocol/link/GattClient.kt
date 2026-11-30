@@ -12,11 +12,18 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
@@ -32,56 +39,105 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
 
     private var gatt: BluetoothGatt? = null
     private val opLock = Mutex()
-    @Volatile private var pending: CompletableDeferred<Any?>? = null
+    private enum class OpKind { CONNECT, SERVICES, MTU, WRITE, READ }
+    private class Pending(val kind: OpKind, val deferred: CompletableDeferred<Any?>)
+    private val pendingLock = Any()
+    @Volatile private var pending: Pending? = null
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected
     private val _notifications = MutableSharedFlow<Notification>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.SUSPEND)
-    val notifications: SharedFlow<Notification> = _notifications
+    val notifications: SharedFlow<Notification> = _notifications.asSharedFlow()
+    /** Callbacks can't suspend: buffer everything and let [notifyJob] apply SharedFlow backpressure. */
+    private val notificationChannel = Channel<Notification>(Channel.UNLIMITED)
+    private val notificationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val notifyJob = notificationScope.launch {
+        for (n in notificationChannel) _notifications.emit(n)
+    }
     var mtu: Int = 23; private set
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                // connectGatt() can call back before its return value is stored in [gatt]; a dropped
+                // connection is closed first, so it can't call back at all.
+                val cur = gatt
+                if (cur != null && g !== cur) return
                 _connected.value = true
-                complete(true)
+                complete(OpKind.CONNECT, true)
             } else {
+                val cur = gatt
+                if (cur != null && g !== cur) { runCatching { g.close() }; return } // an old connection's late news
                 _connected.value = false
-                pending?.completeExceptionally(IllegalStateException(describe(status)))
+                // A disconnect is fatal to whatever operation is in flight, not just connect().
+                failPending(IllegalStateException(describe(status)))
                 if (newState == BluetoothProfile.STATE_DISCONNECTED) runCatching { g.close() }
             }
         }
-        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = completeStatus(status, true)
-        override fun onMtuChanged(g: BluetoothGatt, newMtu: Int, status: Int) { if (status == BluetoothGatt.GATT_SUCCESS) mtu = newMtu; complete(newMtu) }
-        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) = completeStatus(status, true)
-        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = completeStatus(status, true)
-        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) = completeStatus(status, value)
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (g !== gatt) return // callback from a connection we already dropped
+            completeStatus(OpKind.SERVICES, status, true)
+        }
+        override fun onMtuChanged(g: BluetoothGatt, newMtu: Int, status: Int) {
+            if (g !== gatt) return
+            if (status == BluetoothGatt.GATT_SUCCESS) mtu = newMtu
+            complete(OpKind.MTU, newMtu)
+        }
+        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
+            if (g !== gatt) return
+            completeStatus(OpKind.WRITE, status, true)
+        }
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
+            if (g !== gatt) return
+            completeStatus(OpKind.WRITE, status, true)
+        }
+        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+            if (g !== gatt) return
+            completeStatus(OpKind.READ, status, value)
+        }
         @Deprecated("Pre-Android 13 path")
         override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
-            if (Build.VERSION.SDK_INT < 33) @Suppress("DEPRECATION") completeStatus(status, c.value ?: ByteArray(0))
+            if (g === gatt && Build.VERSION.SDK_INT < 33) @Suppress("DEPRECATION") completeStatus(OpKind.READ, status, c.value ?: ByteArray(0))
         }
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
-            _notifications.tryEmit(Notification(c.uuid, value))
+            if (g !== gatt) return
+            notificationChannel.trySend(Notification(c.uuid, value))
         }
         @Deprecated("Pre-Android 13 path")
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
-            if (Build.VERSION.SDK_INT < 33) @Suppress("DEPRECATION") _notifications.tryEmit(Notification(c.uuid, c.value?.copyOf() ?: ByteArray(0)))
+            if (g === gatt && Build.VERSION.SDK_INT < 33) @Suppress("DEPRECATION") notificationChannel.trySend(Notification(c.uuid, c.value?.copyOf() ?: ByteArray(0)))
         }
     }
 
-    private fun complete(v: Any?) { pending?.complete(v) }
-    private fun completeStatus(status: Int, v: Any?) {
-        if (status == BluetoothGatt.GATT_SUCCESS) pending?.complete(v)
-        else pending?.completeExceptionally(IllegalStateException("GATT error $status"))
+    /** Takes ownership of the matching deferred, so a late callback can't complete a newer operation. */
+    private fun take(kind: OpKind): CompletableDeferred<Any?>? = synchronized(pendingLock) {
+        val p = pending
+        if (p == null || p.kind != kind || !p.deferred.isActive) null
+        else { pending = null; p.deferred }
     }
 
-    private suspend fun <T> op(timeoutMs: Long = 10_000, start: (BluetoothGatt?) -> Boolean): T = opLock.withLock {
+    private fun complete(kind: OpKind, v: Any?) { take(kind)?.complete(v) }
+    private fun fail(kind: OpKind, error: Throwable) { take(kind)?.completeExceptionally(error) }
+    private fun failPending(error: Throwable) {
+        val d = synchronized(pendingLock) { pending?.let { p -> pending = null; p.deferred } }
+        d?.completeExceptionally(error)
+    }
+    private fun completeStatus(kind: OpKind, status: Int, v: Any?) {
+        if (status == BluetoothGatt.GATT_SUCCESS) complete(kind, v)
+        else fail(kind, IllegalStateException("GATT error $status"))
+    }
+
+    private suspend fun <T> op(kind: OpKind, timeoutMs: Long = 10_000, start: (BluetoothGatt?) -> Boolean): T = opLock.withLock {
         val d = CompletableDeferred<Any?>()
-        pending = d
+        synchronized(pendingLock) { pending = Pending(kind, d) }
         try {
             check(start(gatt)) { "Bluetooth operation could not start" }
+            val value = withTimeout(timeoutMs) { d.await() }
+            // Each callback supplies the value type of its own OpKind, so this cast is safe.
             @Suppress("UNCHECKED_CAST")
-            withTimeout(timeoutMs) { d.await() } as T
-        } finally { pending = null }
+            value as T
+        } finally {
+            synchronized(pendingLock) { if (pending?.deferred === d) pending = null }
+        }
     }
 
     /**
@@ -98,11 +154,11 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
         for (attempt in 1..CONNECT_TRIES) {
             try {
                 openOnce()
-                op<Any?>(15_000) { it!!.discoverServices() }
+                op<Any?>(OpKind.SERVICES, 15_000) { it!!.discoverServices() }
                 if (missing(required).isNotEmpty()) {
                     refreshCache()
                     kotlinx.coroutines.delay(1_000)
-                    op<Any?>(15_000) { it!!.discoverServices() }
+                    op<Any?>(OpKind.SERVICES, 15_000) { it!!.discoverServices() }
                 }
                 if (missing(required).isNotEmpty()) throw IllegalStateException(MISSING_FEATURE)
                 lastError = null
@@ -121,13 +177,13 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
             val msg = e.message.orEmpty()
             throw IllegalStateException(if (msg == MISSING_FEATURE) msg else "$msg. $CONNECT_HINT", e)
         }
-        runCatching { op<Int>(5_000) { it!!.requestMtu(requestMtu) } }
+        runCatching { op<Int>(OpKind.MTU, 5_000) { it!!.requestMtu(requestMtu) } }
         live += this
         setConnectionPriority(preferredPriority)
     }
 
     private suspend fun openOnce() {
-        op<Any?>(20_000) {
+        op<Any?>(OpKind.CONNECT, 20_000) {
             gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
             gatt != null
         }
@@ -189,7 +245,7 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
         val value = if (c.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0 &&
             c.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY == 0)
             BluetoothGattDescriptor.ENABLE_INDICATION_VALUE else BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-        op<Any?> { g ->
+        op<Any?>(OpKind.WRITE) { g ->
             if (Build.VERSION.SDK_INT >= 33) g!!.writeDescriptor(cccd, value) == android.bluetooth.BluetoothStatusCodes.SUCCESS
             else @Suppress("DEPRECATION") run { cccd.value = value; g!!.writeDescriptor(cccd) }
         }
@@ -198,18 +254,21 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
     suspend fun write(service: UUID, uuid: UUID, data: ByteArray, withResponse: Boolean = true) {
         val c = char(service, uuid)
         val type = if (withResponse) BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-        op<Any?> { g -> g!!.writeCharacteristicCompat(c, data, type) }
+        op<Any?>(OpKind.WRITE) { g -> g!!.writeCharacteristicCompat(c, data, type) }
     }
 
     suspend fun read(service: UUID, uuid: UUID): ByteArray {
         val c = char(service, uuid)
-        return op { g -> g!!.readCharacteristic(c) }
+        return op<ByteArray>(OpKind.READ) { g -> g!!.readCharacteristic(c) }
     }
 
     fun setConnectionPriority(priority: Int) { runCatching { gatt?.requestConnectionPriority(priority) } }
 
     fun close() {
         live -= this
+        notifyJob.cancel()
+        notificationScope.cancel()
+        notificationChannel.close()
         dropGatt()
     }
 

@@ -69,6 +69,11 @@ fun everything() = runBlocking {
     check("Two senders with same transferId don't mix", r3.missingChunks("alice", 42).size == frames.size - 1)
     val nack = MediaFrame.nack(MediaType.IMAGE_WEBP, 42, frames.size, listOf(2, 5))
     check("NACK builds and parses", (r3.onFrameReceived("bob", nack) as? ReassemblyEvent.NackReceived)?.missingChunks == listOf(2, 5))
+    val manyMissing = (0 until 100).toList()
+    val nackRotated = MediaFrame.nack(MediaType.IMAGE_WEBP, 42, 100, manyMissing, 70)
+    val rotatedPayload = MediaFrame.decode(nackRotated)!!.payload
+    check("NACK window rotates past the first 70 chunks", rotatedPayload.size == 140 && java.nio.ByteBuffer.wrap(rotatedPayload).short.toInt() == 70)
+    check("Only supported Codec2 modes accepted", isSupportedCodec2Mode(4) && isSupportedCodec2Mode(5) && isSupportedCodec2Mode(8) && !isSupportedCodec2Mode(99))
     check("Oversize media refused", runCatching { MediaChunker.split(ByteArray(40_000), MediaType.BINARY_FILE) }.isFailure)
     // Bridge
     val mt = FakeTransport(ProtocolType.MESHTASTIC, 200); val mc = FakeTransport(ProtocolType.MESHCORE, 40)
@@ -221,6 +226,7 @@ fun everything() = runBlocking {
         override suspend fun sendBinary(channelIndex: Int, portId: Int, data: ByteArray, toNodeId: String?): Result<String> { sentBins += data; return Result.success("x") }
     }
     val mm = MediaTransferManager({ mapOf(ProtocolType.MESHTASTIC to fake) }, { 0L })
+    check("MeshCore DM media fails instead of leaking to channel 0", runCatching { mm.send(ProtocolType.MESHCORE, 0, "bob", MediaType.IMAGE_WEBP, byteArrayOf(1)) }.isFailure)
     val tid = mm.send(ProtocolType.MESHTASTIC, 0, null, MediaType.VOICE_CODEC2, ByteArray(500) { 1 })
     delay(300)
     val nChunks = sentBins.size

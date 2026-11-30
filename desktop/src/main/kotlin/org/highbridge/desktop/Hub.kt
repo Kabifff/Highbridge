@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.highbridge.app.aprs.AprsFormat
 import org.highbridge.app.aprs.AprsRadio
 import org.highbridge.app.data.NotifySettings
@@ -67,6 +69,9 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     private val _busy = MutableStateFlow<String?>(null)
     /** What the app is connecting to right now, if anything. */
     val busy: StateFlow<String?> = _busy.asStateFlow()
+    private val connectLock = Mutex()
+    private var connectToken = 0
+    private val packetLock = Mutex()
 
     /** The chat currently open in the window, so it doesn't notify. */
     @Volatile var openChat: String? = null
@@ -93,57 +98,62 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     // ---------- Connecting ----------
 
     suspend fun connect(spec: LinkSpec): Result<Unit> = runCatching {
-        _busy.value = spec.label
-        try {
-            when (spec) {
-                is LinkSpec.Usb -> {
-                    val proto = spec.protocol ?: run {
-                        log("Checking which radio is on ${spec.port}…")
-                        SerialPorts.detect(spec.port, spec.baud)
-                            ?: error("No Meshtastic or MeshCore radio answered on ${spec.port}. Pick the type by hand, or check that a companion (not repeater) firmware is installed.")
+        connectLock.withLock {
+            val token = ++connectToken
+            _busy.value = spec.label
+            try {
+                when (spec) {
+                    is LinkSpec.Usb -> {
+                        val proto = spec.protocol ?: run {
+                            log("Checking which radio is on ${spec.port}…")
+                            SerialPorts.detect(spec.port, spec.baud)
+                                ?: error("No Meshtastic or MeshCore radio answered on ${spec.port}. Pick the type by hand, or check that a companion (not repeater) firmware is installed.")
+                        }
+                        val stream = SerialStream(spec.port, spec.baud, spec.label)
+                        when (proto) {
+                            ProtocolType.MESHTASTIC -> attachMeshtastic(MeshtasticSerialLink(stream), stream)
+                            ProtocolType.MESHCORE -> attachMeshCore(stream, isSerial = true)
+                            ProtocolType.APRS -> attach(aprsRadio(stream, spec.label), stream)
+                            else -> error("Not supported over USB")
+                        }
+                        remember(SavedLink("usb", proto.name, spec.port, spec.label, baud = spec.baud))
                     }
-                    val stream = SerialStream(spec.port, spec.baud, spec.label)
-                    when (proto) {
-                        ProtocolType.MESHTASTIC -> attachMeshtastic(MeshtasticSerialLink(stream), stream)
-                        ProtocolType.MESHCORE -> attachMeshCore(stream, isSerial = true)
-                        ProtocolType.APRS -> attach(aprsRadio(stream, spec.label), stream)
-                        else -> error("Not supported over USB")
+                    is LinkSpec.Tcp -> {
+                        val stream = TcpStreamLink(spec.host, spec.port)
+                        when (spec.protocol) {
+                            ProtocolType.MESHTASTIC -> attachMeshtastic(MeshtasticSerialLink(stream), stream)
+                            ProtocolType.MESHCORE -> attachMeshCore(stream, isSerial = true)
+                            ProtocolType.APRS -> attach(aprsRadio(stream, spec.label), stream)
+                            else -> error("Not supported over the network")
+                        }
+                        remember(SavedLink("tcp", spec.protocol.name, "${spec.host}:${spec.port}", spec.label))
                     }
-                    remember(SavedLink("usb", proto.name, spec.port, spec.label))
-                }
-                is LinkSpec.Tcp -> {
-                    val stream = TcpStreamLink(spec.host, spec.port)
-                    when (spec.protocol) {
-                        ProtocolType.MESHTASTIC -> attachMeshtastic(MeshtasticSerialLink(stream), stream)
-                        ProtocolType.MESHCORE -> attachMeshCore(stream, isSerial = true)
-                        ProtocolType.APRS -> attach(aprsRadio(stream, spec.label), stream)
-                        else -> error("Not supported over the network")
+                    is LinkSpec.Ble -> {
+                        if (!BleHelper.isWindows) error("Bluetooth needs Windows 10 or 11")
+                        when (spec.protocol) {
+                            ProtocolType.MESHTASTIC -> { val l = MeshtasticWinBleLink(spec.id, spec.label, spec.pin); attachMeshtastic(l, AutoCloseable { l.close() }) }
+                            ProtocolType.MESHCORE -> attachMeshCore(NusWinBleStream(spec.id, spec.label, spec.pin), isSerial = false)
+                            else -> error("Not supported over Bluetooth")
+                        }
+                        remember(SavedLink("ble", spec.protocol.name, spec.id, spec.label))
                     }
-                    remember(SavedLink("tcp", spec.protocol.name, "${spec.host}:${spec.port}", spec.label))
-                }
-                is LinkSpec.Ble -> {
-                    if (!BleHelper.isWindows) error("Bluetooth needs Windows 10 or 11")
-                    when (spec.protocol) {
-                        ProtocolType.MESHTASTIC -> { val l = MeshtasticWinBleLink(spec.id, spec.label, spec.pin); attachMeshtastic(l, AutoCloseable { l.close() }) }
-                        ProtocolType.MESHCORE -> attachMeshCore(NusWinBleStream(spec.id, spec.label, spec.pin), isSerial = false)
-                        else -> error("Not supported over Bluetooth")
+                    LinkSpec.AprsInternet -> {
+                        attach(aprsRadio(null, null), null)
+                        remember(SavedLink("aprs-is", ProtocolType.APRS.name, "-", spec.label))
                     }
-                    remember(SavedLink("ble", spec.protocol.name, spec.id, spec.label))
                 }
-                LinkSpec.AprsInternet -> {
-                    attach(aprsRadio(null, null), null)
-                    remember(SavedLink("aprs-is", ProtocolType.APRS.name, "-", spec.label))
-                }
+            } finally {
+                if (connectToken == token) _busy.value = null
             }
-        } finally { _busy.value = null }
+        }
     }.onFailure { log("Couldn't connect to ${spec.label}: ${it.message}") }
 
     fun specFor(s: SavedLink): LinkSpec? {
         val p = runCatching { ProtocolType.valueOf(s.protocol) }.getOrNull() ?: return null
         return when (s.kind) {
-            "usb" -> LinkSpec.Usb(s.address, p, s.label)
+            "usb" -> LinkSpec.Usb(s.address, p, s.label, s.baud ?: 115_200)
             "tcp" -> s.address.substringBeforeLast(':').let { h -> LinkSpec.Tcp(h, s.address.substringAfterLast(':').toIntOrNull() ?: return null, p, s.label) }
-            "ble" -> LinkSpec.Ble(s.address, p, s.label)
+            "ble" -> LinkSpec.Ble(s.address, p, s.label) // Windows keeps the pairing, so no PIN is needed again
             "aprs-is" -> LinkSpec.AprsInternet
             else -> null
         }
@@ -230,6 +240,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         runCatching { radioLinks.remove(p)?.close() }
         _states.update { it - p }
         _nodes.update { m -> m.filterKeys { !it.startsWith("${p.name}:") } }
+        _positions.update { m -> m.filterKeys { !it.startsWith("${p.name}:") } }
         if (r != null) log("${label(p)} disconnected")
     }
 
@@ -237,19 +248,23 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     // ---------- Messages ----------
 
-    private fun onPacket(radio: MeshRadio, pk: MeshPacket) {
+    private suspend fun onPacket(radio: MeshRadio, pk: MeshPacket) {
         val text = (pk.payload as? MeshPayload.Text)?.body ?: return
         val p = pk.protocol
         val conv = if (pk.toNodeId == null) "${p.name}:ch:${pk.channelIndex}" else "${p.name}:dm:${pk.fromNodeId}"
         if (pk.fromNodeId == radio.myNodeId.value && !pk.isBridged) return
         val name = _nodes.value["${p.name}:${pk.fromNodeId}"]?.longName?.takeIf { it.isNotBlank() } ?: pk.fromShortName.ifBlank { pk.fromNodeId }
         val msg = ChatMsg(pk.packetId.ifBlank { "rx-${System.nanoTime()}" }, conv, pk.fromNodeId, name, text, pk.timestampMs, false, bridged = pk.isBridged)
-        var added = false
-        store.updateMessages { m ->
-            val list = m[conv].orEmpty()
-            if (list.any { it.id == msg.id && it.fromId == msg.fromId }) m else { added = true; m + (conv to list + msg) }
+        // Decide from the state after the update: a losing StateFlow CAS retry must not notify.
+        packetLock.withLock {
+            val wasStored = store.messages.value[conv].orEmpty().any { it.id == msg.id && it.fromId == msg.fromId }
+            store.updateMessages { m ->
+                val list = m[conv].orEmpty()
+                if (list.any { it.id == msg.id && it.fromId == msg.fromId }) m else m + (conv to list + msg)
+            }
+            val isStored = store.messages.value[conv].orEmpty().any { it.id == msg.id && it.fromId == msg.fromId }
+            if (isStored && !wasStored) maybeNotify(conv, name, text)
         }
-        if (added) maybeNotify(conv, name, text)
     }
 
     private fun maybeNotify(conv: String, from: String, text: String) {

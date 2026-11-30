@@ -187,59 +187,74 @@ internal static class Program
     {
         _watcher?.Stop();
         Cleanup();
-        var dev = await BluetoothLEDevice.FromBluetoothAddressAsync(address)
-                  ?? throw new BleException("Radio not found. Make sure it is turned on and nearby.");
-        _device = dev;
-        dev.ConnectionStatusChanged += (d, _) =>
+        try
         {
-            if (d.ConnectionStatus == BluetoothConnectionStatus.Disconnected && _device == d)
-                Send(new JsonObject { ["ev"] = "disconnected" });
-        };
-
-        var pairing = dev.DeviceInformation.Pairing;
-        if (!pairing.IsPaired && pin.Length > 0 && pairing.CanPair)
-        {
-            void OnPairing(DeviceInformationCustomPairing s, DevicePairingRequestedEventArgs a)
+            var dev = await BluetoothLEDevice.FromBluetoothAddressAsync(address)
+                      ?? throw new BleException("Radio not found. Make sure it is turned on and nearby.");
+            _device = dev;
+            dev.ConnectionStatusChanged += (d, _) =>
             {
-                if (a.PairingKind == DevicePairingKinds.ProvidePin) a.Accept(pin); else a.Accept();
-            }
-            var custom = pairing.Custom;
-            custom.PairingRequested += OnPairing;
-            try
+                if (d.ConnectionStatus == BluetoothConnectionStatus.Disconnected && _device == d)
+                    Send(new JsonObject { ["ev"] = "disconnected" });
+            };
+
+            var pairing = dev.DeviceInformation.Pairing;
+            if (!pairing.IsPaired && pairing.CanPair)
             {
-                var res = await custom.PairAsync(
-                    DevicePairingKinds.ConfirmOnly | DevicePairingKinds.ProvidePin | DevicePairingKinds.ConfirmPinMatch | DevicePairingKinds.DisplayPin,
-                    DevicePairingProtectionLevel.Encryption);
-                if (res.Status != DevicePairingResultStatus.Paired && res.Status != DevicePairingResultStatus.AlreadyPaired)
-                    throw new BleException($"Pairing failed ({res.Status}). Check the PIN on the radio's screen and try again.", "pair");
+                var needsPin = false;
+                void OnPairing(DeviceInformationCustomPairing s, DevicePairingRequestedEventArgs a)
+                {
+                    if (a.PairingKind != DevicePairingKinds.ProvidePin) a.Accept();
+                    else if (pin.Length > 0) a.Accept(pin);
+                    else needsPin = true; // leave it unanswered so pairing ends, then ask for the PIN
+                }
+                var custom = pairing.Custom;
+                custom.PairingRequested += OnPairing;
+                try
+                {
+                    var res = await custom.PairAsync(
+                        DevicePairingKinds.ConfirmOnly | DevicePairingKinds.ProvidePin | DevicePairingKinds.ConfirmPinMatch | DevicePairingKinds.DisplayPin,
+                        DevicePairingProtectionLevel.Encryption);
+                    if (needsPin)
+                        throw new BleException("This radio needs its Bluetooth PIN. Type the PIN shown on the radio (often 123456) and connect again.", "auth");
+                    if (res.Status != DevicePairingResultStatus.Paired && res.Status != DevicePairingResultStatus.AlreadyPaired)
+                        throw new BleException($"Pairing failed ({res.Status}). Check the PIN on the radio's screen and try again.", "pair");
+                }
+                finally { custom.PairingRequested -= OnPairing; }
             }
-            finally { custom.PairingRequested -= OnPairing; }
-        }
 
-        _session = await GattSession.FromDeviceIdAsync(dev.BluetoothDeviceId);
-        _session.MaintainConnection = true;
+            _session = await GattSession.FromDeviceIdAsync(dev.BluetoothDeviceId);
+            _session.MaintainConnection = true;
 
-        GattDeviceServicesResult sr = await dev.GetGattServicesAsync(BluetoothCacheMode.Uncached);
-        for (var tries = 0; sr.Status != GattCommunicationStatus.Success && tries < 2; tries++)
-        {
-            await Task.Delay(800);
-            sr = await dev.GetGattServicesAsync(tries == 0 ? BluetoothCacheMode.Uncached : BluetoothCacheMode.Cached);
-        }
-        if (sr.Status != GattCommunicationStatus.Success)
-            throw new BleException(Describe("Couldn't read the radio's services", sr.Status, sr.ProtocolError), Code(sr.Status, sr.ProtocolError));
+            GattDeviceServicesResult sr = await dev.GetGattServicesAsync(BluetoothCacheMode.Uncached);
+            for (var tries = 0; sr.Status != GattCommunicationStatus.Success && tries < 2; tries++)
+            {
+                await Task.Delay(800);
+                sr = await dev.GetGattServicesAsync(tries == 0 ? BluetoothCacheMode.Uncached : BluetoothCacheMode.Cached);
+            }
+            if (dev.DeviceInformation.Pairing.IsPaired && (sr.Status == GattCommunicationStatus.AccessDenied || NeedsPairing(sr.ProtocolError)))
+                throw new BleException("Windows has a stale pairing with this radio. Remove the radio in Windows Bluetooth settings (Bluetooth & devices), then connect again so Highbridge can pair with it.", "pair");
+            if (sr.Status != GattCommunicationStatus.Success)
+                throw new BleException(Describe("Couldn't read the radio's services", sr.Status, sr.ProtocolError), Code(sr.Status, sr.ProtocolError));
 
-        var list = new JsonArray();
-        foreach (var s in sr.Services)
-        {
-            Services[s.Uuid] = s;
-            list.Add(s.Uuid.ToString());
-            try { await s.OpenAsync(GattSharingMode.SharedReadAndWrite); } catch { /* older Windows builds */ }
+            var list = new JsonArray();
+            foreach (var s in sr.Services)
+            {
+                Services[s.Uuid] = s;
+                list.Add(s.Uuid.ToString());
+                try { await s.OpenAsync(GattSharingMode.SharedReadAndWrite); } catch { /* older Windows builds */ }
+            }
+            Send(new JsonObject
+            {
+                ["ev"] = "connected", ["req"] = req, ["id"] = FormatAddress(address), ["name"] = dev.Name ?? "",
+                ["mtu"] = _session.MaxPduSize, ["services"] = list, ["paired"] = dev.DeviceInformation.Pairing.IsPaired,
+            });
         }
-        Send(new JsonObject
+        catch
         {
-            ["ev"] = "connected", ["req"] = req, ["id"] = FormatAddress(address), ["name"] = dev.Name ?? "",
-            ["mtu"] = _session.MaxPduSize, ["services"] = list, ["paired"] = dev.DeviceInformation.Pairing.IsPaired,
-        });
+            Cleanup();
+            throw;
+        }
     }
 
     private static async Task<GattCharacteristic> Char(string svc, string ch)

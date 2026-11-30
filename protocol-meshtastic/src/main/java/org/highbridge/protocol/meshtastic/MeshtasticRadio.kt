@@ -159,7 +159,9 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
 
     private fun upsertNode(n: NodeInfo) {
         val old = nodes[n.num]
-        val pos = n.position
+        // Radios without a GPS fix report 0, 0; treat only that pair as "no position", so a node on the
+        // equator or the prime meridian still keeps a real zero.
+        val pos = n.position?.takeIf { (it.latitude_i ?: 0) != 0 || (it.longitude_i ?: 0) != 0 }
         val node = MeshNode(
             id = idOf(n.num),
             shortName = n.user?.short_name?.ifBlank { null } ?: old?.shortName ?: idOf(n.num).takeLast(4),
@@ -167,8 +169,8 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             protocol = protocol,
             snr = n.snr.takeIf { it != 0f } ?: old?.snr,
             hopsAway = n.hops_away ?: old?.hopsAway ?: 0,
-            latitude = pos?.latitude_i?.takeIf { it != 0 }?.let { it * 1e-7 } ?: old?.latitude,
-            longitude = pos?.longitude_i?.takeIf { it != 0 }?.let { it * 1e-7 } ?: old?.longitude,
+            latitude = pos?.let { (it.latitude_i ?: 0) * 1e-7 } ?: old?.latitude,
+            longitude = pos?.let { (it.longitude_i ?: 0) * 1e-7 } ?: old?.longitude,
             batteryPct = n.device_metrics?.battery_level ?: old?.batteryPct,
             voltage = n.device_metrics?.voltage ?: old?.voltage,
             lastHeardMs = if (n.last_heard > 0) n.last_heard * 1000L else old?.lastHeardMs ?: 0L,
@@ -213,6 +215,7 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             PortNum.POSITION_APP -> runCatching { Position.ADAPTER.decode(bytes) }.getOrNull()?.let { pos ->
                 val lat = pos.latitude_i ?: return@let
                 val lon = pos.longitude_i ?: return@let
+                if (lat == 0 && lon == 0) return@let // no GPS fix
                 touch(p.from, null, null, null) { it.copy(latitude = lat * 1e-7, longitude = lon * 1e-7) }
                 _events.emit(RadioEvent.Position(protocol, from, lat * 1e-7, lon * 1e-7, pos.altitude, if (pos.time > 0) pos.time * 1000L else System.currentTimeMillis()))
             }

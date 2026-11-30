@@ -58,7 +58,7 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
     val convs = remember(messages, channelKeys) {
         (messages.keys + channelKeys).distinct().sortedByDescending { messages[it]?.lastOrNull()?.timeMs ?: 0L }
     }
-    LaunchedEffect(convs) { if (nav.chat == null && convs.isNotEmpty() && messages.isNotEmpty()) nav.chat = convs.first() }
+    LaunchedEffect(convs) { if (nav.chat == null && convs.isNotEmpty()) nav.chat = convs.first() }
 
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(300.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
