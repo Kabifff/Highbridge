@@ -122,6 +122,33 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 }
             }
 
+            SectionCard("Quick replies", "One-click messages in chats (the lightning button next to Send). One per line.") {
+                var text by remember { mutableStateOf(s.quickReplies.joinToString("\n")) }
+                OutlinedTextField(text, { text = it }, Modifier.width(420.dp), minLines = 3, maxLines = 8)
+                OutlinedButton(onClick = { set { it.copy(quickReplies = text.lines().map { l -> l.trim() }.filter { l -> l.isNotEmpty() }.take(12)) } }) { Text("Save quick replies") }
+            }
+
+            SectionCard("Backup", "Saves your settings and messages in one file, locked with a password (AES-256). Use it to move to a new computer.") {
+                var pw by remember { mutableStateOf("") }
+                var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+                OutlinedTextField(pw, { pw = it }, Modifier.width(300.dp), singleLine = true, label = { Text("Backup password") },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(enabled = pw.length >= 8, onClick = {
+                        val f = saveFile("Save backup", "highbridge-backup.hbk") ?: return@OutlinedButton
+                        result = runCatching { f.writeBytes(org.highbridge.app.pro.EncryptedBackupManager.encrypt(hub.store.backupJson().toByteArray(), pw.toCharArray())) }
+                            .fold({ true to "Backup saved to ${f.name}. Keep the password: without it, the file can't be opened." }, { false to (it.message ?: "Couldn't save it") })
+                    }) { Text("Make a backup") }
+                    OutlinedButton(enabled = pw.isNotEmpty(), onClick = {
+                        val f = openFile("Choose a Highbridge backup", "*.hbk") ?: return@OutlinedButton
+                        result = runCatching { hub.store.restore(String(org.highbridge.app.pro.EncryptedBackupManager.decrypt(f.readBytes(), pw.toCharArray()))) }
+                            .fold({ true to "Restored settings and messages from ${f.name}." }, { false to "Couldn't restore: wrong password, or not a Highbridge for Windows backup." })
+                    }) { Text("Restore a backup") }
+                }
+                if (pw.isNotEmpty() && pw.length < 8) Text("Use at least 8 characters.", style = MaterialTheme.typography.bodySmall)
+                result?.let { ResultLines(listOf(it)) }
+            }
+
             SectionCard("Your data", "Settings and messages are saved on this computer only.") {
                 Text(hub.store.dir.absolutePath, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -200,7 +227,11 @@ fun AboutScreen() {
                     OutlinedButton(onClick = { license = resourceText("/Apache-2.0.txt") + "\n\n" + resourceText("/NOTICE-zxing.txt") }) { Text("Apache License and NOTICE") }
                 }
             }
-            SectionCard("Map data") { Text("Map tiles © OpenStreetMap contributors, available under the Open Database License.") }
+            SectionCard("Map data") {
+                Text("Map tiles © OpenStreetMap contributors, available under the Open Database License. The topographic style uses OpenTopoMap (CC-BY-SA).")
+                Text("USGS topo, satellite, hybrid and terrain tiles come from The National Map (U.S. Geological Survey), public domain.")
+                Text("Line-of-sight ground heights come from the Open-Meteo elevation API (CC BY 4.0), based on the Copernicus DEM. Call sign lookups use callook.info and HamDB.")
+            }
         }
     }
     license?.let { text ->

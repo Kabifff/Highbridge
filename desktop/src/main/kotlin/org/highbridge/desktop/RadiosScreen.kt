@@ -27,10 +27,11 @@ import org.highbridge.core.protocol.ProtocolType
 import org.highbridge.core.protocol.link.TcpStreamLink
 
 @Composable
-fun RadiosScreen(hub: Hub) {
+fun RadiosScreen(hub: Hub, nav: Nav) {
     val radios by hub.radios.collectAsState()
     val states by hub.states.collectAsState()
     val busy by hub.busy.collectAsState()
+    val reconnecting by hub.reconnecting.collectAsState()
     val settings by hub.store.settings.collectAsState()
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
@@ -51,11 +52,14 @@ fun RadiosScreen(hub: Hub) {
                             Text(when (st) {
                                 is ConnectionState.Connected -> "Connected to ${st.deviceName}" + (if (st.nodeId.isNotBlank()) " · ${st.nodeId}" else "")
                                 is ConnectionState.Connecting -> "Connecting to ${st.deviceAddress}…"
-                                is ConnectionState.Error -> "Problem: ${st.message}"
+                                is ConnectionState.Error -> "Problem: ${st.message}" + if (p in reconnecting) ". Trying to reconnect…" else ""
                                 else -> "Disconnected"
                             }, style = MaterialTheme.typography.bodySmall)
                             info?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
+                        if (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE)
+                            TextButton(onClick = { nav.radioSettings = p to null }) { Icon(Icons.Default.Tune, null); Spacer(Modifier.width(6.dp)); Text("Settings") }
+                        Spacer(Modifier.width(6.dp))
                         OutlinedButton(onClick = { scope.launch { hub.disconnect(p) } }) { Text("Disconnect") }
                     }
                 }

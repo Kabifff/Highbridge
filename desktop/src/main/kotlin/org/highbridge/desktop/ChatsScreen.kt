@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.launch
 import org.highbridge.app.ui.theme.protocolColor
 import org.highbridge.core.protocol.ProtocolType
@@ -63,6 +64,7 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(300.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
             ScreenTitle("Chats")
+            StatusButtons(hub)
             if (convs.isEmpty()) {
                 Text("No chats yet. Connect a radio on the Radios screen and its channels show up here.",
                     Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -80,6 +82,23 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
         if (open == null) EmptyState(Icons.Default.Forum, "Pick a chat", "Channel chats appear when a radio is connected. Start a private chat from the Nodes screen.")
         else ConversationPane(hub, open, onDeleted = { nav.chat = null })
     }
+}
+
+/** One-click check-in and SOS on channel 0 of every connected radio. */
+@Composable
+private fun StatusButtons(hub: Hub) {
+    val scope = rememberCoroutineScope()
+    var confirmSos by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
+    Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { scope.launch { result = hub.broadcastStatus(false) } }) { Icon(Icons.Default.CheckCircle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Check in") }
+        OutlinedButton(onClick = { confirmSos = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("SOS") }
+    }
+    if (result.isNotEmpty()) Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) { ResultLines(result) }
+    if (confirmSos) AlertDialog(onDismissRequest = { confirmSos = false }, title = { Text("Send an SOS?") },
+        text = { Text("Sends \"SOS! Need help\" with your location from Settings to the main channel of every connected radio. Everyone on those channels sees it. Call 911 if you can.") },
+        confirmButton = { TextButton(onClick = { confirmSos = false; scope.launch { result = hub.broadcastStatus(true) } }) { Text("Send SOS", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { confirmSos = false }) { Text("Cancel") } })
 }
 
 @Composable
@@ -116,6 +135,13 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
     var error by remember(conv) { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var replyTo by remember(conv) { mutableStateOf<ChatMsg?>(null) }
+    var searching by remember(conv) { mutableStateOf(false) }
+    var search by remember(conv) { mutableStateOf("") }
+    var quick by remember { mutableStateOf(false) }
+    val shownList = remember(list, search) {
+        if (search.isBlank()) list else list.filter { m -> search.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.all { w -> m.text.lowercase().contains(w) || m.fromName.lowercase().contains(w) } }
+    }
 
     DisposableEffect(conv) { hub.openChat = conv; onDispose { if (hub.openChat == conv) hub.openChat = null } }
     LaunchedEffect(conv, list.size) {
@@ -123,11 +149,13 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
         hub.markRead(conv)
     }
 
-    fun send() {
-        val text = draft.text
+    fun send(textOverride: String? = null) {
+        val text = textOverride ?: draft.text
         if (text.isBlank()) return
-        draft = TextFieldValue("")
-        scope.launch { error = hub.send(conv, text) }
+        if (textOverride == null) draft = TextFieldValue("")
+        val r = replyTo?.id
+        replyTo = null
+        scope.launch { error = hub.send(conv, text, r) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -153,23 +181,54 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Search messages") }, leadingIcon = { Icon(Icons.Default.Search, null) },
+                        onClick = { menu = false; searching = true })
+                    DropdownMenuItem(text = { Text("Send a photo…") }, leadingIcon = { Icon(Icons.Default.Image, null) }, enabled = radio != null,
+                        onClick = { menu = false; openFile("Choose a photo", "*.jpg;*.jpeg;*.png;*.webp")?.let { f -> scope.launch { error = hub.sendPhoto(conv, f) } } })
+                    DropdownMenuItem(text = { Text("Export as CSV…") }, leadingIcon = { Icon(Icons.Default.Download, null) },
+                        onClick = { menu = false; saveFile("Save chat", hub.chatTitle(conv).replace(Regex("[^A-Za-z0-9 _-]"), "") + ".csv")?.let { f -> error = runCatching { f.writeText(hub.exportCsv(conv)) }.exceptionOrNull()?.message } })
                     DropdownMenuItem(text = { Text("Delete this chat's messages") }, leadingIcon = { Icon(Icons.Default.Delete, null) },
                         onClick = { menu = false; confirmDelete = true })
                 }
             }
         }
         HorizontalDivider()
+        if (searching) Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(search, { search = it }, Modifier.width(360.dp), singleLine = true, placeholder = { Text("Search this chat") },
+                leadingIcon = { Icon(Icons.Default.Search, null) })
+            Spacer(Modifier.width(10.dp))
+            Text(if (search.isBlank()) "" else "${shownList.size} found", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { searching = false; search = "" }) { Text("Close") }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (list.isEmpty()) EmptyState(Icons.Default.ChatBubbleOutline, "No messages yet", "Say hello. Messages you send and receive here are saved on this computer.")
             SelectionContainer {
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(vertical = 12.dp)) {
-                    items(list, key = { it.id + it.timeMs }) { m -> Bubble(m, conv.contains(":ch:")) }
+                    items(shownList, key = { it.id + it.timeMs }) { m ->
+                        Bubble(m, conv.contains(":ch:"), m.replyTo?.let { r -> list.firstOrNull { it.id == r } }, canSend = radio != null,
+                            onReply = { replyTo = m },
+                            onReact = { e -> scope.launch { error = hub.sendReaction(conv, m.id, e) } },
+                            onResend = { scope.launch { error = hub.resend(conv, m.id) } },
+                            onDelete = { hub.deleteMessage(conv, m.id) })
+                    }
                 }
             }
             androidx.compose.foundation.VerticalScrollbar(rememberScrollbarAdapter(listState), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp)) }
+        replyTo?.let { r ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Reply, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(6.dp))
+                Text("Replying to ${if (r.mine) "yourself" else r.fromName}: ${r.text}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall)
+                IconButton(onClick = { replyTo = null }) { Icon(Icons.Default.Close, "Cancel reply") }
+            }
+        }
+        if (quick && radio != null) Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            settings.quickReplies.forEach { q -> AssistChip(onClick = { send(q) }, label = { Text(q) }) }
+        }
         if (settings.suggestions && radio != null) {
             val names = remember(nodes) { nodes.values.map { it.longName }.filter { it.isNotBlank() } }
             val words = remember(draft.text) { hub.predictor.suggest(draft.text, names) }
@@ -193,7 +252,9 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
                 maxLines = 5, shape = RoundedCornerShape(12.dp),
                 supportingText = { Text("$used / $max bytes", color = if (used > max) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(6.dp))
+            IconButton(onClick = { quick = !quick }, enabled = radio != null) { Icon(Icons.Default.Bolt, "Quick replies", tint = if (quick) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+            Spacer(Modifier.width(4.dp))
             FilledIconButton(onClick = { send() }, enabled = radio != null && draft.text.isNotBlank() && used <= max, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.AutoMirrored.Filled.Send, "Send")
             }
@@ -209,9 +270,13 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
     )
 }
 
+private val REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
+
 @Composable
-private fun Bubble(m: ChatMsg, showName: Boolean) {
+private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boolean, onReply: () -> Unit, onReact: (String) -> Unit, onResend: () -> Unit, onDelete: () -> Unit) {
     val mine = m.mine
+    var menu by remember { mutableStateOf(false) }
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 560.dp)) {
             if (!mine && showName) Text(m.fromName + if (m.bridged) "  ⇄" else "", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -219,7 +284,27 @@ private fun Bubble(m: ChatMsg, showName: Boolean) {
             Surface(
                 color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = RoundedCornerShape(14.dp, 14.dp, if (mine) 4.dp else 14.dp, if (mine) 14.dp else 4.dp),
-            ) { Text(m.text, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    if (m.replyTo != null) Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                        Text(quoted?.let { "${if (it.mine) "You" else it.fromName}: ${it.text}" } ?: "Reply to an earlier message",
+                            Modifier.padding(horizontal = 8.dp, vertical = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    m.image?.let { path ->
+                        val bmp = remember(path) { runCatching { org.jetbrains.skia.Image.makeFromEncoded(java.io.File(path).readBytes()).toComposeImageBitmap() }.getOrNull() }
+                        if (bmp != null) androidx.compose.foundation.Image(bmp, "Photo", Modifier.width(240.dp).padding(bottom = 4.dp), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
+                    }
+                    Text(m.text)
+                }
+            }
+            if (m.reactions.isNotEmpty()) Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                m.reactions.forEach { (e, who) ->
+                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.clickable(enabled = canSend) { onReact(e) }) {
+                        Text("$e ${who.size}", Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 12.sp)
+                    }
+                }
+            }
             Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stamp(m.timeMs), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (mine) {
@@ -231,6 +316,19 @@ private fun Bubble(m: ChatMsg, showName: Boolean) {
                         else -> Icons.Default.Done to "Sent"
                     }
                     Icon(icon, label, Modifier.size(14.dp), tint = if (m.status == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (m.status == "failed" && canSend) TextButton(onClick = onResend, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Resend", fontSize = 11.sp) }
+                }
+                Box {
+                    IconButton(onClick = { menu = true }, Modifier.size(22.dp)) { Icon(Icons.Default.MoreHoriz, "Message options", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        if (canSend) {
+                            Row(Modifier.padding(horizontal = 8.dp)) { REACTIONS.forEach { e -> TextButton(onClick = { menu = false; onReact(e) }, contentPadding = PaddingValues(4.dp)) { Text(e, fontSize = 18.sp) } } }
+                            DropdownMenuItem(text = { Text("Reply") }, leadingIcon = { Icon(Icons.Default.Reply, null) }, onClick = { menu = false; onReply() })
+                        }
+                        DropdownMenuItem(text = { Text("Copy text") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
+                            onClick = { menu = false; clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)) })
+                        DropdownMenuItem(text = { Text("Delete from this computer") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = { menu = false; onDelete() })
+                    }
                 }
             }
         }

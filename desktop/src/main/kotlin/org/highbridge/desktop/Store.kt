@@ -32,13 +32,23 @@ data class ChatMsg(
     /** "sending", "sent", "delivered", "failed" for messages you sent; "" for received ones. */
     val status: String = "",
     val bridged: Boolean = false,
+    /** Id of the message this one answers. */
+    val replyTo: String? = null,
+    /** Emoji reactions: emoji to the names of who sent it. */
+    val reactions: Map<String, List<String>> = emptyMap(),
+    /** A photo sent or received over LoRa, saved on this computer. */
+    val image: String? = null,
 ) {
     fun toJson() = JSONObject().put("id", id).put("conv", conv).put("from", fromId).put("name", fromName).put("text", text)
         .put("t", timeMs).put("mine", mine).put("st", status).put("br", bridged)
+        .put("re", replyTo ?: JSONObject.NULL).put("rx", JSONObject(reactions.mapValues { JSONArray(it.value) })).put("img", image ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(o: JSONObject) = ChatMsg(o.optString("id"), o.optString("conv"), o.optString("from"), o.optString("name"),
-            o.optString("text"), o.optLong("t"), o.optBoolean("mine"), o.optString("st"), o.optBoolean("br"))
+            o.optString("text"), o.optLong("t"), o.optBoolean("mine"), o.optString("st"), o.optBoolean("br"),
+            replyTo = if (o.isNull("re")) null else o.optString("re").ifBlank { null },
+            reactions = o.optJSONObject("rx")?.let { r -> r.keySet().associateWith { k -> r.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList() } } ?: emptyMap(),
+            image = if (o.isNull("img")) null else o.optString("img").ifBlank { null })
     }
 }
 
@@ -81,6 +91,18 @@ data class Settings(
     val mapLon: Double = -93.0900,
     val mapZoom: Int = 11,
     val lastRead: Map<String, Long> = emptyMap(),
+    /** MeshCore flood scope (region), blank for normal flooding. */
+    val mcRegion: String = "",
+    /** One-click replies in chats. */
+    val quickReplies: List<String> = listOf("OK", "On my way", "Copy that", "Thanks!", "Can't talk now"),
+    /** Automations, in the Android app's JSON format. */
+    val automations: String = "[]",
+    /** Send node positions to ATAK/WinTAK on this network. */
+    val atak: Boolean = false,
+    /** Map tile style key (see TileStyles). */
+    val mapStyle: String = "osm",
+    /** Nodes marked as favorites, keyed "PROTOCOL:id". */
+    val favorites: Set<String> = emptySet(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("longName", longName).put("shortName", shortName).put("theme", theme).put("accent", accent)
@@ -90,6 +112,8 @@ data class Settings(
         .put("homeLat", homeLat ?: JSONObject.NULL).put("homeLon", homeLon ?: JSONObject.NULL).put("sharePrecisionM", sharePrecisionM)
         .put("recent", JSONArray(recent.map { it.toJson() })).put("bridgeChannelMt", bridgeChannelMt).put("bridgeChannelMc", bridgeChannelMc)
         .put("mapLat", mapLat).put("mapLon", mapLon).put("mapZoom", mapZoom).put("lastRead", JSONObject(lastRead))
+        .put("mcRegion", mcRegion).put("quickReplies", JSONArray(quickReplies)).put("automations", automations).put("atak", atak)
+        .put("mapStyle", mapStyle).put("favorites", JSONArray(favorites.toList()))
 
     companion object {
         private fun JSONObject.strMap(key: String): Map<String, String> =
@@ -114,6 +138,10 @@ data class Settings(
                 bridgeChannelMt = o.optInt("bridgeChannelMt", 0), bridgeChannelMc = o.optInt("bridgeChannelMc", 0),
                 mapLat = o.optDouble("mapLat", d.mapLat), mapLon = o.optDouble("mapLon", d.mapLon), mapZoom = o.optInt("mapZoom", d.mapZoom),
                 lastRead = o.longMap("lastRead"),
+                mcRegion = o.optString("mcRegion", ""),
+                quickReplies = o.optJSONArray("quickReplies")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: d.quickReplies,
+                automations = o.optString("automations", "[]"), atak = o.optBoolean("atak", false), mapStyle = o.optString("mapStyle", "osm"),
+                favorites = o.optJSONArray("favorites")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet(),
             )
         }
     }
@@ -180,6 +208,21 @@ class Store(private val scope: CoroutineScope) {
             delay(800)
             writeAtomically(messagesFile, JSONArray(messages.value.values.flatten().map { it.toJson() }).toString())
         }
+    }
+
+    /** Settings and messages as one JSON document, for an encrypted backup. */
+    fun backupJson(): String = JSONObject().put("app", "Highbridge-desktop").put("settings", settings.value.toJson())
+        .put("messages", JSONArray(messages.value.values.flatten().map { it.toJson() })).toString()
+
+    /** Replaces settings and messages with a backup made by [backupJson]. */
+    fun restore(json: String) {
+        val o = JSONObject(json)
+        require(o.has("settings") && o.has("messages")) { "That isn't a Highbridge for Windows backup" }
+        val s = Settings.fromJson(o.getJSONObject("settings"))
+        val a = o.getJSONArray("messages")
+        val m = (0 until a.length()).map { ChatMsg.fromJson(a.getJSONObject(it)) }.groupBy { it.conv }
+        updateSettings { s }
+        updateMessages { m }
     }
 
     /** Writes anything still waiting, for when the app is closing. */

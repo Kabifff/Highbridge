@@ -4,6 +4,9 @@ package org.highbridge.desktop
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +18,7 @@ import org.highbridge.app.aprs.AprsFormat
 import org.highbridge.app.aprs.AprsRadio
 import org.highbridge.app.data.NotifySettings
 import org.highbridge.app.pro.Geo
+import org.highbridge.app.pro.Automations.Action as AutoAction
 import org.highbridge.app.pro.WordPredictor
 import org.highbridge.feature.bridge.BridgeMode
 import org.highbridge.feature.bridge.BridgeRule
@@ -58,6 +62,12 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     private val radioLinks = mutableMapOf<ProtocolType, AutoCloseable>()
     /** The COM port each USB radio is on, so the firmware tools can free the port before flashing. */
     private val usbPorts = mutableMapOf<ProtocolType, String>()
+    /** How each radio was connected, so the app can reconnect after the radio restarts (a settings change, a firmware update). */
+    private val lastSpecs = java.util.concurrent.ConcurrentHashMap<ProtocolType, LinkSpec>()
+    private val reconnectJobs = java.util.concurrent.ConcurrentHashMap<ProtocolType, Job>()
+    private val _reconnecting = MutableStateFlow<Set<ProtocolType>>(emptySet())
+    /** Radios the app is trying to reconnect to. */
+    val reconnecting: StateFlow<Set<ProtocolType>> = _reconnecting.asStateFlow()
 
     private val _states = MutableStateFlow<Map<ProtocolType, ConnectionState>>(emptyMap())
     val states: StateFlow<Map<ProtocolType, ConnectionState>> = _states.asStateFlow()
@@ -66,6 +76,26 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     val nodes: StateFlow<Map<String, MeshNode>> = _nodes.asStateFlow()
     private val _positions = MutableStateFlow<Map<String, NodePosition>>(emptyMap())
     val positions: StateFlow<Map<String, NodePosition>> = _positions.asStateFlow()
+    private val _telemetry = MutableStateFlow<Map<String, List<RadioEvent.Telemetry>>>(emptyMap())
+    /** Telemetry readings heard this session, keyed "PROTOCOL:id", oldest first. */
+    val telemetry: StateFlow<Map<String, List<RadioEvent.Telemetry>>> = _telemetry.asStateFlow()
+    private val _routes = MutableStateFlow<Map<String, RadioEvent.Route>>(emptyMap())
+    /** The latest traceroute to each node, keyed "PROTOCOL:id". */
+    val routes: StateFlow<Map<String, RadioEvent.Route>> = _routes.asStateFlow()
+    private val _waypoints = MutableStateFlow<Map<String, RadioEvent.Waypoint>>(emptyMap())
+    /** Map pins shared on the mesh, keyed "PROTOCOL:id". */
+    val waypoints: StateFlow<Map<String, RadioEvent.Waypoint>> = _waypoints.asStateFlow()
+    /** Shows a pin you shared yourself (the radio doesn't echo it back). */
+    fun rememberWaypoint(w: RadioEvent.Waypoint) = _waypoints.update { it + ("${w.protocol.name}:${w.id}" to w) }
+    private val _adminReplies = MutableSharedFlow<RadioEvent.AdminReply>(extraBufferCapacity = 64)
+    /** Replies from repeaters and remote nodes (MeshCore CLI, status). */
+    val adminReplies: SharedFlow<RadioEvent.AdminReply> = _adminReplies
+    private val airtime = java.util.concurrent.ConcurrentLinkedDeque<Triple<ProtocolType, Long, Long>>()
+    /** Percent of the last hour each radio spent transmitting, as reported by the radio. */
+    fun airtimePercent(p: ProtocolType, now: Long = System.currentTimeMillis()): Double {
+        while (airtime.peekFirst()?.let { now - it.second > 3_600_000 } == true) airtime.pollFirst()
+        return airtime.filter { it.first == p }.sumOf { it.third } / 36_000.0
+    }
     private val _log = MutableStateFlow<List<String>>(emptyList())
     val log: StateFlow<List<String>> = _log.asStateFlow()
     private val _busy = MutableStateFlow<String?>(null)
@@ -87,6 +117,24 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     val bridgeStats: StateFlow<BridgeStats> = _bridgeStats.asStateFlow()
 
     init {
+        // Scheduled automations, checked every 20 seconds.
+        scope.launch {
+            while (true) {
+                delay(20_000)
+                runCatching { fireAutomations(org.highbridge.app.pro.Automations.dueOnSchedule(automationRules(), java.time.LocalDateTime.now(), System.currentTimeMillis()), org.highbridge.app.pro.Automations.Event()) }
+            }
+        }
+        // ATAK / WinTAK: node positions as Cursor-on-Target every 30 seconds while turned on.
+        scope.launch {
+            while (true) {
+                delay(30_000)
+                if (!store.settings.value.atak) continue
+                _positions.value.forEach { (k, pos) ->
+                    val n = _nodes.value[k] ?: return@forEach
+                    org.highbridge.app.pro.AtakCotBridge.buildCotXml(n.copy(latitude = pos.lat, longitude = pos.lon))?.let { org.highbridge.app.pro.AtakCotBridge.sendUdp(it) }
+                }
+            }
+        }
         store.messages.value.values.flatten().filter { it.mine }.takeLast(400).forEach { predictor.learn(it.text) }
     }
 
@@ -119,6 +167,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                             else -> error("Not supported over USB")
                         }
                         usbPorts[proto] = spec.port
+                        lastSpecs[proto] = spec.copy(protocol = proto)
                         remember(SavedLink("usb", proto.name, spec.port, spec.label, baud = spec.baud))
                     }
                     is LinkSpec.Tcp -> {
@@ -129,6 +178,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                             ProtocolType.APRS -> attach(aprsRadio(stream, spec.label), stream)
                             else -> error("Not supported over the network")
                         }
+                        lastSpecs[spec.protocol] = spec
                         remember(SavedLink("tcp", spec.protocol.name, "${spec.host}:${spec.port}", spec.label))
                     }
                     is LinkSpec.Ble -> {
@@ -138,6 +188,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                             ProtocolType.MESHCORE -> attachMeshCore(NusWinBleStream(spec.id, spec.label, spec.pin), isSerial = false)
                             else -> error("Not supported over Bluetooth")
                         }
+                        lastSpecs[spec.protocol] = spec.copy(pin = "")
                         remember(SavedLink("ble", spec.protocol.name, spec.id, spec.label))
                     }
                     LinkSpec.AprsInternet -> {
@@ -197,10 +248,17 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     private suspend fun attach(radio: MeshRadio, closer: AutoCloseable?) {
         val p = radio.protocol
-        disconnect(p)
+        disconnect(p, byUser = false)
         log("Connecting ${label(p)}…")
         val jobs = mutableListOf<Job>()
-        jobs += scope.launch { radio.connectionState.collect { st -> _states.update { it + (p to st) } } }
+        jobs += scope.launch {
+            var wasConnected = false
+            radio.connectionState.collect { st ->
+                _states.update { it + (p to st) }
+                if (st is ConnectionState.Connected) wasConnected = true
+                else if (st is ConnectionState.Error && wasConnected) { wasConnected = false; scheduleReconnect(p) }
+            }
+        }
         jobs += scope.launch { radio.incomingPackets.collect { runCatching { onPacket(radio, it) } } }
         jobs += scope.launch { radio.events.collect { runCatching { onEvent(it) } } }
         jobs += scope.launch {
@@ -217,7 +275,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         _radios.update { it + (p to radio) }
         val result = radio.connect("")
         if (result.isFailure) {
-            disconnect(p)
+            disconnect(p, byUser = false)
             throw result.exceptionOrNull()!!
         }
         log("${label(p)} connected")
@@ -234,7 +292,13 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         }
     }
 
-    suspend fun disconnect(p: ProtocolType) {
+    /** [byUser] false when the app itself drops the old connection (reconnecting), so it doesn't stop trying. */
+    suspend fun disconnect(p: ProtocolType, byUser: Boolean = true) {
+        if (byUser) {
+            lastSpecs.remove(p)
+            reconnectJobs.remove(p)?.takeIf { it != kotlinx.coroutines.currentCoroutineContext()[Job] }?.cancel()
+            _reconnecting.update { it - p }
+        }
         if (bridge != null && p in setOf(ProtocolType.MESHTASTIC, ProtocolType.MESHCORE)) stopBridge()
         val r = _radios.value[p]
         _radios.update { it - p }
@@ -246,6 +310,30 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         _nodes.update { m -> m.filterKeys { !it.startsWith("${p.name}:") } }
         _positions.update { m -> m.filterKeys { !it.startsWith("${p.name}:") } }
         if (r != null) log("${label(p)} disconnected")
+    }
+
+    /**
+     * The radio dropped (often because it restarted after a settings change). Tries the same connection
+     * every 5 seconds for 2 minutes.
+     */
+    private fun scheduleReconnect(p: ProtocolType) {
+        val spec = lastSpecs[p] ?: return
+        if (reconnectJobs[p]?.isActive == true) return
+        _reconnecting.update { it + p }
+        reconnectJobs[p] = scope.launch {
+            log("${label(p)} dropped. Trying to reconnect…")
+            try {
+                for (attempt in 1..24) {
+                    delay(5_000)
+                    if (lastSpecs[p] == null) return@launch
+                    if (connect(spec).isSuccess) { log("${label(p)} reconnected"); return@launch }
+                }
+                log("Couldn't reconnect to ${label(p)}. Connect it again on the Radios screen.")
+            } finally {
+                _reconnecting.update { it - p }
+                reconnectJobs.remove(p)
+            }
+        }
     }
 
     /** Which connected radio, if any, is on [port]. */
@@ -264,12 +352,15 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     // ---------- Messages ----------
 
     private suspend fun onPacket(radio: MeshRadio, pk: MeshPacket) {
-        val text = (pk.payload as? MeshPayload.Text)?.body ?: return
+        if (pk.payload is MeshPayload.Binary) { runCatching { media.onPacket(pk) }; return }
+        val tp = pk.payload as? MeshPayload.Text ?: return
+        val text = tp.body
         val p = pk.protocol
         val conv = if (pk.toNodeId == null) "${p.name}:ch:${pk.channelIndex}" else "${p.name}:dm:${pk.fromNodeId}"
         if (pk.fromNodeId == radio.myNodeId.value && !pk.isBridged) return
         val name = _nodes.value["${p.name}:${pk.fromNodeId}"]?.longName?.takeIf { it.isNotBlank() } ?: pk.fromShortName.ifBlank { pk.fromNodeId }
-        val msg = ChatMsg(pk.packetId.ifBlank { "rx-${System.nanoTime()}" }, conv, pk.fromNodeId, name, text, pk.timestampMs, false, bridged = pk.isBridged)
+        if (tp.emoji && tp.replyTo != null) { react(conv, tp.replyTo!!, text, name); return }
+        val msg = ChatMsg(pk.packetId.ifBlank { "rx-${System.nanoTime()}" }, conv, pk.fromNodeId, name, text, pk.timestampMs, false, bridged = pk.isBridged, replyTo = tp.replyTo)
         // Decide from the state after the update: a losing StateFlow CAS retry must not notify.
         packetLock.withLock {
             val wasStored = store.messages.value[conv].orEmpty().any { it.id == msg.id && it.fromId == msg.fromId }
@@ -278,7 +369,11 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                 if (list.any { it.id == msg.id && it.fromId == msg.fromId }) m else m + (conv to list + msg)
             }
             val isStored = store.messages.value[conv].orEmpty().any { it.id == msg.id && it.fromId == msg.fromId }
-            if (isStored && !wasStored) maybeNotify(conv, name, text)
+            if (isStored && !wasStored) {
+                maybeNotify(conv, name, text)
+                fireAutomations(org.highbridge.app.pro.Automations.matchMessage(automationRules(), conv, text, System.currentTimeMillis()),
+                    org.highbridge.app.pro.Automations.Event(name, text, p.shortTag, conv))
+            }
         }
     }
 
@@ -305,13 +400,157 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             }
             is RadioEvent.Position -> _positions.update { it + ("${e.protocol.name}:${e.nodeId}" to NodePosition(e.lat, e.lon, e.timeMs)) }
             is RadioEvent.Log -> if (e.line.isNotBlank()) log("${e.protocol.shortTag}: ${e.line.take(300)}")
-            is RadioEvent.NodeUpdated -> _nodes.update { it + ("${e.protocol.name}:${e.node.id}" to e.node) }
+            is RadioEvent.NodeUpdated -> {
+                val k = "${e.protocol.name}:${e.node.id}"
+                val before = _nodes.value[k]?.lastHeardMs
+                _nodes.update { it + (k to e.node) }
+                if (before != null) {
+                    val awayMin = (e.node.lastHeardMs - before) / 60_000
+                    val due = automationRules().filter { r -> r.enabled && r.trigger == org.highbridge.app.pro.Automations.Trigger.NODE_BACK &&
+                        awayMin >= (r.triggerValue.toLongOrNull() ?: 60) && (r.triggerScope.isBlank() || r.triggerScope == k) && System.currentTimeMillis() - r.lastRunMs >= 60_000 }
+                    if (due.isNotEmpty()) fireAutomations(due, org.highbridge.app.pro.Automations.Event(e.node.longName.ifBlank { e.node.shortName }, "back after $awayMin min", e.protocol.shortTag, nodeKey = k))
+                }
+            }
+            is RadioEvent.Telemetry -> _telemetry.update { m -> val k = "${e.protocol.name}:${e.nodeId}"; m + (k to ((m[k] ?: emptyList()) + e).takeLast(300)) }
+            is RadioEvent.Route -> { _routes.update { it + ("${e.protocol.name}:${e.destId}" to e) }; log("${e.protocol.shortTag}: route to ${e.destId}: ${e.hops.size} hop(s)") }
+            is RadioEvent.Waypoint -> _waypoints.update { m ->
+                val k = "${e.protocol.name}:${e.id}"
+                if (e.deleted || (e.expireMs in 1 until System.currentTimeMillis())) m - k else m + (k to e)
+            }
+            is RadioEvent.AdminReply -> { _adminReplies.tryEmit(e); log("${e.protocol.shortTag}: ${e.fromId}: ${e.text.take(300)}") }
+            is RadioEvent.Airtime -> airtime.addLast(Triple(e.protocol, System.currentTimeMillis(), e.txMs))
             else -> {}
         }
     }
 
     /** Sends [text] to a chat. Returns the error message, or null when it went out. */
-    suspend fun send(conv: String, text: String): String? {
+    /** Adds [who]'s [emoji] to the message [targetId] in [conv] (or toggles it off when it's already there). */
+    private fun react(conv: String, targetId: String, emoji: String, who: String) = store.updateMessages { m ->
+        val list = m[conv] ?: return@updateMessages m
+        m + (conv to list.map { msg ->
+            if (msg.id != targetId) msg else {
+                val names = msg.reactions[emoji].orEmpty()
+                val now = if (who in names) names - who else names + who
+                msg.copy(reactions = if (now.isEmpty()) msg.reactions - emoji else msg.reactions + (emoji to now))
+            }
+        })
+    }
+
+    private fun target(conv: String): Triple<MeshRadio, Int, String?>? {
+        val p = runCatching { ProtocolType.valueOf(conv.substringBefore(':')) }.getOrNull() ?: return null
+        val radio = radio(p) ?: return null
+        val isCh = conv.contains(":ch:")
+        return Triple(radio, if (isCh) conv.substringAfterLast(':').toIntOrNull() ?: 0 else 0, if (isCh) null else conv.substringAfter(":dm:"))
+    }
+
+    /** Sends an emoji reaction to a message. */
+    suspend fun sendReaction(conv: String, targetId: String, emoji: String): String? {
+        val (radio, channel, to) = target(conv) ?: return "Connect the radio first"
+        react(conv, targetId, emoji, store.settings.value.longName.ifBlank { "Me" })
+        return radio.sendText(channel, emoji, to, targetId, true).exceptionOrNull()?.message?.let { "Reaction not sent: $it" }
+    }
+
+    /** Sends a failed message again. */
+    suspend fun resend(conv: String, id: String): String? {
+        val msg = store.messages.value[conv]?.firstOrNull { it.id == id } ?: return null
+        deleteMessage(conv, id)
+        return send(conv, msg.text, msg.replyTo)
+    }
+
+    fun deleteMessage(conv: String, id: String) = store.updateMessages { m -> m + (conv to m[conv].orEmpty().filter { it.id != id }) }
+
+    /** The chat as a spreadsheet-friendly CSV file. */
+    fun exportCsv(conv: String): String = buildString {
+        fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
+        appendLine("time,from,text,status")
+        store.messages.value[conv].orEmpty().forEach { m ->
+            appendLine(listOf(java.time.Instant.ofEpochMilli(m.timeMs).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString(),
+                q(if (m.mine) "me" else m.fromName), q(m.text), m.status).joinToString(","))
+        }
+    }
+
+    /** One-click check-in or SOS on channel 0 of every connected mesh radio, with your location from Settings. */
+    suspend fun broadcastStatus(sos: Boolean): List<Pair<Boolean, String>> {
+        val where = home()?.let { (la, lo) -> "%.5f,%.5f".format(java.util.Locale.US, la, lo) } ?: "location unknown"
+        val text = if (sos) "SOS! Need help at $where" else "Check-in: OK at $where"
+        return _radios.value.keys.filter { it == ProtocolType.MESHTASTIC || it == ProtocolType.MESHCORE }.map { p ->
+            val err = send("${p.name}:ch:0", text)
+            home()?.let { (la, lo) -> radio(p)?.sendPosition(la, lo, null) }
+            (err == null) to (if (err == null) "${label(p)}: sent" else "${label(p)}: $err")
+        }.ifEmpty { listOf(false to "Connect a Meshtastic or MeshCore radio first") }
+    }
+
+    // ---------- Automations ----------
+
+    private val _automationLog = MutableStateFlow<List<String>>(emptyList())
+    val automationLog: StateFlow<List<String>> = _automationLog.asStateFlow()
+    fun automationRules() = org.highbridge.app.pro.Automations.load(store.settings.value.automations)
+    fun saveAutomations(rules: List<org.highbridge.app.pro.Automations.Rule>) =
+        store.updateSettings { it.copy(automations = org.highbridge.app.pro.Automations.save(rules)) }
+
+    private fun fireAutomations(rules: List<org.highbridge.app.pro.Automations.Rule>, e: org.highbridge.app.pro.Automations.Event) {
+        rules.forEach { r -> scope.launch { runAutomation(r, e) } }
+    }
+
+    /** Runs one rule now. Returns what happened, in plain words. */
+    suspend fun runAutomation(r: org.highbridge.app.pro.Automations.Rule, e: org.highbridge.app.pro.Automations.Event = org.highbridge.app.pro.Automations.Event()): String {
+        val A = org.highbridge.app.pro.Automations
+        saveAutomations(automationRules().map { if (it.id == r.id) it.copy(lastRunMs = System.currentTimeMillis()) else it })
+        val grid = home()?.let { (la, lo) -> Geo.maidenhead(la, lo) }
+        val text = A.fill(r.text, e, null, grid)
+        val outcome = runCatching {
+            when (r.action) {
+                AutoAction.SEND -> { require(r.target.isNotBlank() && text.isNotBlank()) { "Choose a chat and write the message" }; send(r.target, text)?.let { error(it) }; "sent to ${chatTitle(r.target)}" }
+                AutoAction.POSITION -> sendPosition().joinToString { it.second }
+                AutoAction.CHECKIN -> broadcastStatus(false).joinToString { it.second }
+                AutoAction.WEBHOOK -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { A.postWebhook(r.target.trim(), r, e.copy(text = e.text.ifBlank { text }), ifttt = false).getOrThrow() }.let { "web address answered $it" }
+                AutoAction.IFTTT -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { A.postWebhook(A.iftttUrl(r.target), r, e.copy(text = e.text.ifBlank { text }), ifttt = true).getOrThrow() }.let { "IFTTT answered $it" }
+                AutoAction.NOTIFY -> { notify("Highbridge: ${r.name}", text.ifBlank { r.name }, ""); "notification shown" }
+            }
+        }.fold({ it }, { "failed: ${it.message}" })
+        val line = "${LocalTime.now().withNano(0)}  ${r.name}: $outcome"
+        _automationLog.update { (listOf(line) + it).take(100) }
+        log("Automation $line")
+        return outcome
+    }
+
+    // ---------- Photos over LoRa ----------
+
+    val media = org.highbridge.core.media.MediaTransferManager({ _radios.value }, { 3_000L })
+    // Here, not in the first init block: that one runs before [media] exists.
+    init { scope.launch { media.completed.collect { runCatching { onMedia(it) }.onFailure { e -> log("Ignored a damaged photo: ${e.message}") } } } }
+    private val mediaDir get() = java.io.File(store.dir, "media").apply { mkdirs() }
+
+    /** Shrinks a photo to a few KB (WebP) and sends it in small pieces. Takes a minute or two on LoRa. */
+    suspend fun sendPhoto(conv: String, file: java.io.File): String? {
+        val (radio, channel, to) = target(conv) ?: return "Connect the radio first"
+        val bytes = runCatching { Photos.compressForLoRa(file.readBytes()) }.getOrElse { return "Couldn't read that picture: ${it.message}" }
+        if (bytes.size > 6_000) return "That picture is still too big to send after shrinking it"
+        val id = runCatching { media.send(radio.protocol, channel, to, org.highbridge.core.media.MediaType.IMAGE_WEBP, bytes) }.getOrElse { return "Not sent: ${it.message}" }
+        val f = java.io.File(mediaDir, "sent_$id.webp").apply { writeBytes(bytes) }
+        store.updateMessages { m -> m + (conv to m[conv].orEmpty() + ChatMsg("media-out-$id", conv, "me", store.settings.value.longName.ifBlank { "Me" },
+            "Photo · %.1f KB".format(bytes.size / 1024.0), System.currentTimeMillis(), true, "sent", image = f.absolutePath)) }
+        return null
+    }
+
+    private fun onMedia(m: org.highbridge.core.media.MediaTransferManager.Incoming) {
+        val conv = if (m.toNodeId == null) "${m.protocol.name}:ch:${m.channelIndex}" else "${m.protocol.name}:dm:${m.senderId}"
+        val name = _nodes.value["${m.protocol.name}:${m.senderId}"]?.longName?.ifBlank { null } ?: m.senderName.ifBlank { m.senderId }
+        val (text, path) = when (m.mediaType) {
+            org.highbridge.core.media.MediaType.IMAGE_WEBP -> {
+                val f = java.io.File(mediaDir, "rx_${System.currentTimeMillis()}.webp").apply { writeBytes(m.data) }
+                "Photo · %.1f KB".format(m.data.size / 1024.0) to f.absolutePath
+            }
+            org.highbridge.core.media.MediaType.VOICE_CODEC2, org.highbridge.core.media.MediaType.VOICE_LIVE ->
+                "Voice message (play voice messages in Highbridge for Android)" to null
+            else -> "File · ${m.data.size} bytes" to null
+        }
+        if (m.mediaType == org.highbridge.core.media.MediaType.VOICE_LIVE) return
+        store.updateMessages { all -> all + (conv to all[conv].orEmpty() + ChatMsg("media-in-${System.nanoTime()}", conv, m.senderId, name, text, System.currentTimeMillis(), false, image = path)) }
+        maybeNotify(conv, name, text)
+    }
+
+    suspend fun send(conv: String, text: String, replyTo: String? = null): String? {
         val body = text.trim()
         if (body.isEmpty()) return null
         val p = runCatching { ProtocolType.valueOf(conv.substringBefore(':')) }.getOrNull() ?: return "Unknown chat"
@@ -321,9 +560,9 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         val to = if (isCh) null else conv.substringAfter(":dm:")
         val tmpId = "tx-${System.nanoTime()}"
         val me = store.settings.value.longName.ifBlank { "Me" }
-        store.updateMessages { m -> m + (conv to m[conv].orEmpty() + ChatMsg(tmpId, conv, "me", me, body, System.currentTimeMillis(), true, "sending")) }
+        store.updateMessages { m -> m + (conv to m[conv].orEmpty() + ChatMsg(tmpId, conv, "me", me, body, System.currentTimeMillis(), true, "sending", replyTo = replyTo)) }
         predictor.learn(body)
-        val r = radio.sendText(channel, body, to)
+        val r = radio.sendText(channel, body, to, replyTo, false)
         store.updateMessages { m ->
             m.mapValues { (_, list) -> list.map { msg -> if (msg.id == tmpId) r.fold({ id -> msg.copy(id = id.ifBlank { tmpId }, status = "sent") }, { msg.copy(status = "failed") }) else msg } }
         }

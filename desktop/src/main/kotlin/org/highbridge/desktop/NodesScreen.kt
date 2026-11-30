@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.desktop
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import org.highbridge.app.ui.theme.protocolColor
 import org.highbridge.core.protocol.MeshNode
 import org.highbridge.core.protocol.ProtocolType
+import kotlinx.coroutines.launch
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -39,11 +41,14 @@ fun NodesScreen(hub: Hub, nav: Nav) {
     val settings by hub.store.settings.collectAsState()
     var query by remember { mutableStateOf("") }
     var only by remember { mutableStateOf<ProtocolType?>(null) }
-    val shown = remember(nodes, query, only) {
-        nodes.entries.filter { (_, n) ->
-            (only == null || n.protocol == only) &&
+    var favsOnly by remember { mutableStateOf(false) }
+    var discover by remember { mutableStateOf(false) }
+    val radios by hub.radios.collectAsState()
+    val shown = remember(nodes, query, only, favsOnly, settings.favorites) {
+        nodes.entries.filter { (k, n) ->
+            (only == null || n.protocol == only) && (!favsOnly || k in settings.favorites) &&
                 (query.isBlank() || nodeMatches(n, query))
-        }.sortedByDescending { it.value.lastHeardMs }
+        }.sortedWith(compareByDescending<Map.Entry<String, MeshNode>> { it.key in settings.favorites }.thenByDescending { it.value.lastHeardMs })
     }
     val protocols = remember(nodes) { nodes.values.map { it.protocol }.distinct() }
 
@@ -55,6 +60,12 @@ fun NodesScreen(hub: Hub, nav: Nav) {
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, "Clear search") } })
             FilterChip(only == null, { only = null }, { Text("All") })
             protocols.forEach { p -> FilterChip(only == p, { only = if (only == p) null else p }, { Text(Hub.label(p)) }) }
+            FilterChip(favsOnly, { favsOnly = !favsOnly }, { Text("Favorites") }, leadingIcon = { Icon(Icons.Default.Star, null, Modifier.size(16.dp)) })
+            Spacer(Modifier.weight(1f))
+            (radios[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.let { mc ->
+                OutlinedButton(onClick = { discover = true }) { Icon(Icons.Default.PersonAdd, null); Spacer(Modifier.width(6.dp)); Text("Find MeshCore contacts") }
+                if (discover) MeshCoreDiscoverDialog(mc) { discover = false }
+            }
         }
         Spacer(Modifier.height(8.dp))
         if (nodes.isEmpty()) {
@@ -65,24 +76,34 @@ fun NodesScreen(hub: Hub, nav: Nav) {
             EmptyState(Icons.Default.SearchOff, "No matches", "No node's name or ID matches that. Try part of the name, or pick All above.")
             return
         }
-        Box(Modifier.fillMaxSize()) {
-            val state = rememberLazyListState()
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = state, contentPadding = PaddingValues(bottom = 20.dp)) {
-                items(shown, key = { it.key }) { (key, n) ->
-                    NodeRow(n, positions[key], settings.homeLat, settings.homeLon,
-                        onMessage = { nav.openChat(hub.dmKey(n.protocol, n.id)) },
-                        onMap = if (positions[key] != null) ({ nav.showOnMap(key) }) else null)
-                    HorizontalDivider()
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                val state = rememberLazyListState()
+                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = state, contentPadding = PaddingValues(bottom = 20.dp)) {
+                    items(shown, key = { it.key }) { (key, n) ->
+                        NodeRow(n, positions[key], settings.homeLat, settings.homeLon, key in settings.favorites, nav.node == key,
+                            onOpen = { nav.node = key },
+                            onMessage = { nav.openChat(hub.dmKey(n.protocol, n.id)) },
+                            onMap = if (positions[key] != null) ({ nav.showOnMap(key) }) else null)
+                        HorizontalDivider()
+                    }
                 }
+                androidx.compose.foundation.VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
             }
-            androidx.compose.foundation.VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+            nav.node?.let { k ->
+                VerticalDivider()
+                Box(Modifier.width(460.dp).fillMaxHeight()) { NodeDetails(hub, nav, k) { nav.node = null } }
+            }
         }
     }
 }
 
 @Composable
-private fun NodeRow(n: MeshNode, pos: NodePosition?, homeLat: Double?, homeLon: Double?, onMessage: () -> Unit, onMap: (() -> Unit)?) {
+private fun NodeRow(n: MeshNode, pos: NodePosition?, homeLat: Double?, homeLon: Double?, favorite: Boolean, selected: Boolean,
+                    onOpen: () -> Unit, onMessage: () -> Unit, onMap: (() -> Unit)?) {
     ListItem(
+        modifier = Modifier.clickable(onClick = onOpen),
+        colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
         leadingContent = {
             Surface(shape = MaterialTheme.shapes.small, color = protocolColor(n.protocol).copy(alpha = 0.18f)) {
                 Text(n.shortName.ifBlank { n.id.takeLast(4) }.take(4), Modifier.padding(horizontal = 8.dp, vertical = 6.dp), fontWeight = FontWeight.Bold,
@@ -93,6 +114,7 @@ private fun NodeRow(n: MeshNode, pos: NodePosition?, homeLat: Double?, homeLon: 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(n.longName.ifBlank { n.id }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
                 Spacer(Modifier.width(8.dp)); ProtocolTag(n.protocol)
+                if (favorite) { Spacer(Modifier.width(6.dp)); Icon(Icons.Default.Star, "Favorite", Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color(0xFFF0A030)) }
             }
         },
         supportingContent = {
@@ -122,10 +144,15 @@ fun MapScreen(hub: Hub, nav: Nav) {
     val positions by hub.positions.collectAsState()
     val settings by hub.store.settings.collectAsState()
     var selected by remember { mutableStateOf(nav.mapFocus) }
+    val waypoints by hub.waypoints.collectAsState()
+    val radios by hub.radios.collectAsState()
+    var dropPin by remember { mutableStateOf(false) }
+    LaunchedEffect(settings.mapStyle) { Tiles.style = TileStyles.of(settings.mapStyle) }
+    val pinColor = androidx.compose.ui.graphics.Color(0xFF7B1FA2)
     val mt = protocolColor(ProtocolType.MESHTASTIC); val mc = protocolColor(ProtocolType.MESHCORE)
     val aprs = protocolColor(ProtocolType.APRS); val rns = protocolColor(ProtocolType.RETICULUM)
     val homeColor = androidx.compose.ui.graphics.Color(0xFFF0A030)
-    val markers = remember(positions, nodes, selected, settings.homeLat, settings.homeLon) {
+    val markers = remember(positions, nodes, selected, settings.homeLat, settings.homeLon, waypoints) {
         buildList {
             positions.forEach { (key, pos) ->
                 val p = runCatching { ProtocolType.valueOf(key.substringBefore(':')) }.getOrNull() ?: return@forEach
@@ -133,6 +160,7 @@ fun MapScreen(hub: Hub, nav: Nav) {
                 val color = when (p) { ProtocolType.MESHTASTIC -> mt; ProtocolType.MESHCORE -> mc; ProtocolType.APRS -> aprs; ProtocolType.RETICULUM -> rns }
                 add(MapMarker(key, pos.lat, pos.lon, n?.longName?.ifBlank { null } ?: n?.shortName ?: key.substringAfter(':'), color, key == selected))
             }
+            waypoints.forEach { (k, w) -> add(MapMarker("wp:$k", w.lat, w.lon, "📍 " + w.name.ifBlank { "Pin" }, pinColor, selected == "wp:$k")) }
             if (settings.homeLat != null && settings.homeLon != null) add(MapMarker("home", settings.homeLat!!, settings.homeLon!!, "You", homeColor, selected == "home"))
         }
     }
@@ -144,8 +172,32 @@ fun MapScreen(hub: Hub, nav: Nav) {
                 onMove = { lat, lon, z -> hub.store.updateSettings { it.copy(mapLat = lat, mapLon = lon, mapZoom = z) } },
                 onSelect = { selected = it })
         }
+        Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
+                Picker("Map", TileStyles.ALL.map { it.key to it.label }, settings.mapStyle) { k -> hub.store.updateSettings { it.copy(mapStyle = k) } }
+            }
+            if (radios[ProtocolType.MESHTASTIC] != null) Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
+                TextButton(onClick = { dropPin = true }) { Icon(Icons.Default.AddLocationAlt, null); Spacer(Modifier.width(6.dp)); Text("Share a pin at the center") }
+            }
+        }
+        if (dropPin) {
+            Icon(Icons.Default.Add, null, Modifier.align(Alignment.Center).size(32.dp), tint = pinColor)
+            DropPinDialog(hub, settings.mapLat, settings.mapLon) { dropPin = false }
+        }
         val sel = selected
-        if (sel != null) {
+        if (sel != null && sel.startsWith("wp:")) {
+            val w = waypoints[sel.removePrefix("wp:")]
+            if (w != null) Card(Modifier.align(Alignment.BottomStart).padding(16.dp).widthIn(max = 380.dp), elevation = CardDefaults.cardElevation(6.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("📍 " + w.name.ifBlank { "Pin" }, style = MaterialTheme.typography.titleMedium)
+                    if (w.description.isNotBlank()) Text(w.description)
+                    Text("%.5f, %.5f · shared by %s".format(w.lat, w.lon, nodes["${w.protocol.name}:${w.fromId}"]?.longName?.ifBlank { null } ?: w.fromId),
+                        style = MaterialTheme.typography.bodySmall)
+                    if (w.expireMs > 0) Text("Expires ${ago(w.expireMs).replace(" ago", "")}", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { selected = null }) { Text("Close") }
+                }
+            }
+        } else if (sel != null) {
             val n = nodes[sel]
             val pos = positions[sel]
             Card(Modifier.align(Alignment.BottomStart).padding(16.dp).widthIn(max = 380.dp), elevation = CardDefaults.cardElevation(6.dp)) {
@@ -164,6 +216,7 @@ fun MapScreen(hub: Hub, nav: Nav) {
                             Text("%.1f km from you".format(distanceKm(settings.homeLat!!, settings.homeLon!!, pos.lat, pos.lon)), style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             n?.let { node -> TextButton(onClick = { nav.openChat(hub.dmKey(node.protocol, node.id)) }) { Text("Message") } }
+                            TextButton(onClick = { nav.node = sel; nav.screen = Screen.NODES }) { Text("Details") }
                             TextButton(onClick = { selected = null }) { Text("Close") }
                         }
                     }
@@ -186,4 +239,33 @@ fun nodeMatches(n: MeshNode, query: String): Boolean {
     fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
     val hay = norm("${n.longName} ${n.shortName} ${n.id} ${n.id.removePrefix("!")}")
     return norm(query).split(Regex("\\s+")).filter { it.isNotEmpty() }.all { w -> hay.contains(w.removePrefix("!")) }
+}
+
+
+/** Shares a map pin (Meshtastic waypoint) on the primary channel. */
+@Composable
+private fun DropPinDialog(hub: Hub, lat: Double, lon: Double, onClose: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var desc by remember { mutableStateOf("") }
+    var hours by remember { mutableStateOf("24") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(onDismissRequest = onClose, title = { Text("Share a pin") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("At the + in the middle of the map: %.5f, %.5f. Move the map to change it.".format(lat, lon), style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(name, { name = it.take(30) }, singleLine = true, label = { Text("Name") })
+            OutlinedTextField(desc, { desc = it.take(100) }, singleLine = true, label = { Text("Description") })
+            NumField("Expires after (hours, 0 = never)", hours) { hours = it }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        } },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { scope.launch {
+            val mt = hub.radio(ProtocolType.MESHTASTIC) ?: return@launch run { error = "Connect a Meshtastic radio first" }
+            val h = hours.toLongOrNull() ?: 24
+            val id = kotlin.random.Random.nextInt(1, Int.MAX_VALUE)
+            val expire = if (h == 0L) 0 else System.currentTimeMillis() + h * 3_600_000
+            mt.sendWaypoint(0, id, name.trim(), desc.trim(), lat, lon, 0, expire)
+                .onSuccess { hub.rememberWaypoint(org.highbridge.core.protocol.RadioEvent.Waypoint(ProtocolType.MESHTASTIC, id, name.trim(), desc.trim(), lat, lon, 0, expire, mt.myNodeId.value ?: "me")); onClose() }
+                .onFailure { error = it.message }
+        } }) { Text("Share") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
 }
