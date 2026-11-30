@@ -1,6 +1,7 @@
 # When you publish a GitHub release (tag like v0.2.0), builds the signed full and lite APKs and the
 # Windows installers, and attaches them to it. The files keep the same names in every release, so
-# links like .../releases/latest/download/Highbridge-full.apk always get the newest one. "Run workflow" by hand builds the same files as a downloadable artifact,
+# links like .../releases/latest/download/Highbridge-full.apk always get the newest one.
+# The Windows installers are code signed by the SignPath Foundation (see the signing steps below). "Run workflow" by hand builds the same files as a downloadable artifact,
 # including the Play bundle (.aab). The signing key lives only in this repository's secrets:
 #   HB_KEYSTORE_BASE64   the .jks file, base64-encoded
 #   HB_KEYSTORE_PASSWORD, HB_KEY_ALIAS, HB_KEY_PASSWORD
@@ -57,6 +58,7 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -73,6 +75,37 @@ jobs:
           mkdir out
           cp desktop/build/compose/binaries/main/exe/*.exe out/Highbridge-windows-setup.exe
           cp desktop/build/compose/binaries/main/msi/*.msi out/Highbridge-windows.msi
+      # Code signing by the SignPath Foundation (free for open-source projects).
+      # Runs on published releases once these repository settings exist (Settings > Secrets and variables > Actions):
+      #   secret   SIGNPATH_API_TOKEN          API token of the SignPath CI user
+      #   variable SIGNPATH_ORGANIZATION_ID    from the SignPath web app
+      #   variable SIGNPATH_PROJECT_SLUG       optional, defaults to Highbridge
+      #   variable SIGNPATH_POLICY_SLUG        optional, defaults to release-signing
+      # The artifact configuration to paste into SignPath is in .signpath/artifact-configuration.xml.
+      # Each signing request waits for a project approver to approve it in SignPath.
+      - name: Upload unsigned installers for signing
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with: { name: highbridge-windows-unsigned, path: out/ }
+      - name: Sign with SignPath
+        id: sign
+        if: github.event_name == 'release' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
+          organization-id: "${{ vars.SIGNPATH_ORGANIZATION_ID }}"
+          project-slug: "${{ vars.SIGNPATH_PROJECT_SLUG || 'Highbridge' }}"
+          signing-policy-slug: "${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}"
+          github-artifact-id: "${{ steps.upload-unsigned.outputs.artifact-id }}"
+          wait-for-completion: true
+          # Leaves up to 5 hours to approve the request (GitHub stops a job after 6)
+          wait-for-completion-timeout-in-seconds: 18000
+          output-artifact-directory: signed
+      - name: Use the signed installers
+        if: steps.sign.outcome == 'success'
+        shell: bash
+        run: |
+          cp signed/Highbridge-windows-setup.exe signed/Highbridge-windows.msi out/
       - uses: actions/upload-artifact@v4
         with: { name: highbridge-windows, path: out/ }
       - name: Attach to the release

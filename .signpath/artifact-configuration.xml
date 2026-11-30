@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for Highbridge.
+  Paste this into the SignPath web app (Project > Artifact configurations).
+  The release workflow uploads out/ as a ZIP containing both Windows installers.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="Highbridge-windows-setup.exe" max-matches="1">
+      <authenticode-sign/>
+    </pe-file>
+    <msi-file path="Highbridge-windows.msi" max-matches="1">
+      <authenticode-sign/>
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

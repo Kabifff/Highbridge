@@ -15,11 +15,20 @@ It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood t
 | Windows 10 and 11 | [Highbridge-windows-setup.exe](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows-setup.exe) | Installer for Windows (64-bit) |
 | Windows, for IT departments | [Highbridge-windows.msi](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows.msi) | The same app as an MSI package |
 
-These links always get the newest release. Older versions are on the [Releases page](https://github.com/Kabifff/Highbridge/releases).
+These links always get the newest release. Older versions are on the [Releases page](https://github.com/Kabifff/Highbridge/releases). You can also download from [stpaulmesh.com/highbridge](https://stpaulmesh.com/highbridge).
+
+See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code signing policy](#code-signing-policy) · [Uninstalling](#uninstalling)
 
 **Installing on Android:** open the `.apk` on your phone. If Android asks, allow your browser or file app to install apps. Updates install over the old version and keep your data.
 
-**Installing on Windows:** run `Highbridge-windows-setup.exe`. The installer isn't signed with a paid certificate yet, so Windows may show "Windows protected your PC". Click **More info**, then **Run anyway**. Highbridge then appears in the Start menu.
+**Installing on Windows:** run `Highbridge-windows-setup.exe` and allow it to make changes (it needs administrator permission). If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**; this can happen with releases made before code signing started. Highbridge then appears in the Start menu.
+
+**What the Windows installer changes:** it installs Highbridge to `C:\Program Files\Highbridge` (or a folder you choose), adds a Start menu folder and a desktop shortcut, and adds Highbridge to **Settings › Apps**. The app saves settings and messages in `%APPDATA%\Highbridge` and map tiles in `%LOCALAPPDATA%\Highbridge`. It adds no background services, drivers or startup entries. A newer installer upgrades the old version in place.
+
+### Uninstalling
+
+- **Android:** press and hold the Highbridge icon and tap **Uninstall**, or go to **Settings › Apps › Highbridge › Uninstall**. This deletes all of the app's data.
+- **Windows 11:** **Settings › Apps › Installed apps**, find Highbridge, then **… › Uninstall**. On Windows 10: **Settings › Apps & features**. Your settings and messages are kept in case you reinstall; to remove them, delete the `%APPDATA%\Highbridge` and `%LOCALAPPDATA%\Highbridge` folders.
 
 ## Features
 
@@ -154,6 +163,19 @@ that file is ever committed. Without them, release builds are unsigned.
 | `wear` | Wear OS watch app |
 | `desktop` | Windows app (Compose Desktop): screens, USB serial, network links and the installer settings |
 | `desktop/ble-helper` | Small Windows program (C#, .NET 8) that gives the Windows app Bluetooth LE |
+
+## Privacy
+
+Highbridge has no accounts, ads, analytics or tracking. It connects to the internet only for features you use, such as map tiles, APRS-IS, firmware checks and, on Android, wardriving uploads you turn on. Details are in the [Highbridge privacy policy](https://stpaulmesh.com/highbridge-privacy), which covers both the Android and Windows apps.
+
+## Code signing policy
+
+Highbridge uses the SignPath Foundation for code signing of its Windows programs. Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Only files built by this repository's [release workflow](.github/workflows/release.yml) on GitHub Actions, from the source code in this repository, are signed. Each signing request is approved by hand.
+- Committers and reviewers: [Highbridge contributors](https://github.com/Kabifff/Highbridge/graphs/contributors) (maintainer: [Kabifff](https://github.com/Kabifff)). Changes from other contributors are reviewed before they are merged.
+- Approvers: [Kabifff](https://github.com/Kabifff) (project owner).
+- Privacy policy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See the [Highbridge privacy policy](https://stpaulmesh.com/highbridge-privacy).
 
 ## License
 
