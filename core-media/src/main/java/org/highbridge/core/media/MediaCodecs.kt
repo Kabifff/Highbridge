@@ -48,6 +48,10 @@ interface LoRaVoiceCodec {
     fun decodeToPcm8k(encodedBytes: ByteArray): ShortArray
 }
 
+/** Pure validation, safe to call before touching JNI (and in JVM-only unit tests). */
+fun isSupportedCodec2Mode(mode: Int): Boolean =
+    mode == NativeCodec2.MODE_1300 || mode == NativeCodec2.MODE_1200 || mode == NativeCodec2.MODE_700C
+
 /**
  * Codec2 through JNI. Mode numbers must match codec2.h:
  *   CODEC2_MODE_1300 = 4, CODEC2_MODE_1200 = 5, CODEC2_MODE_700C = 8.
@@ -60,6 +64,8 @@ class NativeCodec2(mode: Int = MODE_1200) : LoRaVoiceCodec, Closeable {
         const val MODE_1300 = 4
         const val MODE_1200 = 5
         const val MODE_700C = 8
+        /** Mode bytes from the air can be anything; only these are safe to pass to JNI. */
+        fun isSupportedMode(mode: Int): Boolean = isSupportedCodec2Mode(mode)
     }
 
     private var handle: Long = nativeCreate(mode).also { check(it != 0L) { "Codec2 failed to start" } }

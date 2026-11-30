@@ -50,6 +50,7 @@ import org.highbridge.app.data.NotifySettings
 import org.highbridge.app.pro.Geo
 import org.highbridge.app.rns.ReticulumSupport
 import org.highbridge.core.media.LoRaImageCompressor
+import org.highbridge.core.media.isSupportedCodec2Mode
 import org.highbridge.core.media.MediaTransferManager
 import org.highbridge.core.media.MediaType
 import org.highbridge.core.media.NativeCodec2
@@ -132,7 +133,11 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         TransportRegistry.hasConnectedRadios = { (_radios.value - ProtocolType.APRS).isNotEmpty() }
         TransportRegistry.reconnect = { reconnectRemembered() }
         createNotificationChannels()
-        scope.launch { media.completed.collect { onMediaComplete(it) } }
+        scope.launch {
+            media.completed.collect { m -> runCatching { onMediaComplete(m) }.onFailure { e ->
+                _log.emit(m.protocol to "Ignored malformed media: ${e.message ?: e.javaClass.simpleName}")
+            } }
+        }
         scope.launch { prefs.region.collect { airtime.region = it } }
         scope.launch { stationIdLoop() }
         scope.launch { automationClock() }
@@ -483,6 +488,10 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     private suspend fun onLiveVoice(m: MediaTransferManager.Incoming) {
         if (m.data.size < 4) return
         val mode = m.data[0].toInt(); val session = m.data[1].toInt() and 0xFF
+        if (!isSupportedCodec2Mode(mode)) {
+            _log.emit(m.protocol to "Ignored live voice in unsupported Codec2 mode $mode")
+            return
+        }
         val pcm = NativeCodec2(mode).use { it.decodeToPcm8k(m.data.copyOfRange(3, m.data.size)) }
         val conv = conversationKey(m.protocol, m.channelIndex, m.toNodeId, m.senderId)
         if (prefs.notifyLevel(conv) != "NONE") livePlayer.enqueue(pcm)
@@ -525,6 +534,10 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             MediaType.IMAGE_WEBP -> File(dir, "img_${System.currentTimeMillis()}.webp").also { it.writeBytes(m.data) } to "Photo"
             MediaType.VOICE_CODEC2 -> {
                 val (mode, bits) = VoiceIO.unpack(m.data)
+                if (!isSupportedCodec2Mode(mode)) {
+                    _log.emit(m.protocol to "Ignored voice message in unsupported Codec2 mode $mode")
+                    return
+                }
                 val pcm = NativeCodec2(mode).use { it.decodeToPcm8k(bits) }
                 File(dir, "voice_${System.currentTimeMillis()}.wav").also { it.writeBytes(VoiceIO.toWav(pcm)) } to "Voice message · ${pcm.size / VoiceIO.SAMPLE_RATE}s"
             }

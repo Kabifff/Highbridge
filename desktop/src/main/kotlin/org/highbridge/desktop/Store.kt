@@ -13,6 +13,12 @@ import org.highbridge.app.data.NotifySettings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** One chat message, sent or received. */
 data class ChatMsg(
@@ -37,11 +43,13 @@ data class ChatMsg(
 }
 
 /** A connection the app can reopen with one click. */
-data class SavedLink(val kind: String, val protocol: String, val address: String, val label: String) {
+data class SavedLink(val kind: String, val protocol: String, val address: String, val label: String, val baud: Int? = null) {
     val key get() = "$kind|$protocol|$address"
     fun toJson() = JSONObject().put("kind", kind).put("protocol", protocol).put("address", address).put("label", label)
+        .put("baud", baud ?: JSONObject.NULL)
     companion object {
-        fun fromJson(o: JSONObject) = SavedLink(o.optString("kind"), o.optString("protocol"), o.optString("address"), o.optString("label"))
+        fun fromJson(o: JSONObject) = SavedLink(o.optString("kind"), o.optString("protocol"), o.optString("address"), o.optString("label"),
+            if (o.has("baud") && !o.isNull("baud")) o.optInt("baud") else null)
     }
 }
 
@@ -131,10 +139,29 @@ class Store(private val scope: CoroutineScope) {
 
     private fun <T> load(f: File, parse: (String) -> T): T? = runCatching { if (f.exists()) parse(f.readText()) else null }.getOrNull()
 
+    /** One write at a time: debounced writes and flush must never overwrite each other's files. */
+    private val writeLock = ReentrantLock()
+
     private fun writeAtomically(f: File, text: String) {
-        val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        writeLock.withLock {
+            try {
+                val tmp = Files.createTempFile(f.parentFile.toPath(), f.name + ".", ".tmp")
+                try {
+                    Files.writeString(tmp, text, Charsets.UTF_8)
+                    try {
+                        Files.move(tmp, f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                    } catch (_: AtomicMoveNotSupportedException) {
+                        Files.move(tmp, f.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    } catch (_: FileAlreadyExistsException) {
+                        Files.move(tmp, f.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    }
+                } finally {
+                    runCatching { Files.deleteIfExists(tmp) }
+                }
+            } catch (e: Exception) {
+                System.err.println("Couldn't write ${f.name}: ${e.message}")
+            }
+        }
     }
 
     fun updateSettings(change: (Settings) -> Settings) {
@@ -142,7 +169,7 @@ class Store(private val scope: CoroutineScope) {
         settingsJob?.cancel()
         settingsJob = scope.launch(Dispatchers.IO) {
             delay(400)
-            runCatching { writeAtomically(settingsFile, settings.value.toJson().toString(2)) }
+            writeAtomically(settingsFile, settings.value.toJson().toString(2))
         }
     }
 
@@ -151,14 +178,14 @@ class Store(private val scope: CoroutineScope) {
         messagesJob?.cancel()
         messagesJob = scope.launch(Dispatchers.IO) {
             delay(800)
-            runCatching { writeAtomically(messagesFile, JSONArray(messages.value.values.flatten().map { it.toJson() }).toString()) }
+            writeAtomically(messagesFile, JSONArray(messages.value.values.flatten().map { it.toJson() }).toString())
         }
     }
 
     /** Writes anything still waiting, for when the app is closing. */
     fun flush() {
-        runCatching { writeAtomically(settingsFile, settings.value.toJson().toString(2)) }
-        runCatching { writeAtomically(messagesFile, JSONArray(messages.value.values.flatten().map { it.toJson() }).toString()) }
+        writeAtomically(settingsFile, settings.value.toJson().toString(2))
+        writeAtomically(messagesFile, JSONArray(messages.value.values.flatten().map { it.toJson() }).toString())
     }
 
     companion object { const val MAX_PER_CHAT = 2000 }

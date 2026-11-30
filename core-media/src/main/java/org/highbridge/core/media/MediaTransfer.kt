@@ -38,6 +38,9 @@ class MediaTransferManager(
     val progress = _progress.asSharedFlow()
     private val origin = java.util.concurrent.ConcurrentHashMap<String, MeshPacket>()
     private val nacks = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val nackOffsets = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** Recent incoming NACK timestamps per sender + transfer, guarded by itself. */
+    private val nackTimes = HashMap<String, MutableList<Long>>()
 
     init {
         scope.launch {
@@ -47,22 +50,38 @@ class MediaTransferManager(
                     val key = "$sender#$id"
                     val tries = nacks.merge(key, 1, Int::plus) ?: 1
                     if (tries > MAX_NACKS) { // the sender has gone; stop asking
-                        reassembler.drop(sender, id); origin.remove(key); nacks.remove(key); continue
+                        reassembler.drop(sender, id); origin.remove(key); nacks.remove(key); nackOffsets.remove(key); continue
                     }
                     val info = reassembler.transferInfo(sender, id) ?: continue
                     val missing = reassembler.missingChunks(sender, id)
+                    if (missing.isEmpty()) continue
                     val pkt = origin[key] ?: continue
                     val t = transports()[pkt.protocol] ?: continue
+                    // Ask for a different 70-chunk slice each time when more than one frame is missing.
+                    val offset = nackOffsets.getOrDefault(key, 0)
+                    nackOffsets[key] = offset + NACK_CHUNK_WINDOW
                     reassembler.touch(sender, id)
-                    runCatching { t.sendBinary(pkt.channelIndex, MediaFrame.PRIVATE_PORT_ID, MediaFrame.nack(info.first, id, info.second, missing), pkt.fromNodeId.takeIf { !it.startsWith("name:") && !it.startsWith("channel-") }) }
+                    // Ask the sender directly where the radio can (fewer packets on a busy channel). MeshCore
+                    // can't send data to one contact, so its NACKs go on the channel the chunks came on.
+                    val to = if (pkt.protocol == ProtocolType.MESHCORE) null
+                        else pkt.fromNodeId.takeIf { !it.startsWith("name:") && !it.startsWith("channel-") }
+                    runCatching { t.sendBinary(pkt.channelIndex, MediaFrame.PRIVATE_PORT_ID, MediaFrame.nack(info.first, id, info.second, missing, offset), to) }
                 }
-                val cutoff = System.currentTimeMillis() - 15 * 60_000
+                val now = System.currentTimeMillis()
+                val cutoff = now - 15 * 60_000
                 synchronized(sent) { sent.entries.removeIf { it.value.at < cutoff } }
+                synchronized(nackTimes) { nackTimes.entries.removeIf { it.value.isEmpty() || now - it.value.max() >= INBOUND_NACK_WINDOW_MS } }
             }
         }
     }
 
-    companion object { const val MAX_NACKS = 5 }
+    companion object {
+        const val MAX_NACKS = 5
+        /** Ignore a sender that floods NACKs for one transfer, so retransmissions can't be amplified. */
+        private const val MAX_INBOUND_NACKS = 3
+        private const val INBOUND_NACK_WINDOW_MS = 30_000L
+        private const val NACK_CHUNK_WINDOW = MediaFrame.DEFAULT_MAX_PAYLOAD / 2
+    }
 
     fun chunkPayloadFor(p: ProtocolType): Int = when (p) {
         ProtocolType.MESHTASTIC -> 140
@@ -73,6 +92,9 @@ class MediaTransferManager(
 
     /** Splits and sends. Returns the transfer id. */
     fun send(protocol: ProtocolType, channelIndex: Int, toNodeId: String?, type: MediaType, data: ByteArray): Int {
+        // MeshCore's companion protocol has no contact-data command. Fail before any chunk is
+        // queued rather than sending private media to channel 0 and reporting success.
+        require(protocol != ProtocolType.MESHCORE || toNodeId == null) { "MeshCore can't send photos or voice in a private chat yet. Send it on a channel instead" }
         val transport = transports()[protocol] ?: error("That radio isn't connected")
         val id = Random.nextInt(1, Int.MAX_VALUE)
         val chunks = MediaChunker.split(data, type, chunkPayloadFor(protocol), id)
@@ -98,16 +120,29 @@ class MediaTransferManager(
                 _progress.tryEmit(Progress(ev.transferId, ev.receivedChunks, ev.totalChunks, false))
             }
             is ReassemblyEvent.Completed -> {
-                origin.remove("${ev.senderId}#${ev.transferId}"); nacks.remove("${ev.senderId}#${ev.transferId}")
+                val key = "${ev.senderId}#${ev.transferId}"
+                origin.remove(key); nacks.remove(key); nackOffsets.remove(key)
+                synchronized(nackTimes) { nackTimes.remove(key) }
                 _completed.tryEmit(Incoming(p.protocol, p.fromNodeId, p.fromShortName, p.channelIndex, p.toNodeId, ev.mediaType, ev.data))
             }
-            is ReassemblyEvent.NackReceived -> resend(ev.transferId, ev.missingChunks)
+            is ReassemblyEvent.NackReceived -> resend(ev.senderId, ev.transferId, ev.missingChunks)
             null -> {}
         }
     }
 
-    private fun resend(transferId: Int, missing: List<Int>) {
+    /** At most [MAX_INBOUND_NACKS] retransmission requests per sender and transfer in a short window. */
+    private fun acceptNack(senderId: String, transferId: Int): Boolean = synchronized(nackTimes) {
+        val key = "$senderId#$transferId"
+        val now = System.currentTimeMillis()
+        val times = nackTimes.getOrPut(key) { mutableListOf() }
+        times.removeAll { now - it >= INBOUND_NACK_WINDOW_MS }
+        if (times.size >= MAX_INBOUND_NACKS) false else { times.add(now); true }
+    }
+
+    private fun resend(senderId: String, transferId: Int, missing: List<Int>) {
         val s = synchronized(sent) { sent[transferId] } ?: return
+        if (s.to != null && s.to != senderId) return // a DM's chunks are only resent to its recipient
+        if (!acceptNack(senderId, transferId)) return
         val t = transports()[s.protocol] ?: return
         scope.launch {
             for (i in missing) {

@@ -315,6 +315,9 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     }
 
     override suspend fun sendBinary(channelIndex: Int, portId: Int, data: ByteArray, toNodeId: String?): Result<String> = runCatching {
+        // The companion protocol can send text to one contact but data only to a channel, so data meant
+        // for one person must never go out on a channel where everyone can read it.
+        require(toNodeId == null) { "MeshCore can't send photos or voice in a private chat yet. Send it on a channel instead" }
         val r = command(MC.sendChannelData(channelIndex, data))
         check(r[0].toInt() == MC.RESP_OK || r[0].toInt() == MC.RESP_SENT) { "Radio refused the data packet (needs MeshCore firmware with channel data)" }
         airtime(data.size)

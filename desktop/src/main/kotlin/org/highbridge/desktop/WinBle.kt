@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -70,6 +71,11 @@ class BleHelper {
     private val _notifications = MutableSharedFlow<Pair<String, ByteArray>>(extraBufferCapacity = 1024, onBufferOverflow = BufferOverflow.SUSPEND)
     /** (characteristic UUID, value) for every notification from the radio. */
     val notifications: SharedFlow<Pair<String, ByteArray>> = _notifications
+    // The reader thread can't suspend, so buffer notifications here and let a coroutine emit them.
+    private val notificationChannel = Channel<Pair<String, ByteArray>>(Channel.UNLIMITED)
+    private val notificationJob = scope.launch {
+        for (notification in notificationChannel) _notifications.emit(notification)
+    }
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
     private val _devices = MutableStateFlow<Map<String, BleDevice>>(emptyMap())
@@ -116,7 +122,8 @@ class BleHelper {
             "noadapter" -> adapterProblem = o.optString("message")
             "notify" -> {
                 val data = Base64.getDecoder().decode(o.optString("data"))
-                _notifications.tryEmit(o.optString("char").lowercase() to data)
+                if (notificationChannel.trySend(o.optString("char").lowercase() to data).isFailure)
+                    System.err.println("Bluetooth notification lost: the helper's notification channel is closed")
             }
             "disconnected" -> _connected.value = false
             "connected" -> { mtu = maxOf(20, o.optInt("mtu", 23) - 3); _connected.value = true; complete(o) }
@@ -167,6 +174,8 @@ class BleHelper {
         val p = process
         process = null
         _connected.value = false
+        notificationChannel.close()
+        notificationJob.cancel()
         if (p != null) Thread { if (!p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) p.destroy() }.start()
         scope.cancel()
     }
@@ -189,7 +198,7 @@ class BleHelper {
 private suspend fun BleHelper.connectChecked(id: String, pin: String) {
     try { connect(id, pin) }
     catch (e: BleError) {
-        if ((e.code == "auth" || e.code == "pair") && pin.isBlank())
+        if (e.code == "auth" && pin.isBlank())
             throw BleError("This radio needs its Bluetooth PIN. Type the PIN shown on the radio (often 123456) and connect again.", "auth")
         throw e
     }
