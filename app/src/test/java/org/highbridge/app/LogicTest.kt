@@ -413,6 +413,17 @@ fun everything() = runBlocking {
         check("GPS modes run fast to ultra eco", org.highbridge.core.protocol.LocationUpdateMode.entries.map { it.intervalSeconds } == listOf(35, 60, 120, 300, 900))
     }
 
+    // Node search
+    run {
+        val n = org.highbridge.app.data.NodeEntity("MESHTASTIC:!a1b2c3d4", "MESHTASTIC", "!a1b2c3d4", "COMO", "Cómo Park Base")
+        val m = org.highbridge.app.ui.screens.nodeMatches(n, "")
+        check("node search: words in any order", org.highbridge.app.ui.screens.nodeMatches(n, "base como"))
+        check("node search: ignores accents and case", org.highbridge.app.ui.screens.nodeMatches(n, "COMO park"))
+        check("node search: ID with or without !", org.highbridge.app.ui.screens.nodeMatches(n, "!a1b2") && org.highbridge.app.ui.screens.nodeMatches(n, "c3d4"))
+        check("node search: short name", org.highbridge.app.ui.screens.nodeMatches(n, "como"))
+        check("node search: no false match", !org.highbridge.app.ui.screens.nodeMatches(n, "lowertown") && m)
+    }
+
     // Bluetooth IDs must match the ones Meshtastic publishes (meshtastic.org/docs/development/device/client-api/).
     run {
         val b = org.highbridge.protocol.meshtastic.MeshtasticBleLink

@@ -42,22 +42,27 @@ fun NodesScreen(hub: Hub, nav: Nav) {
     val shown = remember(nodes, query, only) {
         nodes.entries.filter { (_, n) ->
             (only == null || n.protocol == only) &&
-                (query.isBlank() || n.longName.contains(query, true) || n.shortName.contains(query, true) || n.id.contains(query, true))
+                (query.isBlank() || nodeMatches(n, query))
         }.sortedByDescending { it.value.lastHeardMs }
     }
     val protocols = remember(nodes) { nodes.values.map { it.protocol }.distinct() }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle("Nodes", "${nodes.size} heard by your connected radios")
+        ScreenTitle("Nodes", if (query.isBlank()) "${nodes.size} heard by your connected radios" else "${shown.size} of ${nodes.size} match \"${query.trim()}\"")
         Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(query, { query = it }, Modifier.width(320.dp), singleLine = true, placeholder = { Text("Search by name or ID") },
-                leadingIcon = { Icon(Icons.Default.Search, null) })
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, "Clear search") } })
             FilterChip(only == null, { only = null }, { Text("All") })
             protocols.forEach { p -> FilterChip(only == p, { only = if (only == p) null else p }, { Text(Hub.label(p)) }) }
         }
         Spacer(Modifier.height(8.dp))
         if (nodes.isEmpty()) {
             EmptyState(Icons.Default.Hub, "No nodes yet", "Connect a radio. Nodes appear as your radio hears them.")
+            return
+        }
+        if (shown.isEmpty()) {
+            EmptyState(Icons.Default.SearchOff, "No matches", "No node's name or ID matches that. Try part of the name, or pick All above.")
             return
         }
         Box(Modifier.fillMaxSize()) {
@@ -171,4 +176,14 @@ fun MapScreen(hub: Hub, nav: Nav) {
             }
         }
     }
+}
+
+/**
+ * True when every word of [query] appears in the node's long name, short name or ID, ignoring case and
+ * accents. "!a1b2" and "a1b2" both find a Meshtastic node, and "como base" finds "Como Park Base".
+ */
+fun nodeMatches(n: MeshNode, query: String): Boolean {
+    fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+    val hay = norm("${n.longName} ${n.shortName} ${n.id} ${n.id.removePrefix("!")}")
+    return norm(query).split(Regex("\\s+")).filter { it.isNotEmpty() }.all { w -> hay.contains(w.removePrefix("!")) }
 }

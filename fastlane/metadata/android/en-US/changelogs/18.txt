@@ -1,0 +1,2 @@
+New:
+- Search the Nodes list by name, short name or ID. Words can be in any order, accents don't matter, and Meshtastic IDs work with or without the "!". A search looks through every node you've heard, including ones not heard recently
