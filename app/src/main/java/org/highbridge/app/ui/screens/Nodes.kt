@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
@@ -30,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -45,6 +48,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -73,12 +80,26 @@ fun NodesScreen() {
     var favOnly by remember { mutableStateOf(false) }
     var showIgnored by remember { mutableStateOf(false) }
     var showStale by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
     val now = System.currentTimeMillis()
-    val shown = nodes.filter { filter == null || it.protocol == filter!!.name }.filter { (!favOnly || it.favorite) && (showIgnored || !it.ignored) }.filter { showStale || it.lastHeardMs == 0L || now - it.lastHeardMs < stale * 60_000L }
+    val searching = query.isNotBlank()
+    val shown = nodes.filter { filter == null || it.protocol == filter!!.name }.filter { (!favOnly || it.favorite) && (showIgnored || !it.ignored) }
+        // A search looks through every node ever heard, not just recent ones, so you can find one you know is out there.
+        .filter { searching || showStale || it.lastHeardMs == 0L || now - it.lastHeardMs < stale * 60_000L }
+        .filter { !searching || nodeMatches(it, query) }
         .sortedWith(compareByDescending<org.highbridge.app.data.NodeEntity> { it.favorite }.thenByDescending { it.lastHeardMs })
 
     Column(Modifier.fillMaxSize()) {
-        HbHeader(tr("Nodes"), "${shown.size} heard in the last ${stale / 60} h")
+        HbHeader(tr("Nodes"), if (searching) "${shown.size} ${if (shown.size == 1) tr("match") else tr("matches")}" else "${shown.size} heard in the last ${stale / 60} h")
+        OutlinedTextField(
+            query, { query = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp),
+            singleLine = true, placeholder = { Text(tr("Search by name or ID")) },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = { if (searching) IconButton(onClick = { query = ""; focus.clearFocus() }) { Icon(Icons.Filled.Clear, tr("Clear search")) } },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        )
         LazyRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { FilterChip(filter == null, { filter = null }, { Text(tr("All")) }) }
             items(shownProtocols) { p -> FilterChip(filter == p, { filter = p }, { Text("${p.shortTag} ${nodes.count { it.protocol == p.name }}") }) }
@@ -86,7 +107,8 @@ fun NodesScreen() {
             item { FilterChip(favOnly, { favOnly = !favOnly }, { Text(tr("Favorites")) }) }
             if (nodes.any { it.ignored }) item { FilterChip(showIgnored, { showIgnored = !showIgnored }, { Text(tr("Ignored")) }) }
         }
-        if (shown.isEmpty()) EmptyState("No nodes yet", "Nodes appear as your radios hear them. Try sending an advert or a message.")
+        if (shown.isEmpty() && searching) EmptyState(tr("No matches"), tr("No node's name or ID matches that. Try part of the name, or check the filters above."))
+        else if (shown.isEmpty()) EmptyState("No nodes yet", "Nodes appear as your radios hear them. Try sending an advert or a message.")
         LazyColumn {
             items(shown, key = { it.key }) { n ->
                 Row(Modifier.fillMaxWidth().clickable { nav.navigate("node/${Uri.encode(n.key)}") }.padding(horizontal = 20.dp, vertical = 10.dp),
@@ -210,4 +232,14 @@ fun elevationLine(nodeAltM: Double?, myAltM: Double?, metric: Boolean): String? 
     val d = nodeAltM - myAltM
     val amount = if (metric) "${kotlin.math.abs(d).toInt()} m" else "${(kotlin.math.abs(d) * 3.281).toInt()} ft"
     return when { kotlin.math.abs(d) < 2 -> "About level with you"; d > 0 -> "$amount above you"; else -> "$amount below you" }
+}
+
+/**
+ * True when every word of [query] appears in the node's long name, short name or ID, ignoring case and
+ * accents. "!a1b2" and "a1b2" both find a Meshtastic node, and "como base" finds "Como Park Base".
+ */
+fun nodeMatches(n: org.highbridge.app.data.NodeEntity, query: String): Boolean {
+    fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+    val hay = norm("${n.longName} ${n.shortName} ${n.id} ${n.id.removePrefix("!")}")
+    return norm(query).split(Regex("\\s+")).filter { it.isNotEmpty() }.all { w -> hay.contains(w.removePrefix("!")) }
 }
