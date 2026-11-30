@@ -407,6 +407,16 @@ fun everything() = runBlocking {
         check("GPS modes run fast to ultra eco", org.highbridge.core.protocol.LocationUpdateMode.entries.map { it.intervalSeconds } == listOf(35, 60, 120, 300, 900))
     }
 
+    // Bluetooth IDs must match the ones Meshtastic publishes (meshtastic.org/docs/development/device/client-api/).
+    run {
+        val b = org.highbridge.protocol.meshtastic.MeshtasticBleLink
+        check("meshtastic ble service id", b.SERVICE.toString() == "6ba1b218-15a8-461f-9fa8-5dcae273eafd")
+        check("meshtastic ble toradio id", b.TO_RADIO.toString() == "f75c76d2-129e-4dad-a1dd-7866124401e7")
+        check("meshtastic ble fromradio id", b.FROM_RADIO.toString() == "2c55e69e-4993-11ed-b878-0242ac120002")
+        check("meshtastic ble fromnum id", b.FROM_NUM.toString() == "ed9da18c-a800-4f66-a670-aa7547e34453")
+        check("gatt status 133 explained", org.highbridge.core.protocol.link.GattClient.describe(133).contains("133"))
+    }
+
     coroutineContext.cancelChildren()
     println(if (fails == 0) "ALL PASSED" else "$fails FAILED")
     org.junit.Assert.assertEquals(0, fails)

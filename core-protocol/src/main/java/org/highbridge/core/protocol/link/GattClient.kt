@@ -46,7 +46,7 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
                 complete(true)
             } else {
                 _connected.value = false
-                pending?.completeExceptionally(IllegalStateException("Bluetooth disconnected (status $status)"))
+                pending?.completeExceptionally(IllegalStateException(describe(status)))
                 if (newState == BluetoothProfile.STATE_DISCONNECTED) runCatching { g.close() }
             }
         }
@@ -86,28 +86,62 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
 
     /**
      * Connects and discovers services. [required] lists characteristics that must be there, by service.
-     * Android caches each device's service list, and that cache goes stale when a radio is reflashed
-     * (for example from MeshCore to Meshtastic, or to a newer firmware), so a characteristic can look
-     * missing. When that happens, the cache is cleared and discovery runs again.
+     *
+     * Android often fails a first connection with the catch-all "status 133", especially right after
+     * pairing or scanning, so a failed attempt is closed cleanly and tried again (three tries in all).
+     * Android also caches each device's service list, and that cache goes stale when a radio is
+     * reflashed, so if something required looks missing the cache is cleared once and the next try
+     * starts from a fresh connection.
      */
     suspend fun connect(requestMtu: Int = 512, required: Map<UUID, List<UUID>> = emptyMap()) {
+        var lastError: Throwable? = null
+        for (attempt in 1..CONNECT_TRIES) {
+            try {
+                openOnce()
+                op<Any?>(15_000) { it!!.discoverServices() }
+                if (missing(required).isNotEmpty()) {
+                    refreshCache()
+                    kotlinx.coroutines.delay(1_000)
+                    op<Any?>(15_000) { it!!.discoverServices() }
+                }
+                if (missing(required).isNotEmpty()) throw IllegalStateException(MISSING_FEATURE)
+                lastError = null
+                break
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                lastError = IllegalStateException("The radio didn't answer over Bluetooth in time")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                dropGatt(); throw e
+            } catch (e: Exception) {
+                lastError = e
+            }
+            dropGatt()
+            if (attempt < CONNECT_TRIES) kotlinx.coroutines.delay(1_200L * attempt)
+        }
+        lastError?.let { e ->
+            val msg = e.message.orEmpty()
+            throw IllegalStateException(if (msg == MISSING_FEATURE) msg else "$msg. $CONNECT_HINT", e)
+        }
+        runCatching { op<Int>(5_000) { it!!.requestMtu(requestMtu) } }
+        live += this
+        setConnectionPriority(preferredPriority)
+    }
+
+    private suspend fun openOnce() {
         op<Any?>(20_000) {
             gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
             gatt != null
         }
         // A bonded radio may send a "services changed" notice right after connecting; give it a moment.
         if (device.bondState == BluetoothDevice.BOND_BONDED) kotlinx.coroutines.delay(600)
-        op<Any?>(15_000) { it!!.discoverServices() }
-        var tries = 0
-        while (missing(required).isNotEmpty() && tries < 2) {
-            tries++
-            refreshCache()
-            kotlinx.coroutines.delay(800L * tries)
-            op<Any?>(15_000) { it!!.discoverServices() }
-        }
-        runCatching { op<Int>(5_000) { it!!.requestMtu(requestMtu) } }
-        live += this
-        setConnectionPriority(preferredPriority)
+    }
+
+    /** Closes a failed or finished connection so the next try starts clean (Android has a small limit on open ones). */
+    private fun dropGatt() {
+        val g = gatt
+        gatt = null
+        _connected.value = false
+        runCatching { g?.disconnect() }
+        runCatching { g?.close() }
     }
 
     /**
@@ -120,7 +154,7 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             when (device.bondState) {
-                BluetoothDevice.BOND_BONDED -> return
+                BluetoothDevice.BOND_BONDED -> { kotlinx.coroutines.delay(1_500); return } // let Android finish pairing first
                 BluetoothDevice.BOND_NONE -> if (System.currentTimeMillis() > end - timeoutMs + 3_000) error("Pairing was cancelled or the PIN was wrong")
             }
             kotlinx.coroutines.delay(250)
@@ -144,7 +178,7 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
 
     private fun char(service: UUID, uuid: UUID): BluetoothGattCharacteristic =
         gatt?.getService(service)?.getCharacteristic(uuid)
-            ?: error("The radio's Bluetooth didn't list a feature Highbridge needs ($uuid). Turn Bluetooth off and on, or forget the radio in Android's Bluetooth settings and pair it again.")
+            ?: error("$MISSING_FEATURE ($uuid)")
 
     suspend fun enableNotifications(service: UUID, uuid: UUID) {
         val c = char(service, uuid)
@@ -174,14 +208,24 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
 
     fun close() {
         live -= this
-        runCatching { gatt?.disconnect() }
-        runCatching { gatt?.close() }
-        gatt = null
-        _connected.value = false
+        dropGatt()
     }
 
     companion object {
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+        private const val CONNECT_TRIES = 3
+        const val MISSING_FEATURE = "The radio's Bluetooth didn't list a feature Highbridge needs. Turn Bluetooth off and on, or forget the radio in Android's Bluetooth settings and pair it again"
+        const val CONNECT_HINT = "Make sure the radio is on and nearby, and that no other phone or app (like the Meshtastic or MeshCore app) is connected to it, then try again"
+
+        /** Plain words for Android's Bluetooth status codes. */
+        fun describe(status: Int): String = when (status) {
+            8 -> "The radio went out of range (Bluetooth status 8)"
+            19 -> "The radio ended the Bluetooth connection (status 19)"
+            22 -> "This phone ended the Bluetooth connection (status 22)"
+            62 -> "Couldn't set up the Bluetooth connection (status 62)"
+            133 -> "Couldn't connect over Bluetooth (status 133)"
+            else -> "Bluetooth disconnected (status $status)"
+        }
         private val live: MutableSet<GattClient> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
         @Volatile private var preferredPriority = BluetoothGatt.CONNECTION_PRIORITY_BALANCED
 
