@@ -330,12 +330,15 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         if (_radios.value.isNotEmpty() || BridgePrefs.isEnabled(ctx)) runCatching { MeshBridgeService.start(ctx) }
     }
 
-    /** Up to 6 tries, 20 s apart; one loop per protocol however many times the link drops. */
+    /**
+     * Six tries, the first soon after the drop: settings changes restart a radio, which is back in
+     * about 10 seconds. One loop per protocol however many times the link drops.
+     */
     private fun scheduleReconnect(protocol: ProtocolType) {
         if (reconnectJobs[protocol]?.isActive == true) return
         reconnectJobs[protocol] = scope.launch {
-            repeat(6) {
-                delay(20_000)
+            for (wait in listOf(8_000L, 12_000L, 20_000L, 20_000L, 30_000L, 30_000L)) {
+                delay(wait)
                 if (_radios.value.containsKey(protocol)) return@launch
                 runCatching { reconnectRemembered() }
             }

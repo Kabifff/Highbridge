@@ -13,7 +13,7 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.6.4"
+val appVersion = "0.6.5"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
@@ -63,7 +63,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Highbridge"
-            // Windows installers need a version with a major number above 0; 0.6.4 is installed as 1.6.4.
+            // Windows installers need a version with a major number above 0; 0.6.5 is installed as 1.6.5.
             packageVersion = appVersion.split('.').let { "${it[0].toInt() + 1}.${it[1]}.${it[2]}" }
             description = "Off-grid mesh radio messaging for Meshtastic and MeshCore"
             copyright = "© 2026 Kabifff and the Highbridge contributors. GPL-3.0-or-later."

@@ -1,0 +1,4 @@
+Fixes:
+- Meshtastic settings keep working after a change restarts the radio. Before, every change after the first failed with "didn't list a feature Highbridge needs"
+- Highbridge reconnects about 8 seconds after a radio restarts, instead of 20
+- A clearer message when the radio is restarting or out of reach
