@@ -94,6 +94,8 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Nodes** list with signal, battery, hops and distance, and a **map** (OpenStreetMap) of every node that shares its position
 - **Bridge** a Meshtastic channel to a MeshCore channel
 - **Join Saint Paul Mesh** in one click: adds the local channels and radio settings
+- **Channels**: join a channel from a Meshtastic or MeshCore link, or by name and key, create a private channel with a random key, and share any channel as a link or QR code
+- **Firmware**: download Meshtastic, MeshCore or the nRF52 bootloader from GitHub and install it over USB (ESP32 boards directly, nRF52 boards through their bootloader drive)
 - **Notifications** in the Windows notification area, per chat, with quiet hours. Highbridge can keep running in the tray
 - **APRS** over the internet (APRS-IS) or through a KISS TNC on USB or the network (Direwolf), for licensed hams
 - Light and dark themes that follow Windows. Messages and settings stay on your computer (`%APPDATA%\Highbridge`)

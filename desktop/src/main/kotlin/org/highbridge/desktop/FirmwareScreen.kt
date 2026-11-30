@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kabifff and the Highbridge contributors
+package org.highbridge.desktop
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.highbridge.app.flasher.EspRomFlasher
+import org.highbridge.app.flasher.Uf2
+import org.highbridge.app.flasher.UpdateChecker
+import org.highbridge.core.protocol.ProtocolType
+import org.highbridge.protocol.meshtastic.MeshtasticRadio
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+
+private const val BOOTLOADER = "nRF52 bootloader"
+private val PROJECTS = listOf("Meshtastic", "MeshCore", BOOTLOADER)
+
+/** Which files in a release this screen can install. */
+private fun installable(project: String, name: String): Boolean {
+    val n = name.lowercase()
+    if (!UpdateChecker.isFlashable(name) || n.endsWith(".hex")) return false
+    return when (project) {
+        "Meshtastic" -> n.endsWith(".zip") || n.endsWith(".bin") || n.endsWith(".uf2")
+        "MeshCore" -> n.endsWith(".bin") || n.endsWith(".uf2") // its .zip files are Bluetooth update packages
+        else -> n.endsWith(".uf2")
+    }
+}
+
+/** Meshtastic names its zips by chip ("firmware-esp32s3-2.7.15.zip"); the radio must be that chip. */
+private fun chipFor(name: String): String? {
+    val n = name.lowercase()
+    return when {
+        "esp32s3" in n -> "ESP32-S3"; "esp32c3" in n -> "ESP32-C3"; "esp32c6" in n -> "ESP32-C6"; "esp32s2" in n -> "ESP32-S2"
+        Regex("esp32[-_.]").containsMatchIn(n) -> "ESP32"
+        else -> null
+    }
+}
+
+private fun parseOffset(s: String): Int? = s.trim().lowercase().removePrefix("0x").takeIf { it.isNotEmpty() }?.toIntOrNull(16)
+
+@Composable
+fun FirmwareScreen(hub: Hub) {
+    val radios by hub.radios.collectAsState()
+    val scope = rememberCoroutineScope()
+    val log = remember { mutableStateListOf<String>() }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableStateOf(0f) }
+    fun say(line: String) { scope.launch { log.add(line) } }
+    fun task(title: String, block: suspend () -> Unit) {
+        if (busy != null) return
+        busy = title; progress = 0f
+        scope.launch {
+            runCatching { block() }.onFailure { say("Error: ${it.message ?: it.toString()}") }
+            busy = null
+        }
+    }
+
+    // 1. Where the firmware comes from
+    var project by remember { mutableStateOf("Meshtastic") }
+    var includePre by remember { mutableStateOf(false) }
+    var releases by remember { mutableStateOf<List<UpdateChecker.Release>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var checkError by remember { mutableStateOf<String?>(null) }
+    var openRelease by remember { mutableStateOf<Long?>(null) }
+    var files by remember { mutableStateOf<List<UpdateChecker.Asset>?>(null) }
+    var dl by remember { mutableStateOf(0f) }
+    val proto = when (project) { "Meshtastic" -> ProtocolType.MESHTASTIC; "MeshCore" -> ProtocolType.MESHCORE; else -> null }
+    val infoRadio = proto?.let { radios[it] } ?: radios[ProtocolType.MESHTASTIC] ?: radios[ProtocolType.MESHCORE]
+    val installed = infoRadio?.deviceInfo?.collectAsState()?.value
+    var filter by remember(project, installed) { mutableStateOf(UpdateChecker.boardHint(installed)) }
+
+    // 2. The file to install
+    var source by remember { mutableStateOf<File?>(null) }
+    var entries by remember { mutableStateOf<List<String>>(emptyList()) }
+    var image by remember { mutableStateOf<FirmwareImage?>(null) }
+    var offset by remember { mutableStateOf("0x10000") }
+
+    // 3. The radio
+    var ports by remember { mutableStateOf(SerialPorts.list()) }
+    var port by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = withContext(Dispatchers.IO) { SerialPorts.list() }
+            if (now != ports) ports = now
+            if (port == null || ports.none { it.name == port }) port = ports.firstOrNull { hub.radioOnPort(it.name) != null }?.name ?: ports.firstOrNull()?.name
+            delay(2_000)
+        }
+    }
+
+    LaunchedEffect(project, includePre) {
+        checkError = null; releases = emptyList(); openRelease = null; files = null; loading = true
+        runCatching { UpdateChecker.releases(project, includePre) }.onSuccess { releases = it }.onFailure { checkError = it.message ?: "No connection" }
+        loading = false
+    }
+
+    fun useImage(img: FirmwareImage) {
+        image = img
+        offset = "0x%x".format(EspRomFlasher.offsetFor(img.name))
+        say("Ready: ${img.name} (${img.bytes.size / 1024} KB)")
+    }
+    fun useFile(f: File) {
+        source = f; image = null; entries = emptyList()
+        if (f.name.endsWith(".zip", true)) {
+            runCatching { FirmwareFiles.zipEntries(f) }
+                .onSuccess { entries = it; if (it.isEmpty()) say("${f.name} has no firmware files inside.") else say("Opened ${f.name}. Pick your board's file below.") }
+                .onFailure { say("Error: ${it.message}") }
+        } else runCatching { FirmwareImage(f.name, f.readBytes()) }.onSuccess { useImage(it) }.onFailure { say("Couldn't read ${f.name}: ${it.message}") }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle("Firmware", "Update Meshtastic, MeshCore and the nRF52 bootloader over USB.")
+        ScrollPage {
+            // ---------- Connected radios ----------
+            val mesh = listOf(ProtocolType.MESHTASTIC, ProtocolType.MESHCORE).mapNotNull { p -> radios[p]?.let { p to it } }
+            if (mesh.isNotEmpty()) SectionCard("Your radios") {
+                mesh.forEach { (p, r) ->
+                    val info by r.deviceInfo.collectAsState()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ProtocolTag(p); Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(info ?: Hub.label(p), fontWeight = FontWeight.Medium)
+                            ports.firstOrNull { hub.radioOnPort(it.name) == p }?.let {
+                                Text("On ${it.name}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (r is MeshtasticRadio) TextButton(enabled = busy == null, onClick = {
+                            task("Restarting into the bootloader") {
+                                r.enterDfuMode().getOrThrow()
+                                say("Asked the radio to restart into its bootloader. nRF52 radios show up as a new drive; then press \"The drive is already showing\" below.")
+                                delay(1_500); hub.disconnect(p)
+                            }
+                        }) { Text("Restart into bootloader") }
+                    }
+                }
+                Text("\"Restart into bootloader\" is for nRF52 radios (RAK4631, T-Echo, Heltec T114) and works over Bluetooth too. ESP32 radios don't need it.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            // ---------- 1. Get firmware ----------
+            SectionCard("1. Get firmware", "Straight from each project's releases on GitHub, or a file you already have.") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Picker("Project", PROJECTS.map { it to it }, project) { project = it }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(includePre, { includePre = it }); Spacer(Modifier.width(6.dp)); Text("Include alpha and beta builds")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton(onClick = {
+                        val d = FileDialog(null as Frame?, "Choose firmware", FileDialog.LOAD).apply { file = "*.bin;*.uf2;*.zip"; isVisible = true }
+                        if (d.file != null) useFile(File(d.directory, d.file))
+                    }) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(6.dp)); Text("Use a file on this computer") }
+                }
+                installed?.let { Text("Your radio: $it", style = MaterialTheme.typography.bodySmall) }
+                OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Your board (narrows the file lists)") }, placeholder = { Text("e.g. heltec-v3, heltec_v4, rak4631, t-echo, t114") })
+                when (project) {
+                    "Meshtastic" -> Text("Meshtastic puts every board for one chip in a zip. Heltec V3/V4, T-Beam Supreme, T-Deck and Station G2 are esp32s3; RAK4631, T-Echo and Heltec T114 are nrf52840; the original T-Beam and Heltec V2 are esp32.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    "MeshCore" -> Text("Pick a companion_radio build to use the radio with Highbridge or the MeshCore app (ble for Bluetooth, usb for a cable).",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> Text("Only for nRF52 radios with the Adafruit bootloader (RAK4631, T-Echo, Heltec T114 and similar). Pick the update-… file for your board.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                UpdateChecker.WEB_FLASHERS[project]?.let { LinkText("Or use the $project web flasher in your browser", it) }
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                checkError?.let { Text("Couldn't check GitHub: $it", color = MaterialTheme.colorScheme.error) }
+                if (!loading && checkError == null && releases.isEmpty())
+                    Text(if (includePre) "No releases found." else "No stable releases in the latest 40. Turn on alpha and beta builds to see newer ones.")
+                if (dl > 0f && dl < 1f) LinearProgressIndicator(progress = { dl }, Modifier.fillMaxWidth())
+                releases.forEach { r ->
+                    HorizontalDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(r.tag + if (r.prerelease) " · pre-release" else "", fontWeight = FontWeight.SemiBold)
+                            val newer = proto != null && radios[proto] != null && UpdateChecker.isNewer(r.tag, installed?.substringAfter(' ')?.substringBefore(' '))
+                            Text(r.publishedAt.take(10) + if (newer) " · newer than yours" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = {
+                            if (openRelease == r.id) { openRelease = null; files = null } else {
+                                openRelease = r.id; files = null
+                                val proj = project
+                                scope.launch {
+                                    runCatching { UpdateChecker.allAssets(proj, r.id) }
+                                        .onSuccess { all -> if (openRelease == r.id) files = all.filter { installable(proj, it.name) } }
+                                        .onFailure { e -> if (openRelease == r.id) { files = emptyList(); say("Error: ${e.message}") } }
+                                }
+                            }
+                        }) { Text(if (openRelease == r.id) "Hide files" else "Show files") }
+                    }
+                    if (openRelease == r.id) {
+                        val list = files
+                        when {
+                            list == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                            list.isEmpty() -> Text("No files here that Highbridge can install. Try the web flasher.", style = MaterialTheme.typography.bodySmall)
+                            else -> {
+                                val matching = list.filter { FirmwareFiles.matches(it.name, filter) }
+                                // Meshtastic's zips are named by chip, not board, so show them all if the board name matches none.
+                                val shown = if (matching.isEmpty() && project == "Meshtastic") list else matching
+                                Text("${shown.size} of ${list.size} files" + if (filter.isNotBlank() && shown === matching) " match \"$filter\"" else "",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (shown.isEmpty()) TextButton(onClick = { filter = "" }) { Text("Clear the board name") }
+                                shown.take(60).forEach { a ->
+                                    Row(Modifier.fillMaxWidth().clickable(enabled = busy == null && (dl == 0f || dl >= 1f)) {
+                                        val proj = project
+                                        scope.launch {
+                                            dl = 0.001f
+                                            runCatching { UpdateChecker.download(a, File(FirmwareFiles.dir(hub.store), proj.replace(' ', '_'))) { dl = it } }
+                                                .onSuccess { say("Downloaded ${it.name}"); useFile(it) }
+                                                .onFailure { say("Download failed: ${it.message}") }
+                                            dl = 0f
+                                        }
+                                    }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Download, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(a.name, Modifier.weight(1f), fontSize = 13.sp)
+                                        Text("%.1f MB".format(a.sizeBytes / 1_048_576.0), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                if (shown.size > 60) Text("Type more of your board's name to narrow the list.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------- 2. Pick the file for your board (zips) ----------
+            val src = source
+            if (src != null && entries.isNotEmpty()) SectionCard("2. Pick your board's file", "Inside ${src.name}") {
+                val shown = entries.filter { FirmwareFiles.matches(it.substringAfterLast('/'), filter) }
+                Text("${shown.size} of ${entries.size} files" + if (filter.isNotBlank()) " match \"$filter\" (change the board name above)" else "",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("A .factory.bin is a full install. The plain .bin updates the firmware and keeps your settings.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                shown.take(80).forEach { e ->
+                    val name = e.substringAfterLast('/')
+                    Row(Modifier.fillMaxWidth().clickable(enabled = busy == null) {
+                        runCatching { FirmwareFiles.readEntry(src, e) }.onSuccess { useImage(it) }.onFailure { say("Error: ${it.message}") }
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(image?.name == name, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(name, fontSize = 13.sp)
+                    }
+                }
+                if (shown.isEmpty()) TextButton(onClick = { filter = "" }) { Text("Show every board") }
+            }
+
+            // ---------- 3. Install ----------
+            SectionCard(if (src != null && entries.isNotEmpty()) "3. Install" else "2. Install") {
+                val img = image
+                if (img == null) Text("Choose a firmware file above first.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else {
+                    Text(img.name, fontWeight = FontWeight.SemiBold)
+                    if (img.isUf2) {
+                        runCatching { Uf2.validate(img.bytes) }.fold(
+                            { Text("UF2 for ${Uf2.familyName(it.familyId)} · ${it.bytes / 1024} KB", style = MaterialTheme.typography.bodySmall) },
+                            { Text(it.message ?: "Not a valid UF2 file", color = MaterialTheme.colorScheme.error) })
+                    } else {
+                        Text("ESP32 image · ${img.bytes.size / 1024} KB", style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(offset, { offset = it }, Modifier.width(320.dp), singleLine = true, isError = parseOffset(offset) == null,
+                            label = { Text("Where it goes in flash") },
+                            supportingText = { Text("0x0 for full installs (factory or merged), 0x10000 for updates") })
+                    }
+                    if (img.name.startsWith("update-", true) || project == BOOTLOADER && img.isUf2)
+                        Text("Keep the radio plugged in until it restarts on its own. If it doesn't start normally afterwards, install Meshtastic or MeshCore again (for MeshCore, erase the flash first with MeshCore's web flasher).",
+                            color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (ports.isEmpty()) Text("No USB radio found. Plug it in with a data cable.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else Picker("USB port", ports.map { c -> c.name to (c.label + (hub.radioOnPort(c.name)?.let { " · ${Hub.label(it)} connected" } ?: "")) }, port ?: "") { port = it }
+                }
+
+                val p = port
+                val portInfo = ports.firstOrNull { it.name == p }
+                if (img != null && !img.isUf2) {
+                    Button(enabled = busy == null && p != null && parseOffset(offset) != null, onClick = {
+                        val off = parseOffset(offset)!!
+                        val wantChip = chipFor(src?.name ?: img.name)
+                        task("Installing ${img.name}") {
+                            hub.releasePort(p!!)?.let { say("Disconnected the $it radio from $p") }
+                            say("Restarting the radio into its ESP32 bootloader…")
+                            withContext(Dispatchers.IO) {
+                                val sp = JscEspPort.open(p)
+                                try {
+                                    val f = EspRomFlasher(JscEspPort(sp), portInfo?.vid == 0x303A) { say(it) }
+                                    val chip = f.connect()
+                                    if (wantChip != null && chip != wantChip && !chip.startsWith("ESP32 family"))
+                                        error("This file is for $wantChip but the radio is an $chip. Nothing was written. Pick the zip for $chip.")
+                                    f.speedUp()
+                                    f.flash(img.bytes, off) { progress = it }
+                                } finally { runCatching { sp.closePort() } }
+                            }
+                            say("Done! The radio is restarting. Connect it again on the Radios screen.")
+                        }
+                    }) { Icon(Icons.Default.SystemUpdateAlt, null); Spacer(Modifier.width(6.dp)); Text("Install") }
+                    Text("If it can't reach the bootloader, hold the radio's BOOT button (PRG on Heltec) while you plug it in, then press Install.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (img != null && img.isUf2) {
+                    suspend fun copyTo(drive: File) {
+                        say("Copying to ${Uf2Drive.describe(drive)}…")
+                        val restarted = Uf2Drive.copy(drive, img) { progress = it }
+                        say(if (restarted) "Done! The radio restarted with ${img.name}. Connect it again on the Radios screen."
+                            else "Copied, but the drive is still showing. If the radio doesn't restart within a minute, unplug it and plug it back in.")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(enabled = busy == null && p != null && runCatching { Uf2.validate(img.bytes) }.isSuccess, onClick = {
+                            task("Installing ${img.name}") {
+                                val before = withContext(Dispatchers.IO) { Uf2Drive.drives().map { it.path }.toSet() }
+                                hub.releasePort(p!!)?.let { say("Disconnected the $it radio from $p") }
+                                say("Restarting the radio into its bootloader…")
+                                Uf2Drive.touch1200(p)
+                                val drive = Uf2Drive.waitForDrive(before)
+                                    ?: error("No bootloader drive showed up. Double-press the radio's reset button quickly; when a new drive appears in File Explorer, press \"The drive is already showing\".")
+                                copyTo(drive)
+                            }
+                        }) { Icon(Icons.Default.SystemUpdateAlt, null); Spacer(Modifier.width(6.dp)); Text("Restart into bootloader and install") }
+                        OutlinedButton(enabled = busy == null && runCatching { Uf2.validate(img.bytes) }.isSuccess, onClick = {
+                            task("Installing ${img.name}") {
+                                val drives = withContext(Dispatchers.IO) { Uf2Drive.drives() }
+                                val drive = when (drives.size) {
+                                    0 -> error("No bootloader drive is showing. Double-press the radio's reset button quickly and wait for a new drive to appear in File Explorer.")
+                                    1 -> drives.first()
+                                    else -> error("More than one bootloader drive is showing (${drives.joinToString { it.path.trimEnd('\\') }}). Unplug the radios you aren't updating.")
+                                }
+                                copyTo(drive)
+                            }
+                        }) { Text("The drive is already showing") }
+                    }
+                }
+                busy?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                    if (progress > 0f) LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                if (log.isNotEmpty()) SelectionContainer {
+                    Column { log.takeLast(30).forEach { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) } }
+                }
+            }
+        }
+    }
+}

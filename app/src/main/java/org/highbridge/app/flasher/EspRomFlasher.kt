@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.app.flasher
 
-import com.hoho.android.usbserial.driver.UsbSerialPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -12,10 +11,25 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 
 /**
+ * The few things the flasher needs from a USB serial port. Android wraps usb-serial-for-android's
+ * port (UsbEspPort); the Windows app wraps a jSerialComm port. Plain Kotlin, so both apps share it.
+ */
+interface EspPort {
+    /** Reads what's waiting, up to [timeoutMs]; returns the byte count (0 when nothing came). */
+    fun read(buf: ByteArray, timeoutMs: Int): Int
+    fun write(data: ByteArray, timeoutMs: Int)
+    fun setDtr(on: Boolean)
+    fun setRts(on: Boolean)
+    fun setBaud(baud: Int)
+    /** Throws away anything buffered in either direction. */
+    fun purge()
+}
+
+/**
  * Writes firmware to ESP32 boards through the chip's ROM bootloader, the same SLIP protocol
  * esptool uses (no stub). Works with USB-UART bridges (CP210x, CH340) and native USB (ESP32-S3).
  */
-class EspRomFlasher(private val port: UsbSerialPort, private val nativeUsb: Boolean, private val log: (String) -> Unit) {
+class EspRomFlasher(private val port: EspPort, private val nativeUsb: Boolean, private val log: (String) -> Unit) {
     private val rx = ByteArrayOutputStream()
     private var chip = "ESP32"
     private var statusLen = 4
@@ -26,21 +40,31 @@ class EspRomFlasher(private val port: UsbSerialPort, private val nativeUsb: Bool
         o.write(0xC0); return o.toByteArray()
     }
 
+    /** Bytes read past the end of the last packet; the next reply often arrives in the same read. */
+    private var pending = ByteArray(0)
+
     private fun readPacket(timeoutMs: Long): ByteArray? {
         val end = System.currentTimeMillis() + timeoutMs
         val buf = ByteArray(1024)
         val pkt = ByteArrayOutputStream(); var inPkt = false; var esc = false
-        while (System.currentTimeMillis() < end) {
-            val n = runCatching { port.read(buf, 100) }.getOrDefault(0)
-            for (i in 0 until n) {
-                val v = buf[i].toInt() and 0xFF
-                if (v == 0xC0) { if (inPkt && pkt.size() > 0) return pkt.toByteArray(); inPkt = true; pkt.reset(); continue }
+        while (true) {
+            val chunk = if (pending.isNotEmpty()) pending.also { pending = ByteArray(0) } else {
+                if (System.currentTimeMillis() >= end) return null
+                val n = runCatching { port.read(buf, 100) }.getOrDefault(0)
+                if (n <= 0) continue
+                buf.copyOf(n)
+            }
+            for (i in chunk.indices) {
+                val v = chunk[i].toInt() and 0xFF
+                if (v == 0xC0) {
+                    if (inPkt && pkt.size() > 0) { pending = chunk.copyOfRange(i, chunk.size); return pkt.toByteArray() }
+                    inPkt = true; pkt.reset(); continue
+                }
                 if (!inPkt) continue
                 if (esc) { pkt.write(if (v == 0xDC) 0xC0 else if (v == 0xDD) 0xDB else v); esc = false }
                 else if (v == 0xDB) esc = true else pkt.write(v)
             }
         }
-        return null
     }
 
     private fun command(op: Int, data: ByteArray, checksum: Int = 0, timeoutMs: Long = 3_000): Pair<Int, ByteArray> {
@@ -66,21 +90,22 @@ class EspRomFlasher(private val port: UsbSerialPort, private val nativeUsb: Bool
     /** Pulses EN / IO0 through RTS / DTR to restart into the bootloader. */
     private suspend fun enterBootloader() {
         if (nativeUsb) {
-            port.rts = false; port.dtr = false; delay(100)
-            port.dtr = true; port.rts = false; delay(100)
-            port.rts = true; port.dtr = false; port.rts = true; delay(100)
-            port.dtr = false; port.rts = false
+            port.setRts(false); port.setDtr(false); delay(100)
+            port.setDtr(true); port.setRts(false); delay(100)
+            port.setRts(true); port.setDtr(false); port.setRts(true); delay(100)
+            port.setDtr(false); port.setRts(false)
         } else {
-            port.dtr = false; port.rts = true; delay(100)
-            port.dtr = true; port.rts = false; delay(50)
-            port.dtr = false
+            port.setDtr(false); port.setRts(true); delay(100)
+            port.setDtr(true); port.setRts(false); delay(50)
+            port.setDtr(false)
         }
         delay(300)
-        runCatching { port.purgeHwBuffers(true, true) }
+        runCatching { port.purge() }
+        pending = ByteArray(0)
     }
 
     suspend fun connect(): String = withContext(Dispatchers.IO) {
-        port.setParameters(115200, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
+        port.setBaud(115_200)
         repeat(4) { attempt ->
             enterBootloader()
             val sync = byteArrayOf(0x07, 0x07, 0x12, 0x20) + ByteArray(32) { 0x55 }
@@ -108,7 +133,7 @@ class EspRomFlasher(private val port: UsbSerialPort, private val nativeUsb: Bool
     suspend fun speedUp(baud: Int = 460_800) = withContext(Dispatchers.IO) {
         if (nativeUsb) return@withContext
         command(0x0F, le(baud, 0)); delay(50)
-        port.setParameters(baud, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE); delay(50)
+        port.setBaud(baud); delay(50)
         log("Switched to $baud baud")
     }
 
@@ -136,7 +161,7 @@ class EspRomFlasher(private val port: UsbSerialPort, private val nativeUsb: Bool
         if (got.length == 32 && got != want) error("Verify failed: flash doesn't match the file")
         log("Verified. Restarting the radio…")
         runCatching { command(0x04, le(0), timeoutMs = 1_000) }
-        port.rts = true; delay(100); port.rts = false
+        port.setRts(true); delay(100); port.setRts(false)
     }
 
     companion object {

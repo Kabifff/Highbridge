@@ -19,7 +19,12 @@ object UpdateChecker {
         "Meshtastic" to "meshtastic/firmware",
         "MeshCore" to "meshcore-dev/MeshCore",
         "RNode" to "markqvist/RNode_Firmware",
+        // The nRF52 bootloader Meshtastic and MeshCore both recommend (formerly OTAFIX); its update-*.uf2 files.
+        "nRF52 bootloader" to "oltaco/Adafruit_nRF52_Bootloader_OTAFIX",
     )
+
+    /** Sent with every request; GitHub asks for one. The Windows app sets its own. */
+    var userAgent = "Highbridge-Android"
 
     /** Each project's own web flasher, for boards or files the list here can't handle. */
     val WEB_FLASHERS = mapOf(
@@ -49,7 +54,7 @@ object UpdateChecker {
     private fun get(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.setRequestProperty("Accept", "application/vnd.github+json")
-        c.setRequestProperty("User-Agent", "Highbridge-Android")
+        c.setRequestProperty("User-Agent", userAgent)
         c.connectTimeout = 15_000; c.readTimeout = 30_000
         when (val code = c.responseCode) {
             200 -> {}
@@ -107,7 +112,7 @@ object UpdateChecker {
         while (true) {
             c = url.openConnection() as HttpURLConnection
             c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", "Highbridge-Android")
+            c.setRequestProperty("User-Agent", userAgent)
             val code = c.responseCode
             if (code in 300..399 && hops++ < 5) { url = URL(url, c.getHeaderField("Location")); continue }
             check(code == 200) { "Download failed (HTTP $code)" }

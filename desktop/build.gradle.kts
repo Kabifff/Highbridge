@@ -13,7 +13,7 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.6.7"
+val appVersion = "0.6.8"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
@@ -31,7 +31,9 @@ val sharedSources by tasks.registering(Sync::class) {
     from("../app/src/main/java") {
         include("org/highbridge/app/aprs/Aprs.kt", "org/highbridge/app/aprs/AprsRadio.kt",
             "org/highbridge/app/data/NotifySettings.kt", "org/highbridge/app/ui/theme/StPaulMeshTheme.kt",
-            "org/highbridge/app/pro/Geo.kt", "org/highbridge/app/pro/Predict.kt")
+            "org/highbridge/app/pro/Geo.kt", "org/highbridge/app/pro/Predict.kt",
+            "org/highbridge/app/flasher/EspRomFlasher.kt", "org/highbridge/app/flasher/Uf2.kt",
+            "org/highbridge/app/flasher/UpdateChecker.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }
@@ -54,6 +56,7 @@ dependencies {
     implementation("com.squareup.wire:wire-runtime:5.3.11")
     implementation("com.fazecast:jSerialComm:2.11.0")
     implementation("org.json:json:20240303")
+    implementation("com.google.zxing:core:3.5.3") // QR codes for sharing channels
 }
 
 compose.desktop {
@@ -63,7 +66,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Highbridge"
-            // Windows installers need a version with a major number above 0; 0.6.7 is installed as 1.6.7.
+            // Windows installers need a version with a major number above 0; 0.6.8 is installed as 1.6.8.
             packageVersion = appVersion.split('.').let { "${it[0].toInt() + 1}.${it[1]}.${it[2]}" }
             description = "Off-grid mesh radio messaging for Meshtastic and MeshCore"
             copyright = "© 2026 Kabifff and the Highbridge contributors. GPL-3.0-or-later."
@@ -97,6 +100,8 @@ tasks.processResources {
     from(versionFile)
     from(rootProject.file("LICENSE")) { rename { "LICENSE.txt" } }
     from(rootProject.file("app/src/main/assets/licenses/THIRD_PARTY_NOTICES.md"))
+    from(rootProject.file("app/src/main/assets/licenses/Apache-2.0.txt"))
+    from(rootProject.file("app/src/main/assets/licenses/NOTICE-zxing.txt"))
 }
 
 tasks.register("printVersion") { doLast { println(appVersion) } }
