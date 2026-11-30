@@ -112,7 +112,7 @@ private fun NodeRow(n: MeshNode, pos: NodePosition?, homeLat: Double?, homeLon: 
         },
         headlineContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(n.longName.ifBlank { n.id }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                RawText(n.longName.ifBlank { n.id }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
                 Spacer(Modifier.width(8.dp)); ProtocolTag(n.protocol)
                 if (favorite) { Spacer(Modifier.width(6.dp)); Icon(Icons.Default.Star, "Favorite", Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color(0xFFF0A030)) }
             }

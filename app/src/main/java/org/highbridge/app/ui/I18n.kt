@@ -9,7 +9,9 @@ import java.util.Locale
  * The language follows the phone, or the per-app language picker on Android 13 and newer.
  */
 object I18n {
-    fun lang(): String = when (Locale.getDefault().language) { "es" -> "es"; "nb", "no", "nn" -> "nb"; else -> "en" }
+    /** Set by the Windows app's language setting; null follows the system. */
+    @Volatile var override: String? = null
+    fun lang(): String = override ?: when (Locale.getDefault().language) { "es" -> "es"; "nb", "no", "nn" -> "nb"; else -> "en" }
     val es: Map<String, String> = hashMapOf(
         "Grid" to "Cuadrícula",
         "Finding your grid square…" to "Buscando tu cuadrícula…",

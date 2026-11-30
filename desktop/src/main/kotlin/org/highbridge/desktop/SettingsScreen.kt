@@ -68,6 +68,9 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Picker("Theme", listOf("system" to "Match Windows", "light" to "Light", "dark" to "Dark"), s.theme) { v -> set { it.copy(theme = v) } }
                     Picker("Color", Accent.entries.map { it.name to it.label }, s.accent) { v -> set { it.copy(accent = v) } }
+                    Picker("Language", listOf("" to "Same as Windows", "en" to "English", "es" to "Español", "nb" to "Norsk (bokmål)"), s.language) { v ->
+                        applyLanguage(v); set { it.copy(language = v) }
+                    }
                 }
             }
 
@@ -120,6 +123,18 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                     OutlinedTextField(s.aprsRadiusKm.toString(), { v -> set { it.copy(aprsRadiusKm = v.filter { c -> c.isDigit() }.take(4).toIntOrNull() ?: 0) } },
                         Modifier.width(140.dp), singleLine = true, label = { Text("Range (km)") })
                 }
+                Toggle("Mesh ⇄ APRS gateway", s.aprsGateway,
+                    "Licensed hams on Meshtastic or MeshCore can send APRS messages through this computer: they direct-message your radio \"!register THEIRCALL-SSID\", then \"CALL: message\". Replies to their call sign come back to them. Needs an APRS connection that can transmit (a verified APRS-IS login or a TNC).") { v -> set { it.copy(aprsGateway = v) } }
+                if (s.aprsGateway) {
+                    val regs = remember(s.aprsGatewayRegs) { hub.gateway.registrations() }
+                    if (regs.isEmpty()) Text("No one has registered yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    regs.forEach { (key, call) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("$call · ${hub.nodes.value[key]?.longName?.ifBlank { null } ?: key.substringAfter(':')}", Modifier.weight(1f))
+                            TextButton(onClick = { set { st -> st.copy(aprsGatewayRegs = st.aprsGatewayRegs.lines().filter { !it.startsWith("$key=") }.joinToString("\n")) } }) { Text("Remove") }
+                        }
+                    }
+                }
             }
 
             SectionCard("Quick replies", "One-click messages in chats (the lightning button next to Send). One per line.") {
@@ -127,6 +142,8 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 OutlinedTextField(text, { text = it }, Modifier.width(420.dp), minLines = 3, maxLines = 8)
                 OutlinedButton(onClick = { set { it.copy(quickReplies = text.lines().map { l -> l.trim() }.filter { l -> l.isNotEmpty() }.take(12)) } }) { Text("Save quick replies") }
             }
+
+            PinLockCard(hub)
 
             SectionCard("Backup", "Saves your settings and messages in one file, locked with a password (AES-256). Use it to move to a new computer.") {
                 var pw by remember { mutableStateOf("") }

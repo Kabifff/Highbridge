@@ -109,11 +109,11 @@ private fun ChatRow(title: String, p: ProtocolType?, isChannel: Boolean, last: C
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                RawText(title, fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
                 Spacer(Modifier.width(6.dp))
                 p?.let { ProtocolTag(it) }
             }
-            Text(last?.let { (if (it.mine) "You: " else if (isChannel) "${it.fromName}: " else "") + it.text } ?: "No messages yet",
+            RawText(last?.let { (if (it.mine) tr("You") + ": " else if (isChannel) "${it.fromName}: " else "") + it.text } ?: tr("No messages yet"),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (unread > 0) { Spacer(Modifier.width(8.dp)); Badge { Text("$unread") } }
@@ -162,7 +162,7 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(hub.chatTitle(conv), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    RawText(hub.chatTitle(conv), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(8.dp)); p?.let { ProtocolTag(it) }
                 }
                 Text(
@@ -221,13 +221,13 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
         replyTo?.let { r ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Reply, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(6.dp))
-                Text("Replying to ${if (r.mine) "yourself" else r.fromName}: ${r.text}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                RawText(tr("Replying to") + " ${if (r.mine) tr("yourself") else r.fromName}: ${r.text}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall)
                 IconButton(onClick = { replyTo = null }) { Icon(Icons.Default.Close, "Cancel reply") }
             }
         }
         if (quick && radio != null) Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            settings.quickReplies.forEach { q -> AssistChip(onClick = { send(q) }, label = { Text(q) }) }
+            settings.quickReplies.forEach { q -> AssistChip(onClick = { send(q) }, label = { RawText(q) }) }
         }
         if (settings.suggestions && radio != null) {
             val names = remember(nodes) { nodes.values.map { it.longName }.filter { it.isNotBlank() } }
@@ -279,7 +279,7 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 560.dp)) {
-            if (!mine && showName) Text(m.fromName + if (m.bridged) "  ⇄" else "", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            if (!mine && showName) RawText(m.fromName + if (m.bridged) "  ⇄" else "", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp, bottom = 2.dp))
             Surface(
                 color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -287,7 +287,7 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
             ) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     if (m.replyTo != null) Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-                        Text(quoted?.let { "${if (it.mine) "You" else it.fromName}: ${it.text}" } ?: "Reply to an earlier message",
+                        RawText(quoted?.let { "${if (it.mine) tr("You") else it.fromName}: ${it.text}" } ?: tr("Reply to an earlier message"),
                             Modifier.padding(horizontal = 8.dp, vertical = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -295,7 +295,7 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
                         val bmp = remember(path) { runCatching { org.jetbrains.skia.Image.makeFromEncoded(java.io.File(path).readBytes()).toComposeImageBitmap() }.getOrNull() }
                         if (bmp != null) androidx.compose.foundation.Image(bmp, "Photo", Modifier.width(240.dp).padding(bottom = 4.dp), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
                     }
-                    Text(m.text)
+                    RawText(m.text)
                 }
             }
             if (m.reactions.isNotEmpty()) Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

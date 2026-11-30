@@ -57,7 +57,7 @@ fun NodeDetails(hub: Hub, nav: Nav, key: String, onClose: () -> Unit) {
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(n?.longName?.ifBlank { null } ?: id, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                RawText(n?.longName?.ifBlank { null } ?: id, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Row(verticalAlignment = Alignment.CenterVertically) { ProtocolTag(p); Spacer(Modifier.width(6.dp)); SelectionContainer { Text(id, fontSize = 12.sp, fontFamily = FontFamily.Monospace) } }
             }
             val fav = key in settings.favorites

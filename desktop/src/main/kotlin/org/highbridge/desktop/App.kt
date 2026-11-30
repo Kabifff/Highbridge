@@ -61,8 +61,11 @@ fun App(hub: Hub, nav: Nav, onQuit: () -> Unit) {
     val settings by hub.store.settings.collectAsState()
     val dark = when (settings.theme) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }
     val accent = runCatching { Accent.valueOf(settings.accent) }.getOrDefault(Accent.COMO)
-    StPaulMeshTheme(darkTheme = dark, accent = accent) {
+    // A new language redraws everything: every label goes through tr() as it's drawn.
+    key(settings.language) { StPaulMeshTheme(darkTheme = dark, accent = accent) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            val locked by hub.locked.collectAsState()
+            if (locked) { LockScreen(hub); return@Surface }
             Row(Modifier.fillMaxSize()) {
                 SideRail(hub, nav)
                 VerticalDivider()
@@ -82,6 +85,7 @@ fun App(hub: Hub, nav: Nav, onQuit: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 
@@ -155,7 +159,7 @@ fun <T> Picker(label: String, options: List<Pair<T, String>>, selected: T, modif
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedButton(onClick = { open = true }, shape = RoundedCornerShape(8.dp)) {
-            Text("$label: ", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr(label) + ": ", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(options.firstOrNull { it.first == selected }?.second ?: "—", maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Default.ArrowDropDown, null)
         }

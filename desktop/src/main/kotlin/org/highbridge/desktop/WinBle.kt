@@ -157,8 +157,9 @@ class BleHelper {
         runCatching { call(JSONObject().put("cmd", "scan").put("seconds", seconds)) }.onFailure { _scanning.value = false; throw it }
     }
 
-    suspend fun connect(id: String, pin: String): JSONObject =
-        call(JSONObject().put("cmd", "connect").put("id", id).put("pin", pin), timeoutMs = 60_000)
+    /** [pair] false for firmware updaters (nRF52 bootloader, ESP32 OTA loader), which don't pair. */
+    suspend fun connect(id: String, pin: String, pair: Boolean = true): JSONObject =
+        call(JSONObject().put("cmd", "connect").put("id", id).put("pin", pin).put("pair", pair), timeoutMs = 60_000)
 
     suspend fun subscribe(service: String, char: String) { call(JSONObject().put("cmd", "subscribe").put("service", service).put("char", char)) }
 

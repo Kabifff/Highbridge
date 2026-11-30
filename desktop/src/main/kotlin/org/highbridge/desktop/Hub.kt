@@ -117,6 +117,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     val bridgeStats: StateFlow<BridgeStats> = _bridgeStats.asStateFlow()
 
     init {
+        scope.launch { stationIdLoop() }
         // Scheduled automations, checked every 20 seconds.
         scope.launch {
             while (true) {
@@ -235,7 +236,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         val s = store.settings.value
         return AprsRadio.Config(s.aprsCall.trim().uppercase(), s.aprsSymbol, s.aprsComment,
             s.aprsPath.split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() },
-            internetOnly, s.aprsIsHost, s.aprsRadiusKm, { home() })
+            internetOnly, s.aprsIsHost, s.aprsRadiusKm, { home() },
+            { if (store.settings.value.aprsGateway) gateway.calls() else emptySet() })
     }
 
     /** Your fixed position from Settings (a desktop has no GPS), rounded if you asked for that. */
@@ -261,6 +263,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         }
         jobs += scope.launch { radio.incomingPackets.collect { runCatching { onPacket(radio, it) } } }
         jobs += scope.launch { radio.events.collect { runCatching { onEvent(it) } } }
+        if (radio is AprsRadio) jobs += scope.launch { radio.heardMessages.collect { runCatching { onAprsHeard(it) } } }
         jobs += scope.launch {
             radio.discoveredNodes.collect { list ->
                 _nodes.update { m -> m.filterKeys { !it.startsWith("${p.name}:") } + list.associateBy { "${p.name}:${it.id}" } }
@@ -336,6 +339,9 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         }
     }
 
+    /** How a radio is connected (for the cable-free firmware updates: its Bluetooth ID or network address). */
+    fun linkOf(p: ProtocolType): LinkSpec? = lastSpecs[p]
+
     /** Which connected radio, if any, is on [port]. */
     fun radioOnPort(port: String): ProtocolType? = usbPorts.entries.firstOrNull { it.value.equals(port, ignoreCase = true) }?.key
 
@@ -360,6 +366,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         if (pk.fromNodeId == radio.myNodeId.value && !pk.isBridged) return
         val name = _nodes.value["${p.name}:${pk.fromNodeId}"]?.longName?.takeIf { it.isNotBlank() } ?: pk.fromShortName.ifBlank { pk.fromNodeId }
         if (tp.emoji && tp.replyTo != null) { react(conv, tp.replyTo!!, text, name); return }
+        if (store.settings.value.aprsGateway && pk.toNodeId != null && (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE))
+            scope.launch { runCatching { handleGateway(pk, text) } }
         val msg = ChatMsg(pk.packetId.ifBlank { "rx-${System.nanoTime()}" }, conv, pk.fromNodeId, name, text, pk.timestampMs, false, bridged = pk.isBridged, replyTo = tp.replyTo)
         // Decide from the state after the update: a losing StateFlow CAS retry must not notify.
         packetLock.withLock {
@@ -378,14 +386,16 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     }
 
     private fun maybeNotify(conv: String, from: String, text: String) {
-        if (conv == openChat && windowFocused) return
+        if (conv == openChat && windowFocused && !_locked.value) return
         val s = store.settings.value
         val isCh = NotifySettings.isChannel(conv)
         val level = s.notifyLevels[conv] ?: if (isCh) s.notify.defaultChannel else s.notify.defaultDm
         val kind = NotifySettings.kindForMessage(s.notify, isCh, level, isCh && mentionsMe(text), SOS.containsMatchIn(text)) ?: return
         val now = LocalTime.now()
         if (NotifySettings.quietFor(s.notify, kind, now.hour * 60 + now.minute)) return
-        notify(if (isCh) "$from · ${chatTitle(conv)}" else from, text, conv)
+        // While locked, don't show who wrote or what.
+        if (_locked.value) notify("Highbridge", if (kind == org.highbridge.app.data.NotifyKind.SOS) "SOS message received" else "New message", conv)
+        else notify(if (isCh) "$from · ${chatTitle(conv)}" else from, text, conv)
     }
 
     private fun mentionsMe(text: String): Boolean {
@@ -394,6 +404,11 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     }
 
     private fun onEvent(e: RadioEvent) {
+        if (e is RadioEvent.Ack && e.protocol == ProtocolType.APRS) gatewayPending.remove(e.packetId)?.let { key ->
+            val proto = runCatching { ProtocolType.valueOf(key.substringBefore(':')) }.getOrNull()
+            if (proto != null) scope.launch { radio(proto)?.sendText(0, if (e.delivered) "APRS: delivered ✓" else "APRS: not acknowledged (${e.reason ?: "no reply"})", key.substringAfter(':')) }
+            return
+        }
         when (e) {
             is RadioEvent.Ack -> store.updateMessages { m ->
                 m.mapValues { (_, list) -> list.map { if (it.mine && it.id == e.packetId) it.copy(status = if (e.delivered) "delivered" else "failed") else it } }
@@ -480,6 +495,90 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         }.ifEmpty { listOf(false to "Connect a Meshtastic or MeshCore radio first") }
     }
 
+    // ---------- PIN lock ----------
+
+    private val _locked = MutableStateFlow(store.settings.value.pinRecord != null)
+    /** True while the window shows the PIN screen. */
+    val locked: StateFlow<Boolean> = _locked.asStateFlow()
+    private var security: org.highbridge.app.pro.AppSecurityManager? = null
+    private var securityFor: Pair<String?, String?>? = null
+
+    private fun record(s: String?) = s?.split('|')?.takeIf { it.size == 3 }?.let { org.highbridge.app.pro.AppSecurityManager.PinRecord(it[0], it[1], it[2].toInt()) }
+    fun encode(r: org.highbridge.app.pro.AppSecurityManager.PinRecord) = "${r.saltB64}|${r.hashB64}|${r.iterations}"
+
+    /** Locks the window if a PIN is set. */
+    fun lock() { if (store.settings.value.pinRecord != null) _locked.value = true }
+
+    /** Checks a PIN. The duress PIN erases everything and opens a fresh, empty Highbridge. */
+    suspend fun unlock(pin: String): org.highbridge.app.pro.PinResult = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val s = store.settings.value
+        val unlockRec = record(s.pinRecord) ?: run { _locked.value = false; return@withContext org.highbridge.app.pro.PinResult.UNLOCKED }
+        if (securityFor != s.pinRecord to s.duressRecord) { security = org.highbridge.app.pro.AppSecurityManager(unlockRec, record(s.duressRecord)); securityFor = s.pinRecord to s.duressRecord }
+        val r = security!!.verify(pin)
+        when (r) {
+            org.highbridge.app.pro.PinResult.UNLOCKED -> _locked.value = false
+            org.highbridge.app.pro.PinResult.DURESS_WIPE -> {
+                stopBridge(); disconnectAll()
+                store.wipe()
+                _log.value = emptyList(); _nodes.value = emptyMap(); _positions.value = emptyMap(); _telemetry.value = emptyMap(); _waypoints.value = emptyMap(); _routes.value = emptyMap()
+                _locked.value = false
+            }
+            else -> {}
+        }
+        r
+    }
+
+    // ---------- APRS gateway and station ID ----------
+
+    /** Licensed users on the mesh can send and receive APRS messages through this computer (like aprstastic). */
+    val gateway = org.highbridge.app.aprs.AprsGateway({ store.settings.value.aprsGatewayRegs }, { v -> store.updateSettings { it.copy(aprsGatewayRegs = v) } })
+    private val gatewayPending = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private suspend fun handleGateway(p: MeshPacket, text: String) {
+        val key = "${p.protocol.name}:${p.fromNodeId}"
+        when (val a = gateway.onMeshDirect(key, text)) {
+            is org.highbridge.app.aprs.AprsGateway.Action.Reply -> radio(p.protocol)?.sendText(0, a.text, p.fromNodeId)
+            is org.highbridge.app.aprs.AprsGateway.Action.SendAprs -> {
+                val ap = radio(ProtocolType.APRS) as? AprsRadio
+                val r = if (ap == null || !ap.canTransmit) Result.failure(IllegalStateException("The APRS gateway is offline right now")) else ap.sendMessageAs(a.fromCall, a.toCall, a.text)
+                r.onSuccess { id -> gatewayPending[id] = key }
+                log("APRS gateway: ${a.fromCall} → ${a.toCall}: " + r.fold({ "sent" }, { "not sent (${it.message})" }))
+                radio(p.protocol)?.sendText(0, r.fold({ "Sent to ${a.toCall} on APRS as ${a.fromCall}" }, { "Not sent: ${it.message}" }), p.fromNodeId)
+            }
+            org.highbridge.app.aprs.AprsGateway.Action.None -> {}
+        }
+    }
+
+    /** APRS messages for gateway users go back to them over the mesh, acknowledged on their behalf. */
+    private suspend fun onAprsHeard(h: AprsRadio.Heard) {
+        if (!store.settings.value.aprsGateway) return
+        val key = gateway.meshKeyFor(h.to) ?: return
+        val proto = runCatching { ProtocolType.valueOf(key.substringBefore(':')) }.getOrNull() ?: return
+        val r = radio(proto) ?: return
+        r.sendText(0, "APRS ${h.from}: ${h.text}".take(r.maxPayloadBytes), key.substringAfter(':')).onSuccess {
+            h.msgNo?.let { no -> (radio(ProtocolType.APRS) as? AprsRadio)?.sendAck(h.to, h.from, no) }
+        }
+        log("APRS gateway: ${h.from} → ${h.to} passed to the mesh")
+    }
+
+    @Volatile private var lastMtActivity = 0L
+    private var lastStationId = 0L
+
+    /** FCC 97.119: in Meshtastic licensed mode, identify at least every 10 minutes while transmitting. */
+    private suspend fun stationIdLoop() {
+        while (true) {
+            delay(30_000)
+            val mt = radio(ProtocolType.MESHTASTIC) as? MeshtasticRadio ?: continue
+            if (!store.settings.value.autoStationId || !mt.isLicensed) continue
+            val now = System.currentTimeMillis()
+            if (lastMtActivity <= lastStationId + 5_000) continue
+            if (now - lastStationId >= 10 * 60_000L || now - lastMtActivity >= 3 * 60_000L) {
+                lastStationId = now
+                mt.sendStationId()
+            }
+        }
+    }
+
     // ---------- Automations ----------
 
     private val _automationLog = MutableStateFlow<List<String>>(emptyList())
@@ -563,6 +662,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         store.updateMessages { m -> m + (conv to m[conv].orEmpty() + ChatMsg(tmpId, conv, "me", me, body, System.currentTimeMillis(), true, "sending", replyTo = replyTo)) }
         predictor.learn(body)
         val r = radio.sendText(channel, body, to, replyTo, false)
+        if (p == ProtocolType.MESHTASTIC) lastMtActivity = System.currentTimeMillis()
         store.updateMessages { m ->
             m.mapValues { (_, list) -> list.map { msg -> if (msg.id == tmpId) r.fold({ id -> msg.copy(id = id.ifBlank { tmpId }, status = "sent") }, { msg.copy(status = "failed") }) else msg } }
         }

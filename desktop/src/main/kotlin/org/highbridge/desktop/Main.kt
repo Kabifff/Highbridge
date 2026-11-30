@@ -47,6 +47,7 @@ fun main() {
     // Tray notifications are transient: drop the oldest if the UI can't keep up, rather than
     // silently failing tryEmit when the buffer fills (with the default SUSPEND overflow policy).
     val notes = MutableSharedFlow<Note>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    applyLanguage(store.settings.value.language)
     val hub = Hub(store, scope) { title, text, conv -> notes.tryEmit(Note(title, text, conv)) }
     val nav = Nav()
 
@@ -82,7 +83,7 @@ fun main() {
         })
 
         Window(
-            onCloseRequest = { if (store.settings.value.keepInTray && isTraySupported) visible = false else quit() },
+            onCloseRequest = { if (store.settings.value.keepInTray && isTraySupported) { visible = false; hub.lock() } else quit() },
             visible = visible, title = "Highbridge", icon = icon,
             state = rememberWindowState(size = DpSize(1180.dp, 780.dp)),
         ) {
@@ -92,6 +93,8 @@ fun main() {
                     override fun windowGainedFocus(e: WindowEvent?) { hub.windowFocused = true }
                     override fun windowLostFocus(e: WindowEvent?) { hub.windowFocused = false }
                 })
+                // With a PIN set, minimizing locks the window, like leaving the app on a phone.
+                window.addWindowStateListener { e -> if (e.newState and java.awt.Frame.ICONIFIED != 0) hub.lock() }
             }
             App(hub, nav, onQuit = { quit() })
         }

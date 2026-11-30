@@ -95,13 +95,16 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Bridge** a Meshtastic channel to a MeshCore channel
 - **Join Saint Paul Mesh** in one click: adds the local channels and radio settings
 - **Channels**: join a channel from a Meshtastic or MeshCore link, or by name and key, create a private channel with a random key, and share any channel as a link or QR code
-- **Firmware**: download Meshtastic, MeshCore or the nRF52 bootloader from GitHub and install it over USB (ESP32 boards directly, nRF52 boards through their bootloader drive)
+- **Firmware**: download Meshtastic, MeshCore or the nRF52 bootloader from GitHub and install it over USB (ESP32 boards directly, nRF52 boards through their bootloader drive), or without a cable: ESP32 over Wi-Fi or Bluetooth (Meshtastic's OTA loader) and nRF52 over Bluetooth (Nordic DFU)
 - **Radio settings**: LoRa region, preset, hops and power, device role, position, power, Wi-Fi, screen, Bluetooth, MQTT (with this computer as the radio's internet), telemetry and the other modules, licensed (ham) mode, .cfg profile export and import, restart and reset. MeshCore presets, adverts, region scope, settings backup and the radio's command line. Highbridge reconnects by itself after the radio restarts
 - **Node details**: signal, battery, telemetry graphs, grid square, distance and bearing, traceroute, favorites and ignore, remote admin, MeshCore paths, repeater login, status and remote commands, and finding contacts from adverts or links
 - **Chats**: replies, emoji reactions, photos over LoRa (WebP), search, resend, quick replies, CSV export, one-click check-in and SOS
 - **Map**: street, topographic, USGS topo, satellite, hybrid and terrain maps, and shared map pins (Meshtastic waypoints)
 - **Tools**: automations and scheduled broadcasts with webhooks and IFTTT, a range estimate, line of sight over real terrain, a network map by hops, a weather forecast from a node's pressure sensor, grid squares, call sign lookup, a Morse converter with sound, an airtime meter, and node positions for ATAK and WinTAK
 - **Backup**: settings and messages in one password-protected file
+- **PIN lock** with lockout after wrong guesses and an optional duress PIN that erases Highbridge's data on the computer
+- **Mesh ⇄ APRS gateway** for registered licensed users, and automatic station ID in Meshtastic licensed mode
+- **Languages**: English, Spanish and Norwegian (Bokmål)
 - **Notifications** in the Windows notification area, per chat, with quiet hours. Highbridge can keep running in the tray
 - **APRS** over the internet (APRS-IS) or through a KISS TNC on USB or the network (Direwolf), for licensed hams
 - Light and dark themes that follow Windows. Messages and settings stay on your computer (`%APPDATA%\Highbridge`)

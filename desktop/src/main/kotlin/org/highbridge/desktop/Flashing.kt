@@ -59,12 +59,17 @@ object FirmwareFiles {
     /** Images inside a downloaded zip (Meshtastic packs every board for one chip into a zip). */
     fun zipEntries(f: File): List<String> = ZipFile(f).use { z ->
         val names = z.entries().asSequence().filter { !it.isDirectory }.map { it.name }.toList()
-        if (names.any { it.endsWith("manifest.json") } && names.any { it.endsWith(".dat") })
-            throw IOException("This .zip is a Bluetooth update package for nRF52 radios, which Windows can't send. Pick the .uf2 file for your board instead.")
         names.filter { n ->
             val l = n.lowercase().substringAfterLast('/')
-            (l.endsWith(".bin") || l.endsWith(".uf2")) && !l.contains("littlefs") && !l.contains("bleota") && !l.contains("debug") && !l.contains("-ota")
+            ((l.endsWith(".bin") || l.endsWith(".uf2")) && !l.contains("littlefs") && !l.contains("bleota") && !l.contains("debug") && !l.contains("-ota")) ||
+                l.endsWith("-ota.zip") // Bluetooth update packages for nRF52 boards, inside Meshtastic's nrf52840 zip
         }.sortedWith(compareBy({ !it.contains("factory", true) && !it.contains("merged", true) }, { it }))
+    }
+
+    /** Copies a zip inside the zip (a Bluetooth update package) out to a file of its own. */
+    fun extractEntry(f: File, entry: String, dir: File): File = ZipFile(f).use { z ->
+        val e = z.getEntry(entry) ?: throw IOException("$entry isn't in the zip")
+        File(dir.apply { mkdirs() }, entry.substringAfterLast('/')).also { out -> z.getInputStream(e).use { i -> out.outputStream().use { i.copyTo(it) } } }
     }
 
     fun readEntry(f: File, entry: String): FirmwareImage = ZipFile(f).use { z ->
