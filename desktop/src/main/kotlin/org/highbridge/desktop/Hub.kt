@@ -56,6 +56,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     val radios: StateFlow<Map<ProtocolType, MeshRadio>> = _radios.asStateFlow()
     private val radioJobs = mutableMapOf<ProtocolType, List<Job>>()
     private val radioLinks = mutableMapOf<ProtocolType, AutoCloseable>()
+    /** The COM port each USB radio is on, so the firmware tools can free the port before flashing. */
+    private val usbPorts = mutableMapOf<ProtocolType, String>()
 
     private val _states = MutableStateFlow<Map<ProtocolType, ConnectionState>>(emptyMap())
     val states: StateFlow<Map<ProtocolType, ConnectionState>> = _states.asStateFlow()
@@ -116,6 +118,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                             ProtocolType.APRS -> attach(aprsRadio(stream, spec.label), stream)
                             else -> error("Not supported over USB")
                         }
+                        usbPorts[proto] = spec.port
                         remember(SavedLink("usb", proto.name, spec.port, spec.label, baud = spec.baud))
                     }
                     is LinkSpec.Tcp -> {
@@ -238,10 +241,22 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         radioJobs.remove(p)?.forEach { it.cancel() }
         runCatching { r?.disconnect() }
         runCatching { radioLinks.remove(p)?.close() }
+        usbPorts.remove(p)
         _states.update { it - p }
         _nodes.update { m -> m.filterKeys { !it.startsWith("${p.name}:") } }
         _positions.update { m -> m.filterKeys { !it.startsWith("${p.name}:") } }
         if (r != null) log("${label(p)} disconnected")
+    }
+
+    /** Which connected radio, if any, is on [port]. */
+    fun radioOnPort(port: String): ProtocolType? = usbPorts.entries.firstOrNull { it.value.equals(port, ignoreCase = true) }?.key
+
+    /** Disconnects the radio using [port] so the firmware tools can open it. Returns that radio's name, or null if none was. */
+    suspend fun releasePort(port: String): String? {
+        val p = radioOnPort(port) ?: return null
+        disconnect(p)
+        kotlinx.coroutines.delay(600)
+        return label(p)
     }
 
     suspend fun disconnectAll() { _radios.value.keys.toList().forEach { disconnect(it) } }
@@ -382,12 +397,60 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     private suspend fun placeChannel(radio: MeshRadio, c: EncryptedChannel, label: String, name: String): Pair<Boolean, String> {
         val existing = radio.channels.value.firstOrNull { it.name == c.name }
         if (existing != null) return true to "$label: $name channel already on the radio (slot ${existing.index})"
+        return addChannel(c.copy(slotIndex = EncryptedChannel.AUTO_SLOT)).fold({ true to it }, { false to "$label channel: ${it.message}" })
+    }
+
+    // ---------- Channels ----------
+
+    /** The key of the channel in [index] on the connected radio, for sharing. */
+    fun channelKey(p: ProtocolType, index: Int): ByteArray? = when (val r = radio(p)) {
+        is MeshtasticRadio -> r.channelKey(index)
+        is MeshCoreRadio -> r.channelSecret(index)
+        else -> null
+    }
+
+    /** A link that adds the channel in [index] in the official apps (and Highbridge). */
+    fun channelLink(p: ProtocolType, index: Int): String? {
+        val name = radio(p)?.channels?.value?.firstOrNull { it.index == index }?.name ?: return null
+        val key = channelKey(p, index) ?: return null
+        return when (val r = radio(p)) {
+            is MeshtasticRadio -> ChannelLinks.meshtasticUrl(name, key, r.currentLora)
+            is MeshCoreRadio -> ChannelLinks.meshCoreUri(name, key)
+            else -> null
+        }
+    }
+
+    /**
+     * Adds [c] in the next free slot (or the slot it names) on the connected radio of its kind. Returns what
+     * happened in plain words. A channel with the same name and key that's already there isn't added twice.
+     */
+    suspend fun addChannel(c: EncryptedChannel): Result<String> = runCatching {
+        val p = c.protocol
+        val radio = radio(p) ?: error("Connect a ${label(p)} radio first")
+        val shown = c.name.ifBlank { if (p == ProtocolType.MESHTASTIC) "Default" else "Channel" }
+        val key = c.rawKeyBytes()
+        radio.channels.value.firstOrNull { it.name == c.name && channelKey(p, it.index)?.contentEquals(key) == true }?.let {
+            return@runCatching "${label(p)}: $shown is already on the radio (slot ${it.index})"
+        }
         val used = radio.channels.value.map { it.index }.toSet()
-        val slot = when (radio) {
-            is MeshCoreRadio -> radio.freeChannelSlot()
-            else -> (1..EncryptedChannel.maxSlot(radio.protocol)).firstOrNull { it !in used }
-        } ?: return false to "$label: all channel slots are in use. Remove one first."
-        return radio.applyChannel(c.copy(slotIndex = slot)).fold({ true to "$label: $name channel added (slot $slot)" }, { false to "$label channel: ${it.message}" })
+        val slot = when {
+            c.slotIndex != EncryptedChannel.AUTO_SLOT -> c.slotIndex
+            radio is MeshCoreRadio -> radio.freeChannelSlot()
+            else -> (1..EncryptedChannel.maxSlot(p)).firstOrNull { it !in used }
+        } ?: error("All of the radio's channel slots are in use. Remove one first.")
+        radio.applyChannel(c.copy(slotIndex = slot)).getOrThrow()
+        log("${label(p)}: added channel $shown in slot $slot")
+        "${label(p)}: $shown added in slot $slot"
+    }
+
+    suspend fun removeChannel(p: ProtocolType, index: Int): Result<Unit> {
+        val r = when (val radio = radio(p)) {
+            is MeshtasticRadio -> radio.removeChannel(index)
+            is MeshCoreRadio -> radio.removeChannel(index)
+            else -> Result.failure(IllegalStateException("Connect a ${label(p)} radio first"))
+        }
+        r.onSuccess { log("${label(p)}: removed channel in slot $index") }
+        return r
     }
 
     // ---------- Bridge ----------

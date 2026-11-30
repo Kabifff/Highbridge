@@ -1,0 +1,5 @@
+New:
+- Firmware updates can download the nRF52 bootloader update for RAK4631, T-Echo, Heltec T114 and similar radios
+
+Fixed:
+- ESP32 flashing over USB-C no longer misses bootloader replies that arrive together

@@ -34,7 +34,9 @@ enum class Screen(val title: String, val icon: ImageVector) {
     CHATS("Chats", Icons.AutoMirrored.Filled.Chat),
     NODES("Nodes", Icons.Default.Hub),
     MAP("Map", Icons.Default.Map),
+    CHANNELS("Channels", Icons.Default.Tag),
     RADIOS("Radios", Icons.Default.SettingsInputAntenna),
+    FIRMWARE("Firmware", Icons.Default.SystemUpdateAlt),
     BRIDGE("Bridge", Icons.Default.SwapHoriz),
     SETTINGS("Settings", Icons.Default.Settings),
     ABOUT("About", Icons.Default.Info),
@@ -64,7 +66,9 @@ fun App(hub: Hub, nav: Nav, onQuit: () -> Unit) {
                         Screen.CHATS -> ChatsScreen(hub, nav)
                         Screen.NODES -> NodesScreen(hub, nav)
                         Screen.MAP -> MapScreen(hub, nav)
+                        Screen.CHANNELS -> ChannelsScreen(hub)
                         Screen.RADIOS -> RadiosScreen(hub)
+                        Screen.FIRMWARE -> FirmwareScreen(hub)
                         Screen.BRIDGE -> BridgeScreen(hub)
                         Screen.SETTINGS -> SettingsScreen(hub, onQuit)
                         Screen.ABOUT -> AboutScreen()
@@ -86,17 +90,19 @@ private fun SideRail(hub: Hub, nav: Nav) {
         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource("highbridge.png"), "Highbridge",
             Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
         Spacer(Modifier.height(12.dp))
-        Screen.entries.forEach { s ->
-            NavigationRailItem(
-                selected = nav.screen == s, onClick = { nav.screen = s },
-                icon = {
-                    if (s == Screen.CHATS && unread > 0) BadgedBox(badge = { Badge { Text(if (unread > 99) "99+" else "$unread") } }) { Icon(s.icon, s.title) }
-                    else Icon(s.icon, s.title)
-                },
-                label = { Text(s.title) },
-            )
+        // The items scroll if the window is too short to show them all.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Screen.entries.forEach { s ->
+                NavigationRailItem(
+                    selected = nav.screen == s, onClick = { nav.screen = s },
+                    icon = {
+                        if (s == Screen.CHATS && unread > 0) BadgedBox(badge = { Badge { Text(if (unread > 99) "99+" else "$unread") } }) { Icon(s.icon, s.title) }
+                        else Icon(s.icon, s.title)
+                    },
+                    label = { Text(s.title) },
+                )
+            }
         }
-        Spacer(Modifier.weight(1f))
         // A dot per connected radio, in its protocol's color.
         Row(Modifier.padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             states.forEach { (p, st) ->

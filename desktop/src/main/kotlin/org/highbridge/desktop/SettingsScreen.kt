@@ -197,6 +197,7 @@ fun AboutScreen() {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { license = resourceText("/LICENSE.txt") }) { Text("Read the GPL") }
                     OutlinedButton(onClick = { license = resourceText("/THIRD_PARTY_NOTICES.md") }) { Text("Third-party notices") }
+                    OutlinedButton(onClick = { license = resourceText("/Apache-2.0.txt") + "\n\n" + resourceText("/NOTICE-zxing.txt") }) { Text("Apache License and NOTICE") }
                 }
             }
             SectionCard("Map data") { Text("Map tiles © OpenStreetMap contributors, available under the Open Database License.") }

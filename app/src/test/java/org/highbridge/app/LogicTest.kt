@@ -434,6 +434,47 @@ fun everything() = runBlocking {
         check("gatt status 133 explained", org.highbridge.core.protocol.link.GattClient.describe(133).contains("133"))
     }
 
+    // ESP32 ROM flashing against a pretend bootloader that answers in bursts (several replies per read).
+    run {
+        class FakeRom : org.highbridge.app.flasher.EspPort {
+            val out = java.io.ByteArrayOutputStream(); val flash = java.io.ByteArrayOutputStream(); var size = 0
+            private val frame = java.io.ByteArrayOutputStream(); private var inFrame = false; private var esc = false
+            private fun reply(op: Int, value: Int, body: ByteArray) {
+                val b = java.nio.ByteBuffer.allocate(8 + body.size + 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                b.put(1).put(op.toByte()).putShort((body.size + 4).toShort()).putInt(value).put(body).putInt(0)
+                out.write(0xC0); b.array().forEach { v -> when (v.toInt() and 0xFF) { 0xC0 -> { out.write(0xDB); out.write(0xDC) }; 0xDB -> { out.write(0xDB); out.write(0xDD) }; else -> out.write(v.toInt()) } }; out.write(0xC0)
+            }
+            private fun handle(p: ByteArray) {
+                val bb = java.nio.ByteBuffer.wrap(p).order(java.nio.ByteOrder.LITTLE_ENDIAN); val op = p[1].toInt() and 0xFF
+                when (op) {
+                    0x08 -> repeat(8) { reply(op, 0, ByteArray(0)) }
+                    0x0A -> reply(op, 0x00f01d83, ByteArray(0))
+                    0x02 -> { size = bb.getInt(8); reply(op, 0, ByteArray(0)) }
+                    0x03 -> { val n = bb.getInt(8); flash.write(p, 8 + 16, n); reply(op, 0, ByteArray(0)) }
+                    0x13 -> reply(op, 0, java.security.MessageDigest.getInstance("MD5").digest(flash.toByteArray().copyOf(size)).joinToString("") { "%02x".format(it) }.toByteArray())
+                    else -> reply(op, 0, ByteArray(0))
+                }
+            }
+            override fun write(data: ByteArray, timeoutMs: Int) = data.forEach { x ->
+                val v = x.toInt() and 0xFF
+                if (v == 0xC0) { if (inFrame && frame.size() > 0) { handle(frame.toByteArray()); frame.reset(); inFrame = false } else { inFrame = true; frame.reset() } }
+                else if (esc) { frame.write(if (v == 0xDC) 0xC0 else 0xDB); esc = false } else if (v == 0xDB) esc = true else frame.write(v)
+            }
+            override fun read(buf: ByteArray, timeoutMs: Int): Int {
+                val a = out.toByteArray(); if (a.isEmpty()) { Thread.sleep(2); return 0 }
+                val n = minOf(a.size, buf.size); a.copyInto(buf, 0, 0, n); out.reset(); out.write(a, n, a.size - n); return n
+            }
+            override fun setDtr(on: Boolean) {}; override fun setRts(on: Boolean) {}; override fun setBaud(baud: Int) {}; override fun purge() { out.reset() }
+        }
+        val rom = FakeRom()
+        val image = ByteArray(3000) { (it * 7).toByte() }.also { it[5] = 0xC0.toByte(); it[6] = 0xDB.toByte() }
+        val f = org.highbridge.app.flasher.EspRomFlasher(rom, false) {}
+        val chip = runCatching { f.connect() }.getOrElse { it.message ?: "" }
+        check("esp flasher syncs and reads the chip", chip == "ESP32")
+        val flashed = runCatching { f.speedUp(); f.flash(image, 0x10000) {} }
+        check("esp flasher writes and verifies (${flashed.exceptionOrNull()?.message ?: "ok"})", flashed.isSuccess && rom.flash.toByteArray().copyOf(image.size).contentEquals(image))
+    }
+
     coroutineContext.cancelChildren()
     println(if (fails == 0) "ALL PASSED" else "$fails FAILED")
     org.junit.Assert.assertEquals(0, fails)

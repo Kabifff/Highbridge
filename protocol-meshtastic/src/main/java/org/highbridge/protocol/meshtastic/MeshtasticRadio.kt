@@ -89,6 +89,9 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     /** Current LoRa settings read from the radio, if known. */
     val currentLora: Config.LoRaConfig? get() = loraConfig
 
+    /** The key (PSK) of the channel in [index], as the radio reported it, for sharing; null if the slot is empty. */
+    fun channelKey(index: Int): ByteArray? = channelSlots[index]?.takeIf { it.role != Channel.Role.DISABLED }?.settings?.psk?.toByteArray()
+
     override suspend fun connect(address: String): Result<Unit> = runCatching {
         _state.value = ConnectionState.Connecting(link.name)
         link.open()

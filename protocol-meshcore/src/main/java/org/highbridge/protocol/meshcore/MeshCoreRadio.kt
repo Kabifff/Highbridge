@@ -264,6 +264,9 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         sendText(slot, "%.5f, %.5f".format(java.util.Locale.US, lat, lon), null).getOrThrow()
     }
 
+    /** The 16-byte secret of the channel in [idx], for sharing; null if the slot is empty. */
+    fun channelSecret(idx: Int): ByteArray? = synchronized(channelInfo) { channelInfo[idx]?.takeIf { it.name.isNotBlank() }?.secret?.copyOf() }
+
     /** Lowest empty channel slot (slot 0 is the Public channel), or null when all are in use. */
     fun freeChannelSlot(): Int? {
         val used = synchronized(channelInfo) { channelInfo.filterValues { it.name.isNotBlank() }.keys.toSet() }

@@ -211,7 +211,7 @@ private fun FlashTab() {
                                 val conn = usb.openDevice(d.device) ?: error("Can't open the device")
                                 val port = d.ports.first(); port.open(conn)
                                 try {
-                                    val flasher = EspRomFlasher(port, d.device.vendorId == 0x303A) { log.add(it) }
+                                    val flasher = EspRomFlasher(org.highbridge.app.flasher.UsbEspPort(port), d.device.vendorId == 0x303A) { log.add(it) }
                                     flasher.connect(); flasher.speedUp()
                                     flasher.flash(f.second, offset.removePrefix("0x").toInt(16)) { progress = it }
                                 } finally { runCatching { port.close() } }

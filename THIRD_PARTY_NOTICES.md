@@ -56,6 +56,7 @@ above included), plus these parts:
 | Wire runtime, Okio | 5.3.11, 3.9.1 | Apache-2.0 | Square, Inc. / Block, Inc. |
 | jSerialComm | 2.11.0 | Apache-2.0 (it is also offered under LGPL-3.0) | Fazecast, Inc. |
 | JSON-java (org.json) | 20240303 | Public domain | Sean Leary |
+| ZXing core (QR codes for sharing channels) | 3.5.3 | Apache-2.0 (see NOTICE) | ZXing authors |
 | Java runtime (OpenJDK), bundled by the installer | 21 | GPL-2.0 with the Classpath Exception | Oracle and/or its affiliates, and others |
 | .NET runtime, inside the Bluetooth helper `HighbridgeBle.exe` | 8.0 | MIT | .NET Foundation and Contributors |
 
