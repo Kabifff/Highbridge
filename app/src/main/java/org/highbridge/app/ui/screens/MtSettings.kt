@@ -54,9 +54,15 @@ fun MeshtasticSettingsScreen(target: String? = null) {
     val nav = LocalNav.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val mt = app.radios.meshtastic
+    // Follow the radio list: a settings change can restart the radio, and Highbridge then reconnects
+    // with a new connection. Holding on to the old one would make every later change fail.
+    val radios by app.radios.radios.collectAsState()
+    val mt = radios[org.highbridge.core.protocol.ProtocolType.MESHTASTIC] as? org.highbridge.protocol.meshtastic.MeshtasticRadio
     if (mt == null) {
-        Column { HbHeader(tr("Meshtastic settings"), tr("Not connected"), onBack = { nav.popBackStack() }); Text(tr("Connect your Meshtastic radio first."), Modifier.padding(20.dp)) }
+        Column {
+            HbHeader(tr("Meshtastic settings"), tr("Not connected"), onBack = { nav.popBackStack() })
+            Text(tr("The radio isn't connected. If you just changed a setting, it's restarting, and Highbridge reconnects by itself in a few seconds."), Modifier.padding(20.dp))
+        }
         return
     }
     val remote by mt.remoteSettings.collectAsState()
@@ -65,7 +71,7 @@ fun MeshtasticSettingsScreen(target: String? = null) {
     androidx.compose.runtime.LaunchedEffect(target) { if (target != null) mt.requestRemoteSettings(target).onFailure { ctx.toast(it.message, long = true) } }
     suspend fun cfg(c: Config) = mt.setConfig(c, target)
     suspend fun mod(m: ModuleConfig) = mt.setModule(m, target)
-    fun saved(r: Result<Unit>, what: String) = ctx.toast(r.exceptionOrNull()?.message ?: "$what saved. Some changes restart the radio.")
+    fun saved(r: Result<Unit>, what: String) = ctx.toast(r.exceptionOrNull()?.message ?: "$what saved. The radio may restart to apply it; Highbridge reconnects by itself.", long = r.isSuccess)
     var confirm by remember { mutableStateOf<Pair<String, suspend () -> Result<Unit>>?>(null) }
 
     LazyColumn {

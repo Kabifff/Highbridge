@@ -91,7 +91,7 @@ fun DiscoverScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val radios by app.radios.radios.collectAsState()
-    val mc = app.radios.meshcore
+    val mc = radios[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio
     val found by (mc?.discovered ?: kotlinx.coroutines.flow.MutableStateFlow(emptyMap())).collectAsState()
     val contacts by (mc?.contacts ?: kotlinx.coroutines.flow.MutableStateFlow(emptyMap())).collectAsState()
     val me by app.radios.myLocation.collectAsState()
@@ -136,7 +136,8 @@ fun CoveragePredictScreen() {
     val ctx = LocalContext.current
     val metric by app.prefs.metric.collectAsState()
     val me by app.radios.myLocation.collectAsState()
-    val self = app.radios.meshcore?.selfInfo?.collectAsState()?.value
+    val radios by app.radios.radios.collectAsState()
+    val self = (radios[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.selfInfo?.collectAsState()?.value
     val ft = if (metric) 1.0 else 3.281
     var h1 by remember { mutableStateOf(if (metric) "10" else "30") }
     var h2 by remember { mutableStateOf(if (metric) "1.5" else "5") }

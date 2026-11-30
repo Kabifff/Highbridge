@@ -58,7 +58,8 @@ fun MicronScreen() {
     val app = HighbridgeApp.instance
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    val rns = app.radios.reticulum
+    val radios by app.radios.radios.collectAsState()
+    val rns = radios[org.highbridge.core.protocol.ProtocolType.RETICULUM] as? org.highbridge.protocol.reticulum.ReticulumRadio
     val servers = rns?.nomadNodes?.collectAsState()?.value ?: emptyList()
     var node by remember { mutableStateOf("") }
     var path by remember { mutableStateOf("/page/index.mu") }
@@ -116,7 +117,8 @@ fun RepeaterAdminScreen(id: String) {
     val nav = LocalNav.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val mc = app.radios.meshcore
+    val radios by app.radios.radios.collectAsState()
+    val mc = radios[org.highbridge.core.protocol.ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio
     val contacts = mc?.contacts?.collectAsState()?.value ?: emptyMap()
     val c = contacts[id]
     var password by remember { mutableStateOf("") }

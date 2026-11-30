@@ -176,9 +176,11 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
         g.javaClass.getMethod("refresh").invoke(g) as Boolean
     }.getOrDefault(false)
 
-    private fun char(service: UUID, uuid: UUID): BluetoothGattCharacteristic =
-        gatt?.getService(service)?.getCharacteristic(uuid)
-            ?: error("$MISSING_FEATURE ($uuid)")
+    private fun char(service: UUID, uuid: UUID): BluetoothGattCharacteristic {
+        val g = gatt
+        if (g == null || !_connected.value) error(NOT_CONNECTED)
+        return g.getService(service)?.getCharacteristic(uuid) ?: error("$MISSING_FEATURE ($uuid)")
+    }
 
     suspend fun enableNotifications(service: UUID, uuid: UUID) {
         val c = char(service, uuid)
@@ -215,6 +217,7 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val CONNECT_TRIES = 3
         const val MISSING_FEATURE = "The radio's Bluetooth didn't list a feature Highbridge needs. Turn Bluetooth off and on, or forget the radio in Android's Bluetooth settings and pair it again"
+        const val NOT_CONNECTED = "The radio isn't connected right now. If you just changed a setting, it's restarting, and Highbridge reconnects by itself in a few seconds"
         const val CONNECT_HINT = "Make sure the radio is on and nearby, and that no other phone or app (like the Meshtastic or MeshCore app) is connected to it, then try again"
 
         /** Plain words for Android's Bluetooth status codes. */
