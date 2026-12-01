@@ -80,7 +80,7 @@ fun App(hub: Hub, nav: Nav, onQuit: () -> Unit) {
                         Screen.TOOLS -> ToolsScreen(hub)
                         Screen.BRIDGE -> BridgeScreen(hub)
                         Screen.SETTINGS -> SettingsScreen(hub, onQuit)
-                        Screen.ABOUT -> AboutScreen()
+                        Screen.ABOUT -> AboutScreen(hub)
                     }
                 }
             }

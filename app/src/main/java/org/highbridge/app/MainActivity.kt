@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.CellTower
@@ -161,6 +162,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                     NavigationDrawerItem(label = { Text(tr("USB terminal & flashing")) }, icon = { Icon(Icons.Filled.Usb, null) }, selected = false, onClick = { go("usb") })
                     NavigationDrawerItem(label = { Text(tr("Firmware updates")) }, icon = { Icon(Icons.Filled.SettingsInputAntenna, null) }, selected = false, onClick = { go("updates") })
                     NavigationDrawerItem(label = { Text(tr("Settings")) }, icon = { Icon(Icons.Filled.Settings, null) }, selected = false, onClick = { go("settings") })
+                    NavigationDrawerItem(label = { Text(tr("Report a bug")) }, icon = { Icon(Icons.Filled.BugReport, null) }, selected = false, onClick = { go("bugreport") })
                     NavigationDrawerItem(label = { Text(tr("About us")) }, icon = { Icon(Icons.Filled.Info, null) }, selected = false, onClick = { go("about") })
                     NavigationDrawerItem(label = { Text(tr("How to help")) }, icon = { Icon(Icons.Filled.Favorite, null) }, selected = false, onClick = { go("help") })
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -233,6 +235,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         composable("los/{k}") { b -> org.highbridge.app.ui.screens.LineOfSightScreen(Uri.decode(b.arguments?.getString("k") ?: "")) }
                         composable("automations") { org.highbridge.app.ui.screens.AutomationsScreen() }
                         composable("help") { org.highbridge.app.ui.screens.HowToHelpScreen() }
+                        composable("bugreport") { org.highbridge.app.ui.screens.BugReportScreen() }
                         composable("callsign") { org.highbridge.app.ui.screens.CallsignScreen() }
                         composable("callsign/{c}") { b -> org.highbridge.app.ui.screens.CallsignScreen(Uri.decode(b.arguments?.getString("c") ?: "")) }
                     }

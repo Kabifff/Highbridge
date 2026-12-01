@@ -128,29 +128,22 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             myNum = it.my_node_num
             _myId.value = idOf(myNum)
         }
-        f.metadata?.let { _device.value = "Meshtastic ${it.firmware_version} · ${it.hw_model.name}" }
-        f.node_info?.let { if (it.num == myNum) ownUser = it.user; upsertNode(it) }
+        f.metadata?.let { md -> _device.value = "Meshtastic ${md.firmware_version} · ${md.hw_model.name}"; _settings.value = _settings.value.copy(metadata = md) }
+        f.node_info?.let { if (it.num == myNum) { ownUser = it.user; _settings.value = _settings.value.copy(owner = it.user) }; upsertNode(it) }
         f.channel?.let { ch ->
             channelSlots[ch.index] = ch
+            _settings.value = _settings.value.copy(channels = _settings.value.channels + (ch.index to ch))
             _channels.value = channelSlots.values.filter { it.role != Channel.Role.DISABLED }.map {
                 MeshChannel(it.index, it.settings?.name?.ifBlank { if (it.index == 0) "Primary" else "Channel ${it.index}" } ?: "Channel ${it.index}",
                     protocol, isEncrypted = (it.settings?.psk?.size ?: 0) > 1)
             }
         }
         f.config?.lora?.let { loraConfig = it }
-        f.config?.let { c ->
-            val cur = _settings.value
-            _settings.value = cur.copy(device = c.device ?: cur.device, position = c.position ?: cur.position, power = c.power ?: cur.power,
-                lora = c.lora ?: cur.lora, security = c.security ?: cur.security, network = c.network ?: cur.network, display = c.display ?: cur.display,
-        bluetooth = c.bluetooth ?: cur.bluetooth)
-        }
-        f.moduleConfig?.let { m ->
-            val cur = _settings.value
-            _settings.value = cur.copy(mqtt = m.mqtt ?: cur.mqtt, telemetry = m.telemetry ?: cur.telemetry, neighborInfo = m.neighbor_info ?: cur.neighborInfo,
-                storeForward = m.store_forward ?: cur.storeForward, rangeTest = m.range_test ?: cur.rangeTest, externalNotification = m.external_notification ?: cur.externalNotification,
-                cannedMessage = m.canned_message ?: cur.cannedMessage, detectionSensor = m.detection_sensor ?: cur.detectionSensor, paxcounter = m.paxcounter ?: cur.paxcounter, serial = m.serial ?: cur.serial, audio = m.audio ?: cur.audio,
-                remoteHardware = m.remote_hardware ?: cur.remoteHardware, ambientLighting = m.ambient_lighting ?: cur.ambientLighting, tak = m.tak ?: cur.tak,
-                trafficManagement = m.traffic_management ?: cur.trafficManagement)
+        f.config?.let { c -> _settings.value = merge(_settings.value, c) }
+        f.moduleConfig?.let { m -> _settings.value = mergeModule(_settings.value, m) }
+        f.deviceuiConfig?.let { ui -> _settings.value = _settings.value.copy(deviceUi = ui) }
+        f.clientNotification?.let { n ->
+            if (n.message.isNotBlank()) { _events.emit(RadioEvent.Log(protocol, "Radio says: ${n.message}")); _notices.tryEmit(n.message) }
         }
         f.log_record?.let { _events.emit(RadioEvent.Log(protocol, "${it.source}: ${it.message}")) }
         f.mqttClientProxyMessage?.let { m ->
@@ -245,16 +238,22 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             PortNum.RANGE_TEST_APP -> _events.emit(RadioEvent.RangeTest(protocol, from, bytes.decodeToString(), snr, rssi, System.currentTimeMillis()))
             PortNum.ADMIN_APP -> runCatching { AdminMessage.ADAPTER.decode(bytes) }.getOrNull()?.let { a ->
                 if (a.session_passkey.size > 0) passkeys[p.from] = a.session_passkey
-                if (p.from != myNum) {
-                    // A remote node answering our remote-admin requests.
-                    val cur = _remote.value[from] ?: Settings()
-                    var next = cur
-                    a.get_config_response?.let { c -> next = merge(next, c) }
-                    a.get_module_config_response?.let { m -> next = mergeModule(next, m) }
-                    if (next !== cur) _remote.value = _remote.value + (from to next)
-                }
-                if (p.from == myNum) a.get_config_response?.lora?.let { loraConfig = it }
-                a.get_device_metadata_response?.let { _device.value = "Meshtastic ${it.firmware_version} · ${it.hw_model.name}" }
+                if (a.session_passkey.size > 0) passkeyAt[p.from] = System.currentTimeMillis()
+                // Our own radio answers our local requests too (owner, canned messages, ringtone, touchscreen settings).
+                val local = p.from == myNum
+                val cur = if (local) _settings.value else _remote.value[from] ?: Settings()
+                var next = cur
+                a.get_config_response?.let { c -> next = merge(next, c) }
+                a.get_module_config_response?.let { m -> next = mergeModule(next, m) }
+                a.get_owner_response?.let { u -> next = next.copy(owner = u) }
+                a.get_ui_config_response?.let { ui -> next = next.copy(deviceUi = ui) }
+                a.get_canned_message_module_messages_response?.let { t -> next = next.copy(cannedText = t) }
+                a.get_ringtone_response?.let { t -> next = next.copy(ringtone = t) }
+                a.get_channel_response?.let { ch -> next = next.copy(channels = next.channels + (ch.index to ch)) }
+                a.get_device_metadata_response?.let { md -> next = next.copy(metadata = md) }
+                if (next != cur) { if (local) _settings.value = next else _remote.value = _remote.value + (from to next) }
+                if (local) a.get_config_response?.lora?.let { loraConfig = it }
+                if (local) a.get_device_metadata_response?.let { _device.value = "Meshtastic ${it.firmware_version} · ${it.hw_model.name}" }
                 _events.emit(RadioEvent.AdminReply(protocol, from, a.toString().take(400)))
             }
             PortNum.PRIVATE_APP -> _incoming.emit(MeshPacket(idOf(p.id), protocol, from, nodes[p.from]?.shortName ?: from.takeLast(4),
@@ -361,19 +360,49 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         val tak: org.meshtastic.proto.ModuleConfig.TAKConfig? = null,
         val trafficManagement: org.meshtastic.proto.ModuleConfig.TrafficManagementConfig? = null,
         val bluetooth: Config.BluetoothConfig? = null,
-    )
+        val statusMessage: org.meshtastic.proto.ModuleConfig.StatusMessageConfig? = null,
+        val meshBeacon: org.meshtastic.proto.ModuleConfig.MeshBeaconConfig? = null,
+        /** Touchscreen (MUI) settings; only radios with that interface have them. */
+        val deviceUi: org.meshtastic.proto.DeviceUIConfig? = null,
+        val owner: User? = null,
+        val cannedText: String? = null,
+        val ringtone: String? = null,
+        /** Channel slots by index, disabled ones included. */
+        val channels: Map<Int, Channel> = emptyMap(),
+        val metadata: org.meshtastic.proto.DeviceMetadata? = null,
+    ) {
+        /** One part's current settings as protobuf bytes, or null if the radio hasn't sent it yet. */
+        fun bytesOf(s: MtSection): ByteArray? = when (s) {
+            MtSection.DEVICE -> device?.encode(); MtSection.POSITION -> position?.encode(); MtSection.POWER -> power?.encode()
+            MtSection.NETWORK -> network?.encode(); MtSection.DISPLAY -> display?.encode(); MtSection.LORA -> lora?.encode()
+            MtSection.BLUETOOTH -> bluetooth?.encode(); MtSection.SECURITY -> security?.encode(); MtSection.UI -> deviceUi?.encode()
+            MtSection.MQTT -> mqtt?.encode(); MtSection.SERIAL -> serial?.encode(); MtSection.ALERTS -> externalNotification?.encode()
+            MtSection.STORE_FORWARD -> storeForward?.encode(); MtSection.RANGE_TEST -> rangeTest?.encode(); MtSection.TELEMETRY -> telemetry?.encode()
+            MtSection.CANNED -> cannedMessage?.encode(); MtSection.AUDIO -> audio?.encode(); MtSection.REMOTE_HARDWARE -> remoteHardware?.encode()
+            MtSection.NEIGHBORS -> neighborInfo?.encode(); MtSection.AMBIENT_LIGHT -> ambientLighting?.encode(); MtSection.DETECTION -> detectionSensor?.encode()
+            MtSection.PAXCOUNTER -> paxcounter?.encode(); MtSection.STATUS -> statusMessage?.encode(); MtSection.TRAFFIC -> trafficManagement?.encode()
+            MtSection.TAK -> tak?.encode(); MtSection.BEACON -> meshBeacon?.encode(); MtSection.OWNER -> owner?.encode()
+            MtSection.CANNED_TEXT, MtSection.RINGTONE, MtSection.CHANNELS, MtSection.METADATA -> null
+        }
+        /** Whether this radio reports it was built without [s]. */
+        fun excludes(s: MtSection) = s.excluded != 0 && ((metadata?.excluded_modules ?: 0) and s.excluded) != 0
+    }
     private val _settings = MutableStateFlow(Settings())
     val settings: StateFlow<Settings> = _settings
 
     private fun merge(cur: Settings, c: Config) = cur.copy(device = c.device ?: cur.device, position = c.position ?: cur.position, power = c.power ?: cur.power,
-        lora = c.lora ?: cur.lora, security = c.security ?: cur.security, network = c.network ?: cur.network, display = c.display ?: cur.display,
+        lora = c.lora ?: cur.lora, security = mergeSecurity(cur.security, c.security), network = c.network ?: cur.network, display = c.display ?: cur.display,
         bluetooth = c.bluetooth ?: cur.bluetooth)
+    /** A security reply without the private key (remote nodes never send it) keeps the copy we already hold. */
+    private fun mergeSecurity(cur: Config.SecurityConfig?, new: Config.SecurityConfig?): Config.SecurityConfig? =
+        if (new == null) cur else if (new.private_key.size == 0 && cur != null && cur.private_key.size == 32 && new.public_key == cur.public_key) new.copy(private_key = cur.private_key) else new
     private fun mergeModule(cur: Settings, m: org.meshtastic.proto.ModuleConfig) = cur.copy(mqtt = m.mqtt ?: cur.mqtt, telemetry = m.telemetry ?: cur.telemetry,
         neighborInfo = m.neighbor_info ?: cur.neighborInfo, storeForward = m.store_forward ?: cur.storeForward, rangeTest = m.range_test ?: cur.rangeTest,
         externalNotification = m.external_notification ?: cur.externalNotification, cannedMessage = m.canned_message ?: cur.cannedMessage,
         detectionSensor = m.detection_sensor ?: cur.detectionSensor, paxcounter = m.paxcounter ?: cur.paxcounter, serial = m.serial ?: cur.serial, audio = m.audio ?: cur.audio,
                 remoteHardware = m.remote_hardware ?: cur.remoteHardware, ambientLighting = m.ambient_lighting ?: cur.ambientLighting, tak = m.tak ?: cur.tak,
-                trafficManagement = m.traffic_management ?: cur.trafficManagement)
+                trafficManagement = m.traffic_management ?: cur.trafficManagement, statusMessage = m.statusmessage ?: cur.statusMessage,
+                meshBeacon = m.mesh_beacon ?: cur.meshBeacon)
 
     /**
      * The whole radio setup as a Meshtastic DeviceProfile (the same .cfg format the official apps export):
@@ -386,8 +415,15 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         val mods = org.meshtastic.proto.LocalModuleConfig(mqtt = st.mqtt, serial = st.serial, external_notification = st.externalNotification,
             store_forward = st.storeForward, range_test = st.rangeTest, telemetry = st.telemetry, canned_message = st.cannedMessage, audio = st.audio,
             remote_hardware = st.remoteHardware, neighbor_info = st.neighborInfo, ambient_lighting = st.ambientLighting,
-            detection_sensor = st.detectionSensor, paxcounter = st.paxcounter, traffic_management = st.trafficManagement, tak = st.tak)
-        return org.meshtastic.proto.DeviceProfile(long_name = longName, short_name = shortName, config = cfg, module_config = mods).encode()
+            detection_sensor = st.detectionSensor, paxcounter = st.paxcounter, traffic_management = st.trafficManagement, tak = st.tak,
+            statusmessage = st.statusMessage, mesh_beacon = st.meshBeacon)
+        val fixed = if (st.position?.fixed_position == true) nodes[myNum]?.let { n ->
+            val lat = n.latitude; val lon = n.longitude
+            if (lat != null && lon != null) Position(latitude_i = (lat * 1e7).toInt(), longitude_i = (lon * 1e7).toInt()) else null
+        } else null
+        return org.meshtastic.proto.DeviceProfile(long_name = longName, short_name = shortName, config = cfg, module_config = mods,
+            fixed_position = fixed, ringtone = st.ringtone, canned_messages = st.cannedText,
+            is_unmessagable = st.owner?.is_unmessagable, is_licensed = st.owner?.is_licensed).encode()
     }
 
     /** Writes a DeviceProfile back to the radio in one edit transaction. The radio reboots afterwards. Returns the sections written. */
@@ -395,8 +431,10 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         val p = org.meshtastic.proto.DeviceProfile.ADAPTER.decode(bytes)
         var n = 0
         admin(AdminMessage(begin_edit_settings = true))
-        if (p.long_name != null || p.short_name != null) {
-            admin(AdminMessage(set_owner = User(long_name = p.long_name ?: "", short_name = p.short_name ?: ""))); n++
+        if (p.long_name != null || p.short_name != null || p.is_unmessagable != null) {
+            val cur = ownUser ?: User(id = _myId.value ?: "")
+            admin(AdminMessage(set_owner = cur.copy(long_name = p.long_name ?: cur.long_name, short_name = p.short_name ?: cur.short_name,
+                is_unmessagable = p.is_unmessagable ?: cur.is_unmessagable))); n++
         }
         p.config?.let { c ->
             listOfNotNull(c.device?.let { Config(device = it) }, c.position?.let { Config(position = it) }, c.power?.let { Config(power = it) },
@@ -412,11 +450,14 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
                 m.audio?.let { org.meshtastic.proto.ModuleConfig(audio = it) }, m.remote_hardware?.let { org.meshtastic.proto.ModuleConfig(remote_hardware = it) },
                 m.neighbor_info?.let { org.meshtastic.proto.ModuleConfig(neighbor_info = it) }, m.ambient_lighting?.let { org.meshtastic.proto.ModuleConfig(ambient_lighting = it) },
                 m.detection_sensor?.let { org.meshtastic.proto.ModuleConfig(detection_sensor = it) }, m.paxcounter?.let { org.meshtastic.proto.ModuleConfig(paxcounter = it) },
-                m.traffic_management?.let { org.meshtastic.proto.ModuleConfig(traffic_management = it) }, m.tak?.let { org.meshtastic.proto.ModuleConfig(tak = it) })
+                m.traffic_management?.let { org.meshtastic.proto.ModuleConfig(traffic_management = it) }, m.tak?.let { org.meshtastic.proto.ModuleConfig(tak = it) },
+                m.statusmessage?.let { org.meshtastic.proto.ModuleConfig(statusmessage = it) }, m.mesh_beacon?.let { org.meshtastic.proto.ModuleConfig(mesh_beacon = it) })
                 .forEach { admin(AdminMessage(set_module_config = it)); n++; kotlinx.coroutines.delay(300) }
         }
         p.canned_messages?.takeIf { it.isNotBlank() }?.let { admin(AdminMessage(set_canned_message_module_messages = it)); n++ }
+        p.ringtone?.takeIf { it.isNotBlank() }?.let { admin(AdminMessage(set_ringtone_message = it)); n++ }
         admin(AdminMessage(commit_edit_settings = true))
+        p.fixed_position?.takeIf { (it.latitude_i ?: 0) != 0 || (it.longitude_i ?: 0) != 0 }?.let { admin(AdminMessage(set_fixed_position = it)); n++ }
         n
     }
 
@@ -430,16 +471,129 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
      * Asks a remote node for its settings. It answers only if this radio's public key is in its admin keys
      * (Settings › Security on that node) or it still has the legacy admin channel on.
      */
-    suspend fun requestRemoteSettings(nodeId: String): Result<Unit> = runCatching {
-        val to = numOf(nodeId)
-        listOf(AdminMessage.ConfigType.DEVICE_CONFIG, AdminMessage.ConfigType.POSITION_CONFIG, AdminMessage.ConfigType.POWER_CONFIG,
-            AdminMessage.ConfigType.LORA_CONFIG, AdminMessage.ConfigType.SECURITY_CONFIG).forEach { admin(AdminMessage(get_config_request = it), to); kotlinx.coroutines.delay(1500) }
-        listOf(AdminMessage.ModuleConfigType.MQTT_CONFIG, AdminMessage.ModuleConfigType.TELEMETRY_CONFIG, AdminMessage.ModuleConfigType.NEIGHBORINFO_CONFIG,
-            AdminMessage.ModuleConfigType.STOREFORWARD_CONFIG, AdminMessage.ModuleConfigType.RANGETEST_CONFIG, AdminMessage.ModuleConfigType.EXTNOTIF_CONFIG,
-            AdminMessage.ModuleConfigType.SERIAL_CONFIG, AdminMessage.ModuleConfigType.AUDIO_CONFIG, AdminMessage.ModuleConfigType.REMOTEHARDWARE_CONFIG,
-            AdminMessage.ModuleConfigType.AMBIENTLIGHTING_CONFIG, AdminMessage.ModuleConfigType.DETECTIONSENSOR_CONFIG, AdminMessage.ModuleConfigType.PAXCOUNTER_CONFIG,
-            AdminMessage.ModuleConfigType.TRAFFICMANAGEMENT_CONFIG, AdminMessage.ModuleConfigType.TAK_CONFIG)
-            .forEach { admin(AdminMessage(get_module_config_request = it), to); kotlinx.coroutines.delay(1500) }
+    suspend fun requestRemoteSettings(nodeId: String): Result<Unit> =
+        requestSections(nodeId, listOf(MtSection.METADATA, MtSection.OWNER) + MtSection.EDITABLE.filter { it != MtSection.OWNER })
+
+    /** Messages that the radio wants the person to see, such as "managed mode needs an admin key". */
+    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val notices: Flow<String> = _notices.asSharedFlow()
+    /** Pause between admin messages to another node, so a burst of requests doesn't crowd the mesh. */
+    var remoteGapMs = 1500L
+    /** When each node last gave us a fresh admin passkey (they expire after about five minutes). */
+    private val passkeyAt = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+
+    /** The settings Highbridge holds for [target] (null = this radio), as they arrive. */
+    fun settingsFor(target: String?): Settings = if (target == null) _settings.value else _remote.value[target] ?: Settings()
+
+    /**
+     * Asks [target] (null = this radio) for [sections], one request at a time so the mesh isn't flooded.
+     * Replies arrive later in [settings] or [remoteSettings]. This radio sends most parts during connection
+     * already; asking again is how to refresh the owner, canned messages, ringtone and touchscreen settings.
+     */
+    suspend fun requestSections(target: String?, sections: Collection<MtSection>): Result<Unit> = runCatching {
+        val to = if (target == null) myNum else numOf(target)
+        val gap = if (target == null) 150L else remoteGapMs
+        for (s in sections.distinct()) {
+            if (s == MtSection.CHANNELS) {
+                // get_channel_request carries the slot index plus one, so slot 0 isn't sent as "nothing".
+                for (i in 0 until 8) { admin(AdminMessage(get_channel_request = i + 1), to); delay(gap) }
+                continue
+            }
+            admin(s.request() ?: continue, to)
+            delay(gap)
+        }
+    }
+
+    /**
+     * Writes whole parts of the setup to [target] (null = this radio): each value is that part's protobuf bytes as
+     * the settings screen edited them. On this radio they go in one edit transaction, so it restarts at most once.
+     */
+    suspend fun saveSections(changes: Map<MtSection, ByteArray>, target: String? = null): Result<Unit> = runCatching {
+        val to = if (target == null) myNum else numOf(target)
+        if (target != null) freshPasskey(to)
+        val local = target == null
+        val inTx = local && changes.keys.any { it.isConfig || it.isModule || it == MtSection.OWNER }
+        if (inTx) admin(AdminMessage(begin_edit_settings = true))
+        var next = settingsFor(target)
+        for ((s, bytes) in changes) {
+            when {
+                s == MtSection.UI -> MtSection.uiOf(bytes).let { admin(AdminMessage(store_ui_config = it), to); next = next.copy(deviceUi = it) }
+                s == MtSection.OWNER -> {
+                    val u = MtSection.ownerOf(bytes)
+                    admin(AdminMessage(set_owner = u.copy(long_name = u.long_name.take(39), short_name = u.short_name.take(4))), to)
+                    next = next.copy(owner = u)
+                    if (local) ownUser = u
+                }
+                s.isConfig -> MtSection.configOf(s, bytes).let { c -> admin(AdminMessage(set_config = c), to); next = merge(next, c); if (local) c.lora?.let { loraConfig = it } }
+                s.isModule -> MtSection.moduleOf(s, bytes).let { m -> admin(AdminMessage(set_module_config = m), to); next = mergeModule(next, m) }
+                else -> error("Can't write $s")
+            }
+            if (!local) delay(remoteGapMs)
+        }
+        if (inTx) admin(AdminMessage(commit_edit_settings = true))
+        if (local) { _settings.value = next; if (MtSection.MQTT in changes) refreshMqttProxy() } else _remote.value = _remote.value + (target!! to next)
+    }
+
+    /** Writes one channel slot's settings (name, key, uplink/downlink, position precision, mute) to [target]. */
+    suspend fun saveChannel(index: Int, settings: ChannelSettings, target: String? = null): Result<Unit> = runCatching {
+        val to = if (target == null) myNum else numOf(target)
+        if (target != null) freshPasskey(to)
+        val old = settingsFor(target).channels[index]
+        val role = old?.role?.takeIf { it != Channel.Role.DISABLED } ?: if (index == 0) Channel.Role.PRIMARY else Channel.Role.SECONDARY
+        val ch = Channel(index = index, settings = settings, role = role)
+        admin(AdminMessage(set_channel = ch), to)
+        if (target == null) {
+            channelSlots[index] = ch
+            _settings.value = _settings.value.copy(channels = _settings.value.channels + (index to ch))
+            _channels.value = (_channels.value.filter { it.index != index } + MeshChannel(index, settings.name.ifBlank { if (index == 0) "Primary" else "Channel $index" },
+                protocol, isEncrypted = settings.psk.size > 1)).sortedBy { it.index }
+        } else {
+            val cur = _remote.value[target] ?: Settings()
+            _remote.value = _remote.value + (target to cur.copy(channels = cur.channels + (index to ch)))
+        }
+    }
+
+    /** Pins [target] (null = this radio) to a spot, so it shares that instead of a GPS fix, and turns fixed position on. */
+    suspend fun setFixedPosition(lat: Double, lon: Double, altitudeM: Int?, target: String? = null): Result<Unit> = runCatching {
+        require(lat in -90.0..90.0 && lon in -180.0..180.0) { "That isn't a valid position" }
+        adminTo(AdminMessage(set_fixed_position = Position(latitude_i = (lat * 1e7).toInt(), longitude_i = (lon * 1e7).toInt(), altitude = altitudeM,
+            time = (System.currentTimeMillis() / 1000).toInt())), target).getOrThrow()
+        markFixed(target, true)
+        if (target == null) touch(myNum, null, null, null) { it.copy(latitude = lat, longitude = lon) }
+    }
+
+    /** Forgets the stored spot and turns fixed position off. */
+    suspend fun removeFixedPosition(target: String? = null): Result<Unit> = runCatching {
+        adminTo(AdminMessage(remove_fixed_position = true), target).getOrThrow()
+        markFixed(target, false)
+    }
+
+    private fun markFixed(target: String?, on: Boolean) {
+        val cur = settingsFor(target)
+        val next = cur.copy(position = (cur.position ?: Config.PositionConfig()).copy(fixed_position = on))
+        if (target == null) _settings.value = next else _remote.value = _remote.value + (target to next)
+    }
+
+    /** Sets the clock of [target] (null = this radio) to this device's time. */
+    suspend fun syncClock(target: String? = null): Result<Unit> =
+        adminTo(AdminMessage(set_time_only = (System.currentTimeMillis() / 1000).toInt()), target)
+
+    /** Sends any admin command to [target] (null = this radio), with the session key a remote node needs. */
+    suspend fun adminTo(msg: AdminMessage, target: String? = null): Result<Unit> = runCatching {
+        val to = if (target == null) myNum else numOf(target)
+        if (target != null) freshPasskey(to)
+        admin(msg, to)
+    }
+
+    /**
+     * Firmware 2.5+ only accepts a remote admin write carrying a passkey it handed out in the last few minutes.
+     * If ours is older than four minutes, ask the node for something small first and wait briefly for the new key.
+     */
+    private suspend fun freshPasskey(to: Int) {
+        val at = passkeyAt[to] ?: 0L
+        if (System.currentTimeMillis() - at < 240_000) return
+        admin(AdminMessage(get_device_metadata_request = true), to)
+        withTimeoutOrNull(12_000) { while ((passkeyAt[to] ?: 0L) <= at) delay(200) }
     }
 
     /** Writes one config section (device, position, power, network, display, security…) in an edit transaction. [target] = a remote node. */
@@ -451,10 +605,8 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             return@runCatching
         }
         admin(AdminMessage(begin_edit_settings = true)); admin(AdminMessage(set_config = c)); admin(AdminMessage(commit_edit_settings = true))
-        val cur = _settings.value
-        _settings.value = cur.copy(device = c.device ?: cur.device, position = c.position ?: cur.position, power = c.power ?: cur.power,
-            lora = c.lora ?: cur.lora, security = c.security ?: cur.security, network = c.network ?: cur.network, display = c.display ?: cur.display,
-        bluetooth = c.bluetooth ?: cur.bluetooth)
+        _settings.value = merge(_settings.value, c)
+        c.lora?.let { loraConfig = it }
     }
 
     /** Writes several config and module sections in one edit transaction, so the radio restarts at most once. */
@@ -464,9 +616,10 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         modules.forEach { admin(AdminMessage(set_module_config = it)) }
         admin(AdminMessage(commit_edit_settings = true))
         var cur = _settings.value
-        configs.forEach { c -> cur = merge(cur, c) }
+        configs.forEach { c -> cur = merge(cur, c); c.lora?.let { loraConfig = it } }
         modules.forEach { m -> cur = mergeModule(cur, m) }
         _settings.value = cur
+        if (modules.any { it.mqtt != null }) refreshMqttProxy()
     }
 
     /** Writes one module section (MQTT, telemetry, neighbour info, store & forward, range test…). */
@@ -477,12 +630,7 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             return@runCatching
         }
         admin(AdminMessage(begin_edit_settings = true)); admin(AdminMessage(set_module_config = m)); admin(AdminMessage(commit_edit_settings = true))
-        val cur = _settings.value
-        _settings.value = cur.copy(mqtt = m.mqtt ?: cur.mqtt, telemetry = m.telemetry ?: cur.telemetry, neighborInfo = m.neighbor_info ?: cur.neighborInfo,
-            storeForward = m.store_forward ?: cur.storeForward, rangeTest = m.range_test ?: cur.rangeTest, externalNotification = m.external_notification ?: cur.externalNotification,
-            cannedMessage = m.canned_message ?: cur.cannedMessage, detectionSensor = m.detection_sensor ?: cur.detectionSensor, paxcounter = m.paxcounter ?: cur.paxcounter, serial = m.serial ?: cur.serial, audio = m.audio ?: cur.audio,
-                remoteHardware = m.remote_hardware ?: cur.remoteHardware, ambientLighting = m.ambient_lighting ?: cur.ambientLighting, tak = m.tak ?: cur.tak,
-                trafficManagement = m.traffic_management ?: cur.trafficManagement)
+        _settings.value = mergeModule(_settings.value, m)
         if (m.mqtt != null) refreshMqttProxy()
     }
 
@@ -511,9 +659,11 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         ownUser = (ownUser ?: User(id = _myId.value ?: "")).copy(long_name = cs, short_name = cs.takeLast(4), is_licensed = true)
     }
     /** Sets the RTTTL tune the radio's buzzer plays for alerts (External Notification module). */
-    suspend fun setRingtone(rtttl: String): Result<Unit> = runCatching {
+    suspend fun setRingtone(rtttl: String, target: String? = null): Result<Unit> = runCatching {
         require(rtttl.length <= 230) { "The radio stores tunes up to 230 characters" }
-        admin(AdminMessage(set_ringtone_message = rtttl))
+        adminTo(AdminMessage(set_ringtone_message = rtttl), target).getOrThrow()
+        if (target == null) _settings.value = _settings.value.copy(ringtone = rtttl)
+        else _remote.value = _remote.value + (target to (_remote.value[target] ?: Settings()).copy(ringtone = rtttl))
     }
 
     /** Asks the radio to play its current tune once (newer firmware; older radios ignore it). */
@@ -534,7 +684,12 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     suspend fun nodeDbReset(): Result<Unit> = runCatching { admin(AdminMessage(nodedb_reset = true)) }
     /** Erases all settings (keeps nothing but the firmware). [device] = also erase keys and the node database. */
     suspend fun factoryReset(device: Boolean): Result<Unit> = runCatching { admin(if (device) AdminMessage(factory_reset_device = 1) else AdminMessage(factory_reset_config = 1)) }
-    suspend fun setCannedMessages(messages: String): Result<Unit> = runCatching { admin(AdminMessage(set_canned_message_module_messages = messages.take(200))) }
+    suspend fun setCannedMessages(messages: String, target: String? = null): Result<Unit> = runCatching {
+        val m = messages.take(200)
+        adminTo(AdminMessage(set_canned_message_module_messages = m), target).getOrThrow()
+        if (target == null) _settings.value = _settings.value.copy(cannedText = m)
+        else _remote.value = _remote.value + (target to (_remote.value[target] ?: Settings()).copy(cannedText = m))
+    }
 
     private suspend fun admin(msg: AdminMessage, to: Int = myNum) {
         val withKey = passkeys[to]?.let { msg.copy(session_passkey = it) } ?: msg

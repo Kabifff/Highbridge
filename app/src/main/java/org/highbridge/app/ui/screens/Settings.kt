@@ -277,6 +277,7 @@ fun SettingsScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { nav.navigate("about") }) { Text(tr("About us")) }
                 OutlinedButton(onClick = { nav.navigate("help") }) { Text(tr("How to help")) }
+                OutlinedButton(onClick = { nav.navigate("bugreport") }) { Text(tr("Report a bug")) }
             }
             Text(tr("Highbridge is named for Saint Paul's High Bridge, which joins West 7th to the West Side bluffs."), style = MaterialTheme.typography.bodyMedium)
             Text(LEGAL_NOTICE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

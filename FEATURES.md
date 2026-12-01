@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.11.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.12.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README.
 
@@ -22,13 +22,15 @@ There is also a Windows app with most of these features (everything that doesn't
 | Map: nodes, waypoints (send, receive, delete), offline areas | ✓ | Street, topo, USGS topo, satellite, hybrid, terrain, water, night, .mbtiles |
 | Range test, with heatmap | ✓ | |
 | Telemetry: device, environment, power | ✓ | Settings and readings |
-| Radio settings: region, preset, hops, power | ✓ | |
-| Device role, rebroadcast, position, power, security, managed mode | ✓ | |
-| Modules: MQTT, telemetry, neighbor info, store & forward, range test, external notification, detection sensor, paxcounter, canned messages, serial, audio, remote hardware, ambient lighting, traffic management, TAK | ✓ | |
+| Radio settings: region, preset, hops, power | ✓ | Plus custom bandwidth, spreading factor and coding rate, frequency slot and override, crystal correction, duty cycle, boosted gain, receive amplifier, ignored nodes, MQTT flags |
+| Every device, position, power, network, display, Bluetooth and security setting | ✓ | Owner names and unmessageable flag, fixed position, time zone from the phone, static IP, touchscreen (MUI) settings, admin keys, managed mode, signed-packet policy, private key backup and replacement |
+| Modules: MQTT (with map report), telemetry, neighbor info, store & forward, range test, external notification and ringtone, detection sensor, paxcounter, canned messages, serial, audio, remote hardware pins, ambient lighting, status message, traffic management, TAK, mesh beacon | ✓ | Every setting of each, arranged Highbridge's way with a jump bar |
+| Channel options: uplink, downlink, position precision, mute | ✓ | |
+| Backup on the radio, set its clock, bootloader mode | ✓ | |
 | MQTT client proxy (radio uses the phone's internet) | ✓ | The phone relays to the broker set on the radio |
 | Licensed (ham) mode | ✓ | |
 | Restart, shut down, node list reset, factory reset | ✓ | |
-| Remote admin of other nodes | ✓ | Needs your key in that node's admin keys |
+| Remote admin of other nodes | ✓ | Every setting, read part by part; needs your key in that node's admin keys |
 | Firmware update | ✓ | USB (UF2, ESP32 serial), nRF52 Bluetooth DFU, ESP32 over Wi-Fi or Bluetooth, release checker |
 | Export (CSV) | ✓ | Messages |
 | Export and import radio config (.cfg DeviceProfile) | ✓ | Same format as the official apps |
@@ -36,6 +38,7 @@ There is also a Windows app with most of these features (everything that doesn't
 | Home-screen widget | ✓ | Radios, unread, check-in, SOS |
 | Android Auto | ✓ | Messages read aloud and answered by voice |
 | Translations | ◐ | Spanish and Norwegian for most screens; a few messages stay in English |
+| Bug reports from the app | ✓ | Sent to the developer, or through your own email app |
 
 ## MeshCore (official companion app)
 
