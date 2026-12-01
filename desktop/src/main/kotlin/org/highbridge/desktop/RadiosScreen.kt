@@ -118,8 +118,8 @@ private fun UsbTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
     var pick by remember { mutableStateOf(ports.firstOrNull()?.name) }
     var type by remember { mutableStateOf<ProtocolType?>(null) }
     var baud by remember { mutableStateOf(115_200) }
-    Text("Plug the radio in with a USB data cable. Windows gives it a COM port.", style = MaterialTheme.typography.bodyMedium)
-    if (ports.isEmpty()) Text("No COM ports found. Try another cable (some only charge), or install the USB driver for your board (CP210x or CH340).",
+    Text(if (Install.isMacOS) "Plug the radio in with a USB data cable. macOS lists it as a serial device." else "Plug the radio in with a USB data cable. Windows gives it a COM port.", style = MaterialTheme.typography.bodyMedium)
+    if (ports.isEmpty()) Text(if (Install.isMacOS) "No USB serial devices found. Try another data cable and check whether your board needs a macOS USB serial driver." else "No COM ports found. Try another cable (some only charge), or install the USB driver for your board (CP210x or CH340).",
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     ports.forEach { p ->
         Row(Modifier.fillMaxWidth().clickable { pick = p.name }, verticalAlignment = Alignment.CenterVertically) {
@@ -143,7 +143,7 @@ private fun UsbTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
 
 @Composable
 private fun BluetoothTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
-    if (!BleHelper.isWindows) { Text("Bluetooth works on Windows 10 and 11. On this computer, use USB or Wi-Fi."); return }
+    if (!BleHelper.isWindows) { Text(if (Install.isMacOS) "Bluetooth is not supported in this macOS preview. Connect using USB or Wi-Fi." else "Bluetooth works on Windows 10 and 11. On this computer, use USB or Wi-Fi."); return }
     if (BleHelper.helperExe() == null) { Text("The Bluetooth helper is missing from this install. Reinstall Highbridge, or use USB or Wi-Fi."); return }
     val scanner = remember { BleHelper() }
     DisposableEffect(Unit) { onDispose { scanner.close() } }

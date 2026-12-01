@@ -1,0 +1,24 @@
+# Highbridge for macOS — preview
+
+This port uses the existing Compose Desktop application and shared radio code, not a new app. Windows and Android builds are unchanged in scope. macOS hardware behavior is not yet verified.
+
+## Build on a Mac
+
+Install a JDK 21 for your Mac's architecture (arm64 for Apple Silicon or x64 for Intel). Android SDK and .NET are not needed. From the repository root:
+
+```sh
+./gradlew -Phb.desktopOnly=true :desktop:run
+./gradlew -Phb.desktopOnly=true :desktop:packageDmg
+```
+
+The DMG is under `desktop/build/compose/binaries/main/dmg/`. Build on each architecture separately. The preview is unsigned and not notarized; it is not a production distribution. Do not disable Gatekeeper system-wide. Use the source build for development, and arrange Developer ID signing and notarization before public distribution.
+
+## What to test
+
+- Connect a Meshtastic and a MeshCore radio using USB or supported TCP/Wi-Fi; check device detection, chats, nodes, maps and channel bridging in both directions.
+- Verify USB KISS TNC and APRS-IS, and check USB serial reconnect after unplugging. A board may need a supported macOS USB driver. macOS lists callout devices under `/dev/cu.*`.
+- Verify UF2 bootloader detection under `/Volumes`; only flash firmware appropriate for the board. Check ESP32 USB and Wi-Fi flashing separately with a spare radio.
+- Check battery-power changes, tray behavior, application shutdown, backups, dark mode and persistent settings. Low Power Mode detection is not implemented.
+- Bluetooth (including BLE firmware updates) is Windows-only in this preview; macOS needs a CoreBluetooth backend. Automatic app updates are not available on macOS. Reticulum remains Android-only as before.
+
+Settings and messages: `~/Library/Application Support/Highbridge`. Map tiles and downloads: `~/Library/Caches/Highbridge`. Remove these separately only if you want to erase your data. Existing macOS development builds that used `~/.highbridge` will not be migrated automatically; back up or copy their data manually while Highbridge is closed.

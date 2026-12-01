@@ -66,9 +66,9 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
 
             SectionCard("Look") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Picker("Theme", listOf("system" to "Match Windows", "light" to "Light", "dark" to "Dark"), s.theme) { v -> set { it.copy(theme = v) } }
+                    Picker("Theme", listOf("system" to (if (Install.isMacOS) "Match macOS" else "Match Windows"), "light" to "Light", "dark" to "Dark"), s.theme) { v -> set { it.copy(theme = v) } }
                     Picker("Color", Accent.entries.map { it.name to it.label }, s.accent) { v -> set { it.copy(accent = v) } }
-                    Picker("Language", listOf("" to "Same as Windows", "en" to "English", "es" to "Español", "nb" to "Norsk (bokmål)"), s.language) { v ->
+                    Picker("Language", listOf("" to (if (Install.isMacOS) "Same as macOS" else "Same as Windows"), "en" to "English", "es" to "Español", "nb" to "Norsk (bokmål)"), s.language) { v ->
                         applyLanguage(v); set { it.copy(language = v) }
                     }
                 }
@@ -81,7 +81,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                     onInstall = { remember -> ((ust as? org.highbridge.app.update.UpdateState.Available)?.release ?: (ust as? org.highbridge.app.update.UpdateState.Ready)?.release)?.let { hub.updater.install(it, remember) } },
                     onSkip = { hub.updater.skip(it) },
                     anyNetworkLabel = tr("Also download on metered connections (phone hotspots, capped plans)"),
-                    installNote = tr(if (Install.portable) "Highbridge closes, replaces its program files and starts again. No administrator permission is needed."
+                    installNote = tr(if (Install.isMacOS) "Install newer macOS builds manually. Your settings and messages are kept separately from the app." else if (Install.portable) "Highbridge closes, replaces its program files and starts again. No administrator permission is needed."
                         else "Highbridge closes, Windows asks for administrator permission to install, and Highbridge starts again. While saving power on battery, automatic updates wait for wall power."))
             }
 
@@ -102,7 +102,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 }, phone = false)
             }
 
-            SectionCard("Notifications", "Shown in the Windows notification area while Highbridge is running.") {
+            SectionCard("Notifications", if (Install.isMacOS) "Shown while Highbridge is running, when system notifications are supported." else "Shown in the Windows notification area while Highbridge is running.") {
                 SwitchRow("Keep running in the tray when I close the window", "So messages still arrive and notify. Quit from the tray icon.", s.keepInTray) { v -> set { it.copy(keepInTray = v) } }
                 listOf(NotifyKind.DM, NotifyKind.CHANNEL, NotifyKind.MENTION, NotifyKind.ROOM, NotifyKind.SOS, NotifyKind.NEW_CONTACT, NotifyKind.RADIO).forEach { k ->
                     SwitchRow(k.label, k.about, s.notify.on(k)) { v -> set { it.copy(notify = it.notify.with(k, v)) } }
@@ -275,7 +275,7 @@ fun AboutScreen(hub: Hub) {
                     notify = { t, ok -> results = listOf(ok to t) },
                 )
             }
-            SectionCard("Highbridge ${AppInfo.version} for Windows") {
+            SectionCard("Highbridge ${AppInfo.version} for ${if (Install.isMacOS) "macOS" else "Windows"}") {
                 Text("One app for Meshtastic, MeshCore and APRS: chat, see who's around, put them on a map, and bridge networks together. Free and open source, with no ads, accounts or tracking.")
                 LinkText("Source code and downloads on GitHub", AppInfo.REPO)
                 LinkText("Saint Paul Mesh", "https://stpaulmesh.com")
@@ -316,7 +316,7 @@ private fun resourceText(path: String): String =
 
 /** App, computer and radio facts for a bug report. Nothing personal: no names, keys, messages or positions. */
 private fun desktopDiagnostics(hub: Hub): String = buildString {
-    appendLine("Highbridge ${AppInfo.version} for Windows" + if (Install.portable) " (portable)" else "")
+    appendLine("Highbridge ${AppInfo.version} for ${if (Install.isMacOS) "macOS" else "Windows"}" + if (Install.portable) " (portable)" else "")
     appendLine("${System.getProperty("os.name")} ${System.getProperty("os.version")}, ${System.getProperty("os.arch")}, Java ${System.getProperty("java.version")}")
     appendLine("Language: ${org.highbridge.app.ui.I18n.lang()}")
     val radios = hub.radios.value

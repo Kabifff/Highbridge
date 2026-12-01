@@ -1,0 +1,73 @@
+name: macOS preview
+on:
+  push:
+    branches: [macos-preview]
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'core-protocol/**'
+      - 'protocol-*/**'
+      - 'feature-bridge/**'
+      - 'core-media/**'
+      - 'app/src/main/**'
+      - '*.gradle.kts'
+      - 'gradle/**'
+      - '.github/workflows/macos-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: ${{ matrix.arch }}
+      - name: Verify architecture
+        run: |
+          case "${{ matrix.arch }}:$(uname -m)" in
+            arm64:arm64|x64:x86_64) ;;
+            *) echo "Unexpected runner architecture"; exit 1 ;;
+          esac
+      - name: Generate macOS app icon
+        run: |
+          set -euo pipefail
+          iconset="$(mktemp -d)/Highbridge.iconset"
+          mkdir -p "$iconset"
+          for size in 16 32 128 256 512; do
+            sips -z "$size" "$size" desktop/src/main/resources/highbridge.png --out "$iconset/icon_${size}x${size}.png"
+            double=$((size * 2))
+            sips -z "$double" "$double" desktop/src/main/resources/highbridge.png --out "$iconset/icon_${size}x${size}@2x.png"
+          done
+          iconutil -c icns "$iconset" -o desktop/src/main/resources/highbridge.icns
+      - name: Build and package
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon -Phb.desktopOnly=true :desktop:test :desktop:packageDmg
+      - name: Collect disk image
+        run: |
+          mkdir -p out
+          shopt -s nullglob
+          files=(desktop/build/compose/binaries/main/dmg/*.dmg)
+          test "${#files[@]}" -eq 1
+          cp "${files[0]}" "out/Highbridge-macOS-${{ matrix.arch }}.dmg"
+          hdiutil verify "out/Highbridge-macOS-${{ matrix.arch }}.dmg"
+          (cd out && shasum -a 256 *.dmg > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Highbridge-macOS-${{ matrix.arch }}
+          path: out/
+          if-no-files-found: error

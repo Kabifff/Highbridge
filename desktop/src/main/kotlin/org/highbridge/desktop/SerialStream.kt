@@ -91,8 +91,9 @@ data class ComPort(val name: String, val description: String, val vid: Int, val 
 
 object SerialPorts {
     fun list(): List<ComPort> = runCatching {
-        SerialPort.getCommPorts().map { ComPort(it.systemPortName, it.portDescription.ifBlank { it.descriptivePortName }, it.vendorID, it.productID) }
-            .sortedBy { it.name.removePrefix("COM").toIntOrNull() ?: 999 }
+        SerialPort.getCommPorts().map { ComPort(if (Install.isMacOS) it.systemPortPath else it.systemPortName, it.portDescription.ifBlank { it.descriptivePortName }, it.vendorID, it.productID) }
+            .filter { !Install.isMacOS || it.name.startsWith("/dev/cu.") }
+            .sortedWith(compareBy<ComPort> { it.name.removePrefix("COM").toIntOrNull() ?: 999 }.thenBy { it.name })
     }.getOrDefault(emptyList())
 
     /** Opens the port briefly and asks which kind of radio is on it: MeshCore companion or Meshtastic. */

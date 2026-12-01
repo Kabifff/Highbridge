@@ -375,7 +375,7 @@ private fun WirelessCard(hub: Hub, esp: FirmwareImage?, dfu: WirelessUpdate.DfuP
     val mt = radios[ProtocolType.MESHTASTIC] as? MeshtasticRadio
     val mc = radios[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio
     SectionCard("Update without a cable", "Experimental. If an update over the air fails, the radio keeps its old firmware or waits in its updater; you can always finish over USB.") {
-        if (!BleHelper.isWindows) Text("Bluetooth updates need Windows 10 or 11.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!BleHelper.isWindows) Text(if (Install.isMacOS) "Bluetooth firmware updates are not supported in this macOS preview." else "Bluetooth updates need Windows 10 or 11.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (esp != null) {
             Text("ESP32: ${esp.name}", fontWeight = FontWeight.SemiBold)
             Text("For Meshtastic 2.7.18 or newer installed with the web flasher (it includes the OTA loader). Connect the radio in Highbridge first.",

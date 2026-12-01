@@ -163,6 +163,10 @@ The release workflow builds both on GitHub's Windows machines and attaches the i
 
 The app targets arm64 phones (almost every Android phone from the last several years). Native libraries are 16 KB page aligned.
 
+### macOS preview
+
+The desktop app can also be built for macOS. See [desktop/MACOS.md](desktop/MACOS.md) for build instructions and limitations. USB and Wi-Fi are the initial target; Bluetooth and automatic app updates are not available in this preview. The macOS builds are not yet signed, notarized or hardware-tested.
+
 ### Release signing
 
 Copy `keystore.properties.example` to `keystore.properties` and fill it in, or set
