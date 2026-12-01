@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.desktop
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -112,6 +113,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     val predictor = WordPredictor.seeded()
 
     private var bridge: MeshBridgeEngine? = null
+    /** The bridge was running when a radio dropped, so it restarts when the radio is back. */
+    @Volatile private var resumeBridge = false
     private var bridgeJob: Job? = null
     private val _bridgeStats = MutableStateFlow(BridgeStats())
     val bridgeStats: StateFlow<BridgeStats> = _bridgeStats.asStateFlow()
@@ -261,8 +264,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                 else if (st is ConnectionState.Error && wasConnected) { wasConnected = false; scheduleReconnect(p) }
             }
         }
-        jobs += scope.launch { radio.incomingPackets.collect { runCatching { onPacket(radio, it) } } }
-        jobs += scope.launch { radio.events.collect { runCatching { onEvent(it) } } }
+        jobs += scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { runCatching { onPacket(radio, it) } } }
+        jobs += scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.events.collect { runCatching { onEvent(it) } } }
         if (radio is AprsRadio) jobs += scope.launch { radio.heardMessages.collect { runCatching { onAprsHeard(it) } } }
         jobs += scope.launch {
             radio.discoveredNodes.collect { list ->
@@ -283,6 +286,10 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         }
         log("${label(p)} connected")
         afterConnect(radio)
+        if (resumeBridge && bridge == null && radio(ProtocolType.MESHTASTIC) != null && radio(ProtocolType.MESHCORE) != null) {
+            resumeBridge = false
+            startBridge()?.let { log("Bridge didn't restart: $it") }
+        }
     }
 
     private suspend fun afterConnect(radio: MeshRadio) {
@@ -302,7 +309,11 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             reconnectJobs.remove(p)?.takeIf { it != kotlinx.coroutines.currentCoroutineContext()[Job] }?.cancel()
             _reconnecting.update { it - p }
         }
-        if (bridge != null && p in setOf(ProtocolType.MESHTASTIC, ProtocolType.MESHCORE)) stopBridge()
+        if (p in setOf(ProtocolType.MESHTASTIC, ProtocolType.MESHCORE)) {
+            // A dropped radio pauses the bridge; it starts again once both radios are back. A user disconnect stops it for good.
+            if (byUser) resumeBridge = false else if (bridge != null) resumeBridge = true
+            if (bridge != null) stopBridge()
+        }
         val r = _radios.value[p]
         _radios.update { it - p }
         radioJobs.remove(p)?.forEach { it.cancel() }
@@ -503,7 +514,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     private var security: org.highbridge.app.pro.AppSecurityManager? = null
     private var securityFor: Pair<String?, String?>? = null
 
-    private fun record(s: String?) = s?.split('|')?.takeIf { it.size == 3 }?.let { org.highbridge.app.pro.AppSecurityManager.PinRecord(it[0], it[1], it[2].toInt()) }
+    private fun record(s: String?) = org.highbridge.app.pro.AppSecurityManager.parse(s)
     fun encode(r: org.highbridge.app.pro.AppSecurityManager.PinRecord) = "${r.saltB64}|${r.hashB64}|${r.iterations}"
 
     /** Locks the window if a PIN is set. */
@@ -513,7 +524,11 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     suspend fun unlock(pin: String): org.highbridge.app.pro.PinResult = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val s = store.settings.value
         val unlockRec = record(s.pinRecord) ?: run { _locked.value = false; return@withContext org.highbridge.app.pro.PinResult.UNLOCKED }
-        if (securityFor != s.pinRecord to s.duressRecord) { security = org.highbridge.app.pro.AppSecurityManager(unlockRec, record(s.duressRecord)); securityFor = s.pinRecord to s.duressRecord }
+        if (securityFor != s.pinRecord to s.duressRecord) {
+            security = org.highbridge.app.pro.AppSecurityManager(unlockRec, record(s.duressRecord), failures = s.pinFailures, lockedUntilMs = s.pinLockedUntil,
+                onState = { f, until -> store.updateSettings { it.copy(pinFailures = f, pinLockedUntil = until) } })
+            securityFor = s.pinRecord to s.duressRecord
+        }
         val r = security!!.verify(pin)
         when (r) {
             org.highbridge.app.pro.PinResult.UNLOCKED -> _locked.value = false

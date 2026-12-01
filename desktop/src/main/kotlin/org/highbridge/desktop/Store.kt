@@ -113,6 +113,9 @@ data class Settings(
     val pinRecord: String? = null,
     /** A second PIN that erases Highbridge's data on this computer when typed. */
     val duressRecord: String? = null,
+    /** Wrong PIN tries and when the lockout ends, kept across restarts. */
+    val pinFailures: Int = 0,
+    val pinLockedUntil: Long = 0L,
     /** "" follows Windows; otherwise "en", "es" or "nb". */
     val language: String = "",
 ) {
@@ -128,6 +131,7 @@ data class Settings(
         .put("mapStyle", mapStyle).put("favorites", JSONArray(favorites.toList()))
         .put("aprsGateway", aprsGateway).put("aprsGatewayRegs", aprsGatewayRegs).put("autoStationId", autoStationId)
         .put("pinRecord", pinRecord ?: JSONObject.NULL).put("duressRecord", duressRecord ?: JSONObject.NULL).put("language", language)
+        .put("pinFailures", pinFailures).put("pinLockedUntil", pinLockedUntil)
 
     companion object {
         private fun JSONObject.strMap(key: String): Map<String, String> =
@@ -160,6 +164,7 @@ data class Settings(
                 autoStationId = o.optBoolean("autoStationId", true),
                 pinRecord = if (o.isNull("pinRecord")) null else o.optString("pinRecord").ifBlank { null },
                 duressRecord = if (o.isNull("duressRecord")) null else o.optString("duressRecord").ifBlank { null },
+                pinFailures = o.optInt("pinFailures", 0), pinLockedUntil = o.optLong("pinLockedUntil", 0L),
                 language = o.optString("language", ""),
             )
         }

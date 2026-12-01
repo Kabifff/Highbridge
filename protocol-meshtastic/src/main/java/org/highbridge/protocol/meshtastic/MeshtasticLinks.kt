@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.protocol.meshtastic
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,7 +45,7 @@ class MeshtasticSerialLink(private val stream: StreamLink) : MeshtasticLink {
 
     override suspend fun open() {
         if (!stream.isOpen.value) stream.open().getOrThrow()
-        scope.launch { stream.incoming.collect { chunk -> chunk.forEach { deframer.feed(it) } } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { stream.incoming.collect { chunk -> chunk.forEach { deframer.feed(it) } } }
         // Wake a sleeping radio and make it drop any half-received frame.
         stream.write(ByteArray(32) { START2.toByte() })
     }

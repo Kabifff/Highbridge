@@ -1,0 +1,1 @@
+MeshCore settings: name your radio and change every companion setting, including frequency, power, client repeat, position sharing, auto-add rules, telemetry sharing, Bluetooth PIN, clock, Wi-Fi, tuning and identity backup. Per-contact favorites and telemetry permissions. Correct hop counts for 2- and 3-byte paths. The PIN lockout now lasts across restarts. Steadier connections.

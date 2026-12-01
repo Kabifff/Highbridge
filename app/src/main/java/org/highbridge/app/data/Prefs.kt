@@ -31,6 +31,9 @@ class Prefs(ctx: Context) {
     val lastDevices = state(sp.getStringSet("lastDevices", emptySet())!!.toSet())
     val pinRecord = state(sp.getString("pin", null))
     val duressRecord = state(sp.getString("duress", null))
+    /** Wrong PIN tries and when the lockout ends, kept across restarts. */
+    val pinFailures = state(sp.getInt("pinFails", 0))
+    val pinLockedUntil = state(sp.getLong("pinLockUntil", 0L))
     val darkMode = state(sp.getString("dark", "SYSTEM") ?: "SYSTEM")
     /** Wardriving: share coverage with the stpaulmesh.com map; ping actively; skip a circle around home. */
     val wardriveUpload = state(sp.getBoolean("wdUpload", true))
@@ -147,7 +150,8 @@ class Prefs(ctx: Context) {
         lastDevices.value = set; save { putStringSet("lastDevices", set) }
     }
     fun forgetDevices() { lastDevices.value = emptySet(); save { remove("lastDevices") } }
-    fun setPin(record: String?) { pinRecord.value = record; save { if (record == null) remove("pin") else putString("pin", record) } }
+    fun setPin(record: String?) { pinRecord.value = record; save { if (record == null) remove("pin") else putString("pin", record) }; setPinTries(0, 0) }
+    fun setPinTries(failures: Int, lockedUntil: Long) { pinFailures.value = failures; pinLockedUntil.value = lockedUntil; save { putInt("pinFails", failures).putLong("pinLockUntil", lockedUntil) } }
     fun setDuress(record: String?) { duressRecord.value = record; save { if (record == null) remove("duress") else putString("duress", record) } }
     fun wipe() { sp.edit().clear().commit() }
 }

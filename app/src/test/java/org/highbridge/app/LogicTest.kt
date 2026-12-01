@@ -140,10 +140,20 @@ fun everything() = runBlocking {
     check("Backup round-trips", EncryptedBackupManager.decrypt(blob, "correct horse".toCharArray()).decodeToString() == "keys")
     check("Wrong backup password fails", runCatching { EncryptedBackupManager.decrypt(blob, "wrong pass".toCharArray()) }.isFailure)
     var now = 0L
-    val sec = AppSecurityManager(AppSecurityManager.create("1234", 1000), AppSecurityManager.create("9999", 1000)) { now }
+    var pinSaved = 0 to 0L
+    val pinRec = AppSecurityManager.create("1234", 1000)
+    val sec = AppSecurityManager(pinRec, AppSecurityManager.create("9999", 1000), clock = { now }, onState = { f, u -> pinSaved = f to u })
     check("PIN unlock / duress", sec.verify("1234") == PinResult.UNLOCKED && sec.verify("9999") == PinResult.DURESS_WIPE)
     repeat(5) { sec.verify("0000") }; check("Lockout after 5 wrong PINs", sec.verify("1234") == PinResult.LOCKED_OUT)
-    now += 31_000; check("Unlocks after waiting", sec.verify("1234") == PinResult.UNLOCKED)
+    check("Lockout is saved", pinSaved.first == 5 && pinSaved.second == 30_000L)
+    val reopened = AppSecurityManager(pinRec, null, clock = { now }, failures = pinSaved.first, lockedUntilMs = pinSaved.second)
+    check("Reopening the app keeps the lockout", reopened.verify("1234") == PinResult.LOCKED_OUT)
+    val clockBack = AppSecurityManager(pinRec, null, clock = { now }, failures = 9, lockedUntilMs = now + 365L * 86_400_000)
+    check("A lockout from a wrong clock is capped", clockBack.verify("1234") == PinResult.LOCKED_OUT && run { now += 33 * 60_000; clockBack.verify("1234") == PinResult.UNLOCKED })
+    now += 31_000; check("Unlocks after waiting", sec.verify("1234") == PinResult.UNLOCKED && pinSaved == (0 to 0L))
+    val enc = "${pinRec.saltB64}|${pinRec.hashB64}|${pinRec.iterations}"
+    check("PIN record parses; damaged ones are ignored", AppSecurityManager.parse(enc) == pinRec && AppSecurityManager.parse("a|b|x") == null &&
+        AppSecurityManager.parse("%%%|${pinRec.hashB64}|1000") == null && AppSecurityManager.parse(null) == null)
     check("Morse round-trip", MorseCodec.decode(MorseCodec.encode("SOS at 7th & Grand!")) == "SOS AT 7TH & GRAND!")
 
     // ---------------- added with the full app ----------------

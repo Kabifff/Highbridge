@@ -13,6 +13,7 @@ import com.hoho.android.usbserial.driver.UsbSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialPort
 import com.hoho.android.usbserial.driver.UsbSerialProber
 import com.hoho.android.usbserial.util.SerialInputOutputManager
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,7 +121,7 @@ class BleNusStream(context: Context, device: BluetoothDevice) : StreamLink {
         gatt.ensureBonded()
         gatt.connect(required = mapOf(SERVICE to listOf(RX, TX)))
         check(gatt.hasService(SERVICE)) { "This device has no Bluetooth UART service" }
-        job = scope.launch { gatt.notifications.collect { if (it.uuid == TX) _incoming.emit(it.value) } }
+        job = scope.launch(start = CoroutineStart.UNDISPATCHED) { gatt.notifications.collect { if (it.uuid == TX) _incoming.emit(it.value) } }
         gatt.enableNotifications(SERVICE, TX)
     }
 
@@ -157,7 +158,7 @@ class BleKissStream(context: Context, device: BluetoothDevice) : StreamLink {
     override suspend fun open(): Result<Unit> = runCatching {
         gatt.connect(required = mapOf(SERVICE to listOf(RX)))
         check(gatt.hasService(SERVICE)) { "This device has no BLE KISS TNC service" }
-        job = scope.launch { gatt.notifications.collect { if (it.uuid == RX) _incoming.emit(it.value) } }
+        job = scope.launch(start = CoroutineStart.UNDISPATCHED) { gatt.notifications.collect { if (it.uuid == RX) _incoming.emit(it.value) } }
         gatt.enableNotifications(SERVICE, RX)
     }
 

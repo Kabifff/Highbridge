@@ -16,6 +16,13 @@ object MC {
     const val CMD_SEND_STATUS_REQ = 27; const val CMD_GET_CHANNEL = 31; const val CMD_SET_CHANNEL = 32
     const val CMD_SEND_TRACE_PATH = 36; const val CMD_SEND_TELEMETRY_REQ = 39; const val CMD_SEND_CHANNEL_DATA = 62
     const val CMD_RUN_CLI_COMMAND = 66
+    // Settings commands (MeshCore companion firmware, examples/companion_radio/MyMesh.cpp).
+    const val CMD_GET_DEVICE_TIME = 5; const val CMD_SET_TUNING_PARAMS = 21; const val CMD_EXPORT_PRIVATE_KEY = 23
+    const val CMD_IMPORT_PRIVATE_KEY = 24; const val CMD_SET_DEVICE_PIN = 37; const val CMD_SET_OTHER_PARAMS = 38
+    const val CMD_GET_CUSTOM_VARS = 40; const val CMD_SET_CUSTOM_VAR = 41; const val CMD_GET_TUNING_PARAMS = 43
+    const val CMD_FACTORY_RESET = 51; const val CMD_GET_STATS = 56; const val CMD_SET_AUTOADD_CONFIG = 58
+    const val CMD_GET_AUTOADD_CONFIG = 59; const val CMD_GET_ALLOWED_REPEAT_FREQ = 60; const val CMD_SET_PATH_HASH_MODE = 61
+    const val CMD_SET_DEFAULT_FLOOD_SCOPE = 63; const val CMD_GET_DEFAULT_FLOOD_SCOPE = 64
 
     const val RESP_OK = 0; const val RESP_ERR = 1; const val RESP_CONTACTS_START = 2; const val RESP_CONTACT = 3
     const val RESP_END_OF_CONTACTS = 4; const val RESP_SELF_INFO = 5; const val RESP_SENT = 6
@@ -23,6 +30,60 @@ object MC {
     const val RESP_NO_MORE_MESSAGES = 10; const val RESP_BATT_AND_STORAGE = 12; const val RESP_DEVICE_INFO = 13
     const val RESP_CONTACT_MSG_RECV_V3 = 16; const val RESP_CHANNEL_MSG_RECV_V3 = 17; const val RESP_CHANNEL_INFO = 18
     const val RESP_CHANNEL_DATA_RECV = 27; const val RESP_CLI_REPLY = 29
+    const val RESP_PRIVATE_KEY = 14; const val RESP_DISABLED = 15; const val RESP_CUSTOM_VARS = 21; const val RESP_TUNING_PARAMS = 23
+    const val RESP_STATS = 24; const val RESP_AUTOADD_CONFIG = 25; const val RESP_ALLOWED_REPEAT_FREQ = 26; const val RESP_DEFAULT_FLOOD_SCOPE = 28
+
+    private val OK_ONLY = setOf(CMD_SET_DEVICE_TIME, CMD_SEND_SELF_ADVERT, CMD_SET_ADVERT_NAME, CMD_ADD_UPDATE_CONTACT,
+        CMD_SET_RADIO_PARAMS, CMD_SET_RADIO_TX_POWER, CMD_RESET_PATH, CMD_SET_ADVERT_LATLON, CMD_REMOVE_CONTACT, CMD_SET_TUNING_PARAMS,
+        CMD_IMPORT_PRIVATE_KEY, CMD_SET_CHANNEL, CMD_SET_DEVICE_PIN, CMD_SET_OTHER_PARAMS, CMD_SET_CUSTOM_VAR, CMD_FACTORY_RESET, CMD_SET_FLOOD_SCOPE,
+        CMD_SET_AUTOADD_CONFIG, CMD_SET_PATH_HASH_MODE, CMD_SET_DEFAULT_FLOOD_SCOPE)
+    private val SYNC_REPLIES = setOf(RESP_CONTACT_MSG_RECV, RESP_CHANNEL_MSG_RECV, RESP_CONTACT_MSG_RECV_V3, RESP_CHANNEL_MSG_RECV_V3,
+        RESP_CHANNEL_DATA_RECV, RESP_NO_MORE_MESSAGES)
+
+    /**
+     * Whether a reply with code [reply] answers command [cmd] (per the firmware's handlers). Keeps a reply that arrives
+     * after its command timed out from being taken as the answer to the next one. Errors answer anything.
+     */
+    fun answers(cmd: Int, reply: Int): Boolean {
+        if (reply == RESP_ERR || reply == RESP_DISABLED) return true
+        return when (cmd) {
+            CMD_APP_START -> reply == RESP_SELF_INFO
+            CMD_DEVICE_QUERY -> reply == RESP_DEVICE_INFO
+            CMD_GET_CONTACTS -> reply == RESP_END_OF_CONTACTS
+            CMD_GET_DEVICE_TIME -> reply == RESP_CURR_TIME
+            CMD_SYNC_NEXT_MESSAGE -> reply in SYNC_REPLIES
+            CMD_GET_BATT_AND_STORAGE -> reply == RESP_BATT_AND_STORAGE
+            CMD_EXPORT_PRIVATE_KEY -> reply == RESP_PRIVATE_KEY
+            CMD_GET_CHANNEL -> reply == RESP_CHANNEL_INFO
+            CMD_GET_CUSTOM_VARS -> reply == RESP_CUSTOM_VARS
+            CMD_GET_TUNING_PARAMS -> reply == RESP_TUNING_PARAMS
+            CMD_GET_STATS -> reply == RESP_STATS
+            CMD_GET_AUTOADD_CONFIG -> reply == RESP_AUTOADD_CONFIG
+            CMD_GET_ALLOWED_REPEAT_FREQ -> reply == RESP_ALLOWED_REPEAT_FREQ
+            CMD_GET_DEFAULT_FLOOD_SCOPE -> reply == RESP_DEFAULT_FLOOD_SCOPE
+            CMD_RUN_CLI_COMMAND -> reply == RESP_CLI_REPLY
+            CMD_SEND_TXT_MSG, CMD_SEND_LOGIN, CMD_SEND_STATUS_REQ, CMD_SEND_TRACE_PATH, CMD_SEND_TELEMETRY_REQ -> reply == RESP_SENT
+            CMD_SEND_CHANNEL_TXT_MSG, CMD_SEND_CHANNEL_DATA -> reply == RESP_OK || reply == RESP_SENT // differs between firmware versions
+            in OK_ONLY -> reply == RESP_OK
+            else -> true
+        }
+    }
+
+    /** What an RESP_ERR or RESP_DISABLED reply means, in plain words. */
+    fun errorText(f: ByteArray, what: String): String = when {
+        f.isEmpty() -> "$what: no answer"
+        (f[0].toInt() and 0xFF) == RESP_DISABLED -> "$what: turned off in this radio's firmware build"
+        (f[0].toInt() and 0xFF) != RESP_ERR -> "$what: unexpected answer from the radio"
+        else -> what + ": " + when (f.getOrNull(1)?.toInt()) {
+            1 -> "this radio's firmware doesn't support it (update MeshCore)"
+            2 -> "not found"
+            3 -> "the radio's table is full"
+            4 -> "the radio isn't ready for that"
+            5 -> "the radio couldn't save it"
+            6 -> "the radio says that value isn't allowed"
+            else -> "the radio refused"
+        }
+    }
 
     const val PUSH_ADVERT = 0x80; const val PUSH_PATH_UPDATED = 0x81; const val PUSH_SEND_CONFIRMED = 0x82
     const val PUSH_MSG_WAITING = 0x83; const val PUSH_LOGIN_SUCCESS = 0x85; const val PUSH_LOGIN_FAIL = 0x86
@@ -63,6 +124,12 @@ object MC {
         return RxPacket(snr, rssi, route, ptype, hops, last, ch)
     }
 
+    /** Hop count from a packed path-length byte (low 6 bits; the top 2 are the hash size). 0xFF = sent direct, not flooded: null. */
+    /** Characters the firmware's name check refuses (":" would also break "Name: text" channel messages). */
+    const val NAME_FORBIDDEN = "[]\\:,?*"
+
+    fun hopCount(pathLen: Int): Int? = if (pathLen == 0xFF) null else pathLen and 0x3F
+
     /** The 1-byte channel hash MeshCore puts on group packets: first byte of SHA-256 of the 16-byte secret. */
     fun channelHash(secret: ByteArray): Int = java.security.MessageDigest.getInstance("SHA-256").digest(secret)[0].toInt() and 0xFF
 
@@ -83,7 +150,8 @@ object MC {
     fun battery() = byteArrayOf(CMD_GET_BATT_AND_STORAGE.toByte())
     fun getChannel(idx: Int) = byteArrayOf(CMD_GET_CHANNEL.toByte(), idx.toByte())
     fun setTime(epochSec: Int = now()) = buf(5).put(CMD_SET_DEVICE_TIME.toByte()).putInt(epochSec).array()
-    fun setAdvertName(name: String) = byteArrayOf(CMD_SET_ADVERT_NAME.toByte()) + name.toByteArray().take(31).toByteArray()
+    /** Cut at 31 bytes without splitting a multi-byte character (an emoji or "ø" at the end). */
+    fun setAdvertName(name: String) = byteArrayOf(CMD_SET_ADVERT_NAME.toByte()) + utf8Cap(name.trim(), 31)
     fun setLatLon(lat: Double, lon: Double) = buf(9).put(CMD_SET_ADVERT_LATLON.toByte()).putInt((lat * 1e6).toInt()).putInt((lon * 1e6).toInt()).array()
     fun reboot() = byteArrayOf(CMD_REBOOT.toByte()) + "reboot".toByteArray()
 
@@ -124,7 +192,61 @@ object MC {
         return buf(11).put(CMD_SET_RADIO_PARAMS.toByte()).putInt(freqKhz).putInt(bwHz).put(sf.toByte()).put(cr.toByte()).array()
     }
 
+    /**
+     * Radio parameters with the client-repeat flag (firmware 9+). Firmware 9+ reads a missing flag as "off", so always
+     * send it to keep the radio's current choice.
+     */
+    fun setRadio(freqKhz: Int, bwHz: Int, sf: Int, cr: Int, repeat: Boolean): ByteArray = setRadio(freqKhz, bwHz, sf, cr) + byteArrayOf(if (repeat) 1 else 0)
+
     fun setTxPower(dbm: Int) = byteArrayOf(CMD_SET_RADIO_TX_POWER.toByte(), dbm.coerceIn(-9, 30).toByte())
+    fun getDeviceTime() = byteArrayOf(CMD_GET_DEVICE_TIME.toByte())
+    fun getTuning() = byteArrayOf(CMD_GET_TUNING_PARAMS.toByte())
+    /** RX delay base and airtime factor are sent ×1000 as integers. */
+    fun setTuning(rxDelayBase: Float, airtimeFactor: Float): ByteArray =
+        buf(9).put(CMD_SET_TUNING_PARAMS.toByte()).putInt((rxDelayBase * 1000).toInt().coerceAtLeast(0)).putInt((airtimeFactor * 1000).toInt().coerceAtLeast(0)).array()
+    /** Telemetry modes: 0 deny, 1 only contacts given permission (contact flags bits 1-3; bit 0 is favorite), 2 everyone. */
+    fun setOtherParams(manualAddContacts: Boolean, telemetryBase: Int, telemetryLoc: Int, telemetryEnv: Int, advertLocShare: Boolean, multiAcks: Int): ByteArray =
+        byteArrayOf(CMD_SET_OTHER_PARAMS.toByte(), if (manualAddContacts) 1 else 0,
+            ((telemetryEnv.coerceIn(0, 2) shl 4) or (telemetryLoc.coerceIn(0, 2) shl 2) or telemetryBase.coerceIn(0, 2)).toByte(),
+            if (advertLocShare) 1 else 0, multiAcks.coerceIn(0, 255).toByte())
+    /** 0 lets the firmware pick (shown on the radio's screen); otherwise a 6-digit PIN. */
+    fun setDevicePin(pin: Int): ByteArray {
+        require(pin == 0 || pin in 100_000..999_999) { "A Bluetooth PIN is 6 digits (or 0 to let the radio choose)" }
+        return buf(5).put(CMD_SET_DEVICE_PIN.toByte()).putInt(pin).array()
+    }
+    fun getCustomVars() = byteArrayOf(CMD_GET_CUSTOM_VARS.toByte())
+    fun setCustomVar(name: String, value: String): ByteArray {
+        require(name.isNotBlank() && ':' !in name && ',' !in value) { "Bad setting name or value" }
+        return byteArrayOf(CMD_SET_CUSTOM_VAR.toByte()) + "$name:$value".toByteArray()
+    }
+    fun factoryReset() = byteArrayOf(CMD_FACTORY_RESET.toByte()) + "reset".toByteArray()
+    fun getStats(type: Int) = byteArrayOf(CMD_GET_STATS.toByte(), type.toByte())
+    const val STATS_CORE = 0; const val STATS_RADIO = 1; const val STATS_PACKETS = 2
+    const val AUTOADD_OVERWRITE_OLDEST = 0x01; const val AUTOADD_CHAT = 0x02; const val AUTOADD_REPEATER = 0x04
+    const val AUTOADD_ROOM = 0x08; const val AUTOADD_SENSOR = 0x10
+    fun getAutoAdd() = byteArrayOf(CMD_GET_AUTOADD_CONFIG.toByte())
+    /** [maxHops]: 0 = any distance, 1 = direct only, N = up to N-1 hops (max 64). */
+    fun setAutoAdd(config: Int, maxHops: Int) = byteArrayOf(CMD_SET_AUTOADD_CONFIG.toByte(), config.toByte(), maxHops.coerceIn(0, 64).toByte())
+    fun getAllowedRepeatFreqs() = byteArrayOf(CMD_GET_ALLOWED_REPEAT_FREQ.toByte())
+    /** Path hash size: 0 = 1 byte per hop, 1 = 2 bytes, 2 = 3 bytes (firmware 10+). */
+    fun setPathHashMode(mode: Int): ByteArray {
+        require(mode in 0..2) { "Path hash mode is 0, 1 or 2" }
+        return byteArrayOf(CMD_SET_PATH_HASH_MODE.toByte(), 0, mode.toByte())
+    }
+    fun getDefaultScope() = byteArrayOf(CMD_GET_DEFAULT_FLOOD_SCOPE.toByte())
+    /** The region the radio scopes flood packets to by default, saved on the radio; null clears it. */
+    fun setDefaultScope(region: String?): ByteArray {
+        val bare = region?.trim()?.removePrefix("#")?.takeIf { it.isNotEmpty() } ?: return byteArrayOf(CMD_SET_DEFAULT_FLOOD_SCOPE.toByte())
+        val name = bare.toByteArray()
+        require(name.size in 1..30) { "Region names are up to 30 characters" }
+        val n = ByteArray(31); name.copyInto(n)
+        return byteArrayOf(CMD_SET_DEFAULT_FLOOD_SCOPE.toByte()) + n + regionKey(bare)
+    }
+    fun exportPrivateKey() = byteArrayOf(CMD_EXPORT_PRIVATE_KEY.toByte())
+    fun importPrivateKey(key64: ByteArray): ByteArray {
+        require(key64.size == 64) { "A MeshCore private key is 64 bytes (128 hex characters)" }
+        return byteArrayOf(CMD_IMPORT_PRIVATE_KEY.toByte()) + key64
+    }
     fun resetPath(pubKey: ByteArray) = byteArrayOf(CMD_RESET_PATH.toByte()) + pubKey.also { require(it.size == PUB_KEY_SIZE) }
     fun removeContact(pubKey: ByteArray) = byteArrayOf(CMD_REMOVE_CONTACT.toByte()) + pubKey
     fun login(pubKey: ByteArray, password: String) = byteArrayOf(CMD_SEND_LOGIN.toByte()) + pubKey + password.toByteArray().take(15).toByteArray()
@@ -138,13 +260,29 @@ object MC {
     fun tracePath(tag: Int, path: ByteArray): ByteArray =
         buf(10 + path.size).put(CMD_SEND_TRACE_PATH.toByte()).putInt(tag).putInt(0).put(0).put(path).array()
 
+    /**
+     * Contact flags: bit 0 marks a favorite; bits 1–3 let that contact read this radio's battery, position and
+     * sensor telemetry when the matching telemetry setting is "only contacts I allow".
+     */
+    const val CONTACT_FAVORITE = 0x01; const val CONTACT_TELEM_BASE = 0x02; const val CONTACT_TELEM_LOC = 0x04; const val CONTACT_TELEM_ENV = 0x08
+
     /** Rewrites a contact with a hand-edited path (the visual path editor). [path] holds 1-byte repeater hashes. */
-    fun updateContactPath(c: Contact, path: ByteArray?): ByteArray {
+    fun updateContactPath(c: Contact, path: ByteArray?): ByteArray = updateContactHops(c, path?.map { byteArrayOf(it) })
+
+    /** Same, with one entry per hop; every hop must be the same size (1, 2 or 3 bytes). Null = flood. */
+    fun updateContactHops(c: Contact, hops: List<ByteArray>?, flags: Int = c.flags): ByteArray {
         val b = buf(1 + 32 + 3 + 64 + 32 + 4 + 8)
-        b.put(CMD_ADD_UPDATE_CONTACT.toByte()).put(c.publicKey).put(c.type.toByte()).put(c.flags.toByte())
-        if (path == null) b.put(0xFF.toByte()) else { require(path.size <= MAX_PATH_SIZE); b.put(path.size.toByte()) }
-        val p = ByteArray(MAX_PATH_SIZE); path?.copyInto(p); b.put(p)
-        val n = ByteArray(32); c.name.toByteArray().let { it.copyInto(n, 0, 0, minOf(31, it.size)) }; b.put(n)
+        b.put(CMD_ADD_UPDATE_CONTACT.toByte()).put(c.publicKey).put(c.type.toByte()).put(flags.toByte())
+        val bytes = hops?.let { h ->
+            val size = h.firstOrNull()?.size ?: 1
+            require(size in 1..3 && h.all { it.size == size }) { "Every hop on a path must be the same size (1, 2 or 3 bytes)" }
+            require(h.size <= 63 && h.size * size <= MAX_PATH_SIZE) { "That path is too long" }
+            b.put((((size - 1) shl 6) or h.size).toByte())
+            h.fold(ByteArray(0)) { acc, x -> acc + x }
+        }
+        if (bytes == null) b.put(0xFF.toByte())
+        val p = ByteArray(MAX_PATH_SIZE); bytes?.copyInto(p); b.put(p)
+        val n = ByteArray(32); utf8Cap(c.name, 31).copyInto(n); b.put(n)
         b.putInt(c.lastAdvert).putInt((c.lat * 1e6).toInt()).putInt((c.lon * 1e6).toInt())
         return b.array()
     }
@@ -208,8 +346,16 @@ object MC {
         val prefixHex get() = hex(publicKey, 6)
         val isRepeater get() = type == ADV_TYPE_REPEATER
         val isRoom get() = type == ADV_TYPE_ROOM
-        /** 0xFF = no known path, messages flood. */
-        val directPath: ByteArray? get() = if (pathLen == 0xFF || pathLen > MAX_PATH_SIZE) null else path.copyOf(pathLen)
+        /**
+         * [pathLen] packs the hop count (low 6 bits) and the bytes per hop minus one (top 2 bits; firmware 1.11+ with
+         * path hash mode 1 or 2). 0xFF = no known path, messages flood.
+         */
+        val hashSize: Int get() = if (pathLen == 0xFF) 1 else (pathLen shr 6) + 1
+        val hops: Int? get() = if (pathLen == 0xFF) null else pathLen and 0x3F
+        /** The path's raw bytes (hops × [hashSize]), or null when unknown. */
+        val directPath: ByteArray? get() = hops?.let { n -> (n * hashSize).takeIf { it <= MAX_PATH_SIZE }?.let { path.copyOf(it) } }
+        /** One entry per repeater on the path, each [hashSize] bytes. */
+        fun pathHops(): List<ByteArray>? = directPath?.toList()?.chunked(hashSize)?.map { it.toByteArray() }
     }
 
     private fun cstr(b: ByteArray, off: Int, len: Int): String {
@@ -231,8 +377,14 @@ object MC {
         return Contact(key, type, flags, pathLen, path, name, last, lat, lon)
     }
 
+    /**
+     * Reply to APP_START. Telemetry modes: 0 deny, 1 only contacts given permission, 2 everyone. [advertLocShare]: put the position
+     * in adverts. [multiAcks]: extra acknowledgement copies. [manualAddContacts]: only add contacts by hand.
+     */
     data class SelfInfo(val txPower: Int, val maxTxPower: Int, val publicKey: ByteArray, val lat: Double, val lon: Double,
-                        val freqKhz: Int, val bwHz: Int, val sf: Int, val cr: Int, val name: String)
+                        val freqKhz: Int, val bwHz: Int, val sf: Int, val cr: Int, val name: String,
+                        val multiAcks: Int = 0, val advertLocShare: Boolean = false, val telemetryBase: Int = 0, val telemetryLoc: Int = 0,
+                        val telemetryEnv: Int = 0, val manualAddContacts: Boolean = false)
 
     fun parseSelfInfo(f: ByteArray): SelfInfo? {
         if (f.size < 58) return null
@@ -240,17 +392,75 @@ object MC {
         val key = f.copyOfRange(4, 36)
         val lat = bb.getInt(36) / 1e6; val lon = bb.getInt(40) / 1e6
         val freq = bb.getInt(48); val bw = bb.getInt(52)
-        return SelfInfo(f[2].toInt(), f[3].toInt(), key, lat, lon, freq, bw, f[56].toInt(), f[57].toInt(), String(f, 58, f.size - 58))
+        val tm = f[46].toInt() and 0xFF
+        return SelfInfo(f[2].toInt(), f[3].toInt(), key, lat, lon, freq, bw, f[56].toInt(), f[57].toInt(), cstr(f, 58, f.size - 58),
+            multiAcks = f[44].toInt() and 0xFF, advertLocShare = f[45].toInt() != 0, telemetryBase = tm and 0x03, telemetryLoc = (tm shr 2) and 0x03,
+            telemetryEnv = (tm shr 4) and 0x03, manualAddContacts = f[47].toInt() != 0)
     }
 
-    /** [maxChannels] comes from firmware protocol 3 and later; older firmware has 8 channel slots. */
-    data class DeviceInfo(val firmwareCode: Int, val buildDate: String, val manufacturer: String, val version: String, val maxChannels: Int = 8)
+    /**
+     * [maxChannels] comes from firmware protocol 3 and later; older firmware has 8 channel slots. [blePin] 0 means the radio
+     * picks one. [clientRepeat] (firmware 9+) and [pathHashMode] (10+) are null on older firmware.
+     */
+    data class DeviceInfo(val firmwareCode: Int, val buildDate: String, val manufacturer: String, val version: String, val maxChannels: Int = 8,
+                          val maxContacts: Int = 0, val blePin: Int = 0, val clientRepeat: Boolean? = null, val pathHashMode: Int? = null)
     fun parseDeviceInfo(f: ByteArray): DeviceInfo? {
         val code = f.getOrNull(1)?.toInt()?.and(0xFF) ?: 0
         val maxCh = if (code >= 3 && f.size > 3) (f[3].toInt() and 0xFF).takeIf { it > 0 } ?: 8 else 8
-        if (f.size < 80) return DeviceInfo(code, "", "", "", maxCh)
-        return DeviceInfo(code, cstr(f, 8, 12), cstr(f, 20, 40), cstr(f, 60, 20), maxCh)
+        val maxContacts = if (code >= 3 && f.size > 2) (f[2].toInt() and 0xFF) * 2 else 0
+        if (f.size < 80) return DeviceInfo(code, "", "", "", maxCh, maxContacts)
+        val pin = ByteBuffer.wrap(f, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int
+        return DeviceInfo(code, cstr(f, 8, 12), cstr(f, 20, 40), cstr(f, 60, 20), maxCh, maxContacts, pin,
+            clientRepeat = f.getOrNull(80)?.let { it.toInt() != 0 }, pathHashMode = f.getOrNull(81)?.toInt()?.and(0xFF))
     }
+
+    data class Tuning(val rxDelayBase: Float, val airtimeFactor: Float)
+    fun parseTuning(f: ByteArray): Tuning? = if (f.size < 9 || (f[0].toInt() and 0xFF) != RESP_TUNING_PARAMS) null else {
+        val bb = ByteBuffer.wrap(f).order(ByteOrder.LITTLE_ENDIAN)
+        Tuning((bb.getInt(1).toLong() and 0xFFFFFFFFL) / 1000f, (bb.getInt(5).toLong() and 0xFFFFFFFFL) / 1000f)
+    }
+
+    data class AutoAdd(val config: Int, val maxHops: Int)
+    fun parseAutoAdd(f: ByteArray): AutoAdd? = if (f.size < 3 || (f[0].toInt() and 0xFF) != RESP_AUTOADD_CONFIG) null else AutoAdd(f[1].toInt() and 0xFF, f[2].toInt() and 0xFF)
+
+    /** Custom variables such as "gps:1,gps_interval:60" (what's there depends on the board's sensors). */
+    fun parseCustomVars(f: ByteArray): Map<String, String>? = if (f.isEmpty() || (f[0].toInt() and 0xFF) != RESP_CUSTOM_VARS) null else
+        String(f, 1, f.size - 1).split(',').mapNotNull { kv -> kv.split(':', limit = 2).takeIf { it.size == 2 && it[0].isNotBlank() }?.let { it[0] to it[1] } }.toMap()
+
+    /** Frequency ranges (kHz) where this firmware lets a companion repeat. */
+    fun parseRepeatFreqs(f: ByteArray): List<IntRange>? = if (f.isEmpty() || (f[0].toInt() and 0xFF) != RESP_ALLOWED_REPEAT_FREQ) null else {
+        val bb = ByteBuffer.wrap(f).order(ByteOrder.LITTLE_ENDIAN)
+        (0 until (f.size - 1) / 8).map { k -> bb.getInt(1 + k * 8)..bb.getInt(5 + k * 8) }
+    }
+
+    fun parseDefaultScope(f: ByteArray): String? = if (f.size < 2 || (f[0].toInt() and 0xFF) != RESP_DEFAULT_FLOOD_SCOPE) null else cstr(f, 1, 31).ifBlank { null }
+
+    data class BattStorage(val battMv: Int, val usedKb: Long?, val totalKb: Long?)
+    fun parseBattStorage(f: ByteArray): BattStorage? {
+        if (f.size < 3 || (f[0].toInt() and 0xFF) != RESP_BATT_AND_STORAGE) return null
+        val bb = ByteBuffer.wrap(f).order(ByteOrder.LITTLE_ENDIAN)
+        val mv = bb.getShort(1).toInt() and 0xFFFF
+        return if (f.size >= 11) BattStorage(mv, bb.getInt(3).toLong() and 0xFFFFFFFFL, bb.getInt(7).toLong() and 0xFFFFFFFFL) else BattStorage(mv, null, null)
+    }
+
+    data class Stats(val uptimeSec: Long? = null, val queueLen: Int? = null, val noiseFloor: Int? = null, val lastRssi: Int? = null,
+                     val lastSnr: Float? = null, val txAirSec: Long? = null, val rxAirSec: Long? = null, val recv: Long? = null,
+                     val sent: Long? = null, val recvErrors: Long? = null)
+    /** Merges one RESP_STATS reply (core, radio or packets) into [into]. */
+    fun parseStats(f: ByteArray, into: Stats = Stats()): Stats? {
+        if (f.size < 2 || (f[0].toInt() and 0xFF) != RESP_STATS) return null
+        val bb = ByteBuffer.wrap(f).order(ByteOrder.LITTLE_ENDIAN)
+        fun u32(o: Int) = bb.getInt(o).toLong() and 0xFFFFFFFFL
+        return when (f[1].toInt()) {
+            STATS_CORE -> if (f.size >= 11) into.copy(uptimeSec = u32(4), queueLen = f[10].toInt() and 0xFF) else into
+            STATS_RADIO -> if (f.size >= 14) into.copy(noiseFloor = bb.getShort(2).toInt(), lastRssi = f[4].toInt(), lastSnr = f[5] / 4f, txAirSec = u32(6), rxAirSec = u32(10)) else into
+            STATS_PACKETS -> if (f.size >= 30) into.copy(recv = u32(2), sent = u32(6), recvErrors = u32(26)) else into
+            else -> into
+        }
+    }
+
+    /** UTF-8 that fits the radio's 31-byte name field without cutting a character in half. */
+    fun capName(name: String) = String(utf8Cap(name.trim(), 31))
 
     data class Message(val isChannel: Boolean, val channelIdx: Int, val senderPrefixHex: String?, val pathLen: Int, val txtType: Int,
                        val timestamp: Int, val text: String, val snr: Float?, val authorPrefixHex: String? = null)

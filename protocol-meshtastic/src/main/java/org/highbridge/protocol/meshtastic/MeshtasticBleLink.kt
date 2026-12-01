@@ -4,6 +4,7 @@ package org.highbridge.protocol.meshtastic
 
 import android.bluetooth.BluetoothDevice
 import android.content.Context
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,7 +37,7 @@ class MeshtasticBleLink(context: Context, device: BluetoothDevice) : MeshtasticL
         gatt.ensureBonded()
         gatt.connect(512, required = mapOf(SERVICE to listOf(TO_RADIO, FROM_RADIO, FROM_NUM)))
         check(gatt.hasService(SERVICE)) { "Not a Meshtastic radio (service missing)" }
-        job = scope.launch { gatt.notifications.collect { if (it.uuid == FROM_NUM) drain() } }
+        job = scope.launch(start = CoroutineStart.UNDISPATCHED) { gatt.notifications.collect { if (it.uuid == FROM_NUM) drain() } }
         gatt.enableNotifications(SERVICE, FROM_NUM)
     }
 

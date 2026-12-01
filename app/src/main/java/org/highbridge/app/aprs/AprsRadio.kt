@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.app.aprs
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -101,7 +102,7 @@ class AprsRadio(
         if (tnc != null) {
             tnc.open().getOrThrow()
             tncConnected.value = true
-            scope.launch { tnc.incoming.collect { onTncBytes(it) } }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { tnc.incoming.collect { onTncBytes(it) } }
             scope.launch { tnc.isOpen.collect { if (!it && tncConnected.value) { tncConnected.value = false; updateState() } } }
         }
         if (c.useIs) startIs()

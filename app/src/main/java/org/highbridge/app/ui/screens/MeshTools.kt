@@ -124,7 +124,10 @@ fun RepeaterAdminScreen(id: String) {
     var password by remember { mutableStateOf("") }
     var cmd by remember { mutableStateOf("") }
     val replies = remember { mutableStateListOf<String>() }
-    val path = remember(c) { mutableStateListOf<String>().apply { c?.directPath?.forEach { add("%02x".format(it)) } } }
+    // Hop IDs are 1–3 bytes: keep the size the contact's path already uses, or the radio's path hash setting for a new one.
+    val mcSettings = mc?.settings?.collectAsState()?.value
+    val hopSize = c?.takeIf { it.hops != null && it.hops!! > 0 }?.hashSize ?: ((mcSettings?.device?.pathHashMode ?: 0) + 1)
+    val path = remember(c) { mutableStateListOf<String>().apply { c?.pathHops()?.forEach { add(MC.hex(it)) } } }
     LaunchedEffect(Unit) { app.radios.adminReplies.collect { if (it.fromId.startsWith(id.take(8)) || it.fromId == id) replies.add(0, it.text) } }
 
     if (mc == null || c == null) { Column { HbHeader(tr("Repeater admin"), onBack = { nav.popBackStack() }); Text(tr("Connect the MeshCore radio that knows this contact."), Modifier.padding(20.dp)) }; return }
@@ -152,15 +155,17 @@ fun RepeaterAdminScreen(id: String) {
                 HbCard {
                     Text(tr("Path editor"), fontWeight = FontWeight.Bold)
                     Text(if (c.directPath == null) "No known path: messages flood the mesh." else "Route: You → ${path.joinToString(" → ")} → ${c.name}", fontSize = 13.sp)
-                    Text(tr("Each hop is a repeater's 1-byte ID. Tap a repeater below to add it, tap a hop to remove it."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Each hop is a repeater's ID (the first %d byte(s) of its key). Tap a repeater below to add it, tap a hop to remove it.").format(hopSize), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(path.toList().withIndex().toList()) { (i, h) -> InputChip(true, { path.removeAt(i) }, { Text(contacts.values.firstOrNull { "%02x".format(it.publicKey[0]) == h }?.name?.take(12) ?: h) }) }
+                        items(path.toList().withIndex().toList()) { (i, h) -> InputChip(true, { path.removeAt(i) }, { Text(contacts.values.firstOrNull { MC.hex(it.publicKey).startsWith(h) }?.name?.take(12) ?: h) }) }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(contacts.values.filter { it.isRepeater && it.prefixHex != id }) { r -> AssistChip({ if (path.size < MC.MAX_PATH_SIZE) path.add("%02x".format(r.publicKey[0])) }, { Text("+ ${r.name.take(14)}") }) }
+                        items(contacts.values.filter { it.isRepeater && it.prefixHex != id }) { r ->
+                            AssistChip({ if (path.size < 63 && (path.size + 1) * hopSize <= MC.MAX_PATH_SIZE) path.add(MC.hex(r.publicKey, hopSize)) }, { Text("+ ${r.name.take(14)}") })
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { scope.launch { ctx.toast(mc.setPath(id, path.map { it.toInt(16).toByte() }.toByteArray()).exceptionOrNull()?.message ?: "Path saved") } }) { Text(tr("Save path")) }
+                        Button(onClick = { scope.launch { ctx.toast(mc.setPathHops(id, path.map { MC.unhex(it) }).exceptionOrNull()?.message ?: "Path saved") } }) { Text(tr("Save path")) }
                         OutlinedButton(onClick = { scope.launch { ctx.toast(mc.resetPath(id).exceptionOrNull()?.message ?: "Path reset; the next message will flood") } }) { Text(tr("Reset path")) }
                     }
                 }
