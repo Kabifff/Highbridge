@@ -23,6 +23,7 @@ object MC {
     const val CMD_FACTORY_RESET = 51; const val CMD_GET_STATS = 56; const val CMD_SET_AUTOADD_CONFIG = 58
     const val CMD_GET_AUTOADD_CONFIG = 59; const val CMD_GET_ALLOWED_REPEAT_FREQ = 60; const val CMD_SET_PATH_HASH_MODE = 61
     const val CMD_SET_DEFAULT_FLOOD_SCOPE = 63; const val CMD_GET_DEFAULT_FLOOD_SCOPE = 64
+    const val CMD_SEND_BINARY_REQ = 50
 
     const val RESP_OK = 0; const val RESP_ERR = 1; const val RESP_CONTACTS_START = 2; const val RESP_CONTACT = 3
     const val RESP_END_OF_CONTACTS = 4; const val RESP_SELF_INFO = 5; const val RESP_SENT = 6
@@ -62,7 +63,7 @@ object MC {
             CMD_GET_ALLOWED_REPEAT_FREQ -> reply == RESP_ALLOWED_REPEAT_FREQ
             CMD_GET_DEFAULT_FLOOD_SCOPE -> reply == RESP_DEFAULT_FLOOD_SCOPE
             CMD_RUN_CLI_COMMAND -> reply == RESP_CLI_REPLY
-            CMD_SEND_TXT_MSG, CMD_SEND_LOGIN, CMD_SEND_STATUS_REQ, CMD_SEND_TRACE_PATH, CMD_SEND_TELEMETRY_REQ -> reply == RESP_SENT
+            CMD_SEND_TXT_MSG, CMD_SEND_LOGIN, CMD_SEND_STATUS_REQ, CMD_SEND_TRACE_PATH, CMD_SEND_TELEMETRY_REQ, CMD_SEND_BINARY_REQ -> reply == RESP_SENT
             CMD_SEND_CHANNEL_TXT_MSG, CMD_SEND_CHANNEL_DATA -> reply == RESP_OK || reply == RESP_SENT // differs between firmware versions
             in OK_ONLY -> reply == RESP_OK
             else -> true
@@ -88,7 +89,8 @@ object MC {
     const val PUSH_ADVERT = 0x80; const val PUSH_PATH_UPDATED = 0x81; const val PUSH_SEND_CONFIRMED = 0x82
     const val PUSH_MSG_WAITING = 0x83; const val PUSH_LOGIN_SUCCESS = 0x85; const val PUSH_LOGIN_FAIL = 0x86
     const val PUSH_STATUS_RESPONSE = 0x87; const val PUSH_TRACE_DATA = 0x89; const val PUSH_NEW_ADVERT = 0x8A
-    const val PUSH_TELEMETRY_RESPONSE = 0x8B
+    const val PUSH_TELEMETRY_RESPONSE = 0x8B; const val PUSH_BINARY_RESPONSE = 0x8C
+    const val PUSH_CONTACT_DELETED = 0x8F; const val PUSH_CONTACTS_FULL = 0x90
     const val PUSH_LOG_RX_DATA = 0x88
     const val CMD_SET_FLOOD_SCOPE = 54
     /** Region transport key: first 16 bytes of SHA-256("#" + name), name case kept as typed. */
@@ -155,10 +157,11 @@ object MC {
     fun setLatLon(lat: Double, lon: Double) = buf(9).put(CMD_SET_ADVERT_LATLON.toByte()).putInt((lat * 1e6).toInt()).putInt((lon * 1e6).toInt()).array()
     fun reboot() = byteArrayOf(CMD_REBOOT.toByte()) + "reboot".toByteArray()
 
-    fun sendText(recipientPrefix6: ByteArray, text: String, attempt: Int = 0, txtType: Int = TXT_PLAIN): ByteArray {
+    /** A direct message. Retries keep the first try's [timestamp] and count up [attempt], so the receiver drops duplicates. */
+    fun sendText(recipientPrefix6: ByteArray, text: String, attempt: Int = 0, txtType: Int = TXT_PLAIN, timestamp: Int = now()): ByteArray {
         require(recipientPrefix6.size >= 6)
         val t = utf8Cap(text, MAX_TEXT_LEN)
-        return buf(13 + t.size).put(CMD_SEND_TXT_MSG.toByte()).put(txtType.toByte()).put(attempt.toByte()).putInt(now())
+        return buf(13 + t.size).put(CMD_SEND_TXT_MSG.toByte()).put(txtType.toByte()).put(attempt.coerceIn(0, 3).toByte()).putInt(timestamp)
             .put(recipientPrefix6, 0, 6).put(t).array()
     }
 
@@ -255,7 +258,7 @@ object MC {
     /** Runs a command on the companion radio itself (firmware v14+). */
     fun localCli(command: String) = byteArrayOf(CMD_RUN_CLI_COMMAND.toByte()) + command.toByteArray()
     /** Remote repeater CLI: a text message of type CLI_DATA to a logged-in repeater. */
-    fun remoteCli(prefix6: ByteArray, command: String) = sendText(prefix6, command, txtType = TXT_CLI_DATA)
+    fun remoteCli(prefix6: ByteArray, command: String, timestamp: Int = now()) = sendText(prefix6, command, txtType = TXT_CLI_DATA, timestamp = timestamp)
 
     fun tracePath(tag: Int, path: ByteArray): ByteArray =
         buf(10 + path.size).put(CMD_SEND_TRACE_PATH.toByte()).putInt(tag).putInt(0).put(0).put(path).array()
@@ -265,6 +268,34 @@ object MC {
      * sensor telemetry when the matching telemetry setting is "only contacts I allow".
      */
     const val CONTACT_FAVORITE = 0x01; const val CONTACT_TELEM_BASE = 0x02; const val CONTACT_TELEM_LOC = 0x04; const val CONTACT_TELEM_ENV = 0x08
+    /** Bit 4 (firmware 1.18+): this contact may run command-line commands on this radio over the mesh. */
+    const val CONTACT_REMOTE_CLI = 0x10
+
+    /** A request to a repeater, room server or sensor (status, access list, neighbours…); the answer comes back as PUSH_BINARY_RESPONSE. */
+    fun binaryRequest(pubKey: ByteArray, data: ByteArray): ByteArray {
+        require(pubKey.size == PUB_KEY_SIZE)
+        return byteArrayOf(CMD_SEND_BINARY_REQ.toByte()) + pubKey + data
+    }
+    const val REQ_ACCESS_LIST = 0x05
+
+    /** Path hash size in bytes (1–3) for firmware path hash mode 0–2, and the most hops a path that size can hold. */
+    fun hashBytes(mode: Int) = mode.coerceIn(0, 2) + 1
+    fun maxHops(hashBytes: Int) = minOf(63, MAX_PATH_SIZE / hashBytes.coerceIn(1, 3))
+
+    /** One line of a repeater's "neighbors" answer: "<8 hex>:<seconds ago>:<SNR × 4>". */
+    data class Neighbour(val prefixHex: String, val secondsAgo: Long, val snr: Float)
+    fun parseNeighbours(text: String): List<Neighbour> = text.lines().mapNotNull { l ->
+        val p = l.trim().removePrefix(">").trim().split(':')
+        if (p.size < 3 || p[0].length < 2 || !p[0].all { it in "0123456789abcdefABCDEF" }) null
+        else Neighbour(p[0].lowercase(), p[1].trim().toLongOrNull() ?: return@mapNotNull null, (p[2].trim().toIntOrNull() ?: 0) / 4f)
+    }
+
+    /** A repeater's access list answer: 6-byte key prefix and a role (0 guest, 1 read only, 2 read and write, 3 admin) per entry. */
+    fun parseAccessList(data: ByteArray): List<Pair<String, Int>> = (0 until data.size / 7).map { i -> hex(data.copyOfRange(i * 7, i * 7 + 6)) to (data[i * 7 + 6].toInt() and 3) }
+
+    /** "region list allowed/denied" answers: names joined by commas ("-none-" when empty). */
+    fun parseRegionNames(text: String): List<String> = text.trim().removePrefix(">").trim().takeUnless { it == "-none-" }
+        ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
 
     /** Rewrites a contact with a hand-edited path (the visual path editor). [path] holds 1-byte repeater hashes. */
     fun updateContactPath(c: Contact, path: ByteArray?): ByteArray = updateContactHops(c, path?.map { byteArrayOf(it) })
@@ -463,7 +494,11 @@ object MC {
     fun capName(name: String) = String(utf8Cap(name.trim(), 31))
 
     data class Message(val isChannel: Boolean, val channelIdx: Int, val senderPrefixHex: String?, val pathLen: Int, val txtType: Int,
-                       val timestamp: Int, val text: String, val snr: Float?, val authorPrefixHex: String? = null)
+                       val timestamp: Int, val text: String, val snr: Float?, val authorPrefixHex: String? = null) {
+        /** Hops the message took (null = sent direct) and the bytes per hop its sender chose. */
+        val hops: Int? get() = if (pathLen == 0xFF) null else pathLen and 0x3F
+        val hashSize: Int? get() = if (pathLen == 0xFF) null else (pathLen shr 6) + 1
+    }
 
     fun parseMessage(f: ByteArray): Message? {
         val code = f[0].toInt() and 0xFF

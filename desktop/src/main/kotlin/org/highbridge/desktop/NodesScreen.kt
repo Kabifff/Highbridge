@@ -4,6 +4,8 @@ package org.highbridge.desktop
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -82,6 +84,8 @@ fun NodesScreen(hub: Hub, nav: Nav) {
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = state, contentPadding = PaddingValues(bottom = 20.dp)) {
                     items(shown, key = { it.key }) { (key, n) ->
                         NodeRow(n, positions[key], settings.homeLat, settings.homeLon, key in settings.favorites, nav.node == key,
+                            fullKey = if (!settings.chat.showKeys) null else (hub.radio(n.protocol) as? org.highbridge.protocol.meshcore.MeshCoreRadio)
+                                ?.contacts?.value?.get(n.id)?.publicKey?.let { org.highbridge.protocol.meshcore.MC.hex(it) } ?: n.id,
                             onOpen = { nav.node = key },
                             onMessage = { nav.openChat(hub.dmKey(n.protocol, n.id)) },
                             onMap = if (positions[key] != null) ({ nav.showOnMap(key) }) else null)
@@ -100,7 +104,7 @@ fun NodesScreen(hub: Hub, nav: Nav) {
 
 @Composable
 private fun NodeRow(n: MeshNode, pos: NodePosition?, homeLat: Double?, homeLon: Double?, favorite: Boolean, selected: Boolean,
-                    onOpen: () -> Unit, onMessage: () -> Unit, onMap: (() -> Unit)?) {
+                    fullKey: String? = null, onOpen: () -> Unit, onMessage: () -> Unit, onMap: (() -> Unit)?) {
     ListItem(
         modifier = Modifier.clickable(onClick = onOpen),
         colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
@@ -127,7 +131,10 @@ private fun NodeRow(n: MeshNode, pos: NodePosition?, homeLat: Double?, homeLon: 
                 n.batteryPct?.let { if (it in 0..100) add("battery $it%") else if (it > 100) add("plugged in") }
                 if (pos != null && homeLat != null && homeLon != null) add("%.1f km away".format(distanceKm(homeLat, homeLon, pos.lat, pos.lon)))
             }
-            Text(bits.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column {
+                Text(bits.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                fullKey?.let { SelectionContainer { RawText(it, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+            }
         },
         trailingContent = {
             Row {

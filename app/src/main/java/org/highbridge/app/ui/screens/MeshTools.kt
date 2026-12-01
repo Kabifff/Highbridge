@@ -110,7 +110,7 @@ fun MicronScreen() {
     }
 }
 
-/** MeshCore repeater and room-server admin: log in, read status, run commands, and hand-edit the route. */
+/** MeshCore repeater, room server and sensor admin: log in, health, every setting, neighbours, access, regions, command line, and the route. */
 @Composable
 fun RepeaterAdminScreen(id: String) {
     val app = HighbridgeApp.instance
@@ -121,37 +121,30 @@ fun RepeaterAdminScreen(id: String) {
     val mc = radios[org.highbridge.core.protocol.ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio
     val contacts = mc?.contacts?.collectAsState()?.value ?: emptyMap()
     val c = contacts[id]
-    var password by remember { mutableStateOf("") }
-    var cmd by remember { mutableStateOf("") }
-    val replies = remember { mutableStateListOf<String>() }
     // Hop IDs are 1–3 bytes: keep the size the contact's path already uses, or the radio's path hash setting for a new one.
     val mcSettings = mc?.settings?.collectAsState()?.value
     val hopSize = c?.takeIf { it.hops != null && it.hops!! > 0 }?.hashSize ?: ((mcSettings?.device?.pathHashMode ?: 0) + 1)
     val path = remember(c) { mutableStateListOf<String>().apply { c?.pathHops()?.forEach { add(MC.hex(it)) } } }
-    LaunchedEffect(Unit) { app.radios.adminReplies.collect { if (it.fromId.startsWith(id.take(8)) || it.fromId == id) replies.add(0, it.text) } }
 
     if (mc == null || c == null) { Column { HbHeader(tr("Repeater admin"), onBack = { nav.popBackStack() }); Text(tr("Connect the MeshCore radio that knows this contact."), Modifier.padding(20.dp)) }; return }
     LazyColumn(Modifier.fillMaxSize()) {
         item { HbHeader(c.name, if (c.isRepeater) "Repeater" else if (c.isRoom) "Room server" else "Contact", onBack = { nav.popBackStack() }) }
         item {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                HbCard {
-                    Text(tr("Log in"), fontWeight = FontWeight.Bold)
-                    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text(tr("Admin or guest password")) }, singleLine = true,
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { scope.launch { ctx.toast(mc.login(id, password).exceptionOrNull()?.message ?: "Login sent; the reply shows below") } }) { Text(tr("Log in")) }
-                        OutlinedButton(onClick = { scope.launch { ctx.toast(mc.requestStatus(id).exceptionOrNull()?.message ?: "Sent") } }) { Text(tr("Get status")) }
-                    }
-                    Text(tr("The password goes in MeshCore's encrypted login request, not as a chat message."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                HbCard {
-                    Text(tr("Remote command"), fontWeight = FontWeight.Bold)
-                    OutlinedTextField(cmd, { cmd = it }, Modifier.fillMaxWidth(), label = { Text(tr("e.g. ver, get name, set tx 20, advert, reboot")) }, singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
-                    Button(enabled = cmd.isNotBlank(), onClick = { val k = cmd; cmd = ""; replies.add(0, "> $k"); scope.launch { mc.remoteCli(id, k).onFailure { ctx.toast(it.message ?: "Sent") } } }) { Text(tr("Send command")) }
-                    replies.take(20).forEach { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
-                }
+                if (c.isRepeater || c.isRoom || c.type == MC.ADV_TYPE_SENSOR) org.highbridge.app.ui.McRemoteAdminPanel(
+                    mc, id,
+                    section = { title, subtitle, content ->
+                        HbCard {
+                            Text(title, fontWeight = FontWeight.Bold)
+                            subtitle?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            content()
+                        }
+                    },
+                    notify = { t, ok -> ctx.toast(t, long = !ok) },
+                    savedPassword = app.prefs.repeaterPassword(id),
+                    onRememberPassword = { app.prefs.setRepeaterPassword(id, it) },
+                    myLocation = { app.radios.myLocation.value },
+                )
                 HbCard {
                     Text(tr("Path editor"), fontWeight = FontWeight.Bold)
                     Text(if (c.directPath == null) "No known path: messages flood the mesh." else "Route: You → ${path.joinToString(" → ")} → ${c.name}", fontSize = 13.sp)

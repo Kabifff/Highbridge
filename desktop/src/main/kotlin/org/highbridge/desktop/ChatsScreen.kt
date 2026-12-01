@@ -25,6 +25,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,7 +132,16 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
     val radio = p?.let { radios[it] }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var draft by remember(conv) { mutableStateOf(TextFieldValue("")) }
+    val opts = settings.chat
+    var draft by remember(conv) { mutableStateOf((if (opts.drafts) hub.store.settings.value.drafts[conv].orEmpty() else "").let { TextFieldValue(it, TextRange(it.length)) }) }
+    val latestDraft by androidx.compose.runtime.rememberUpdatedState(draft.text)
+    DisposableEffect(conv) {
+        onDispose {
+            if (hub.store.settings.value.chat.drafts && hub.store.settings.value.drafts[conv].orEmpty() != latestDraft)
+                hub.store.updateSettings { it.copy(drafts = if (latestDraft.isBlank()) it.drafts - conv else it.drafts + (conv to latestDraft)) }
+        }
+    }
+    val composerFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var error by remember(conv) { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -144,10 +154,18 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
     }
 
     DisposableEffect(conv) { hub.openChat = conv; onDispose { if (hub.openChat == conv) hub.openChat = null } }
+    var opened by remember(conv) { mutableStateOf(false) }
+    val readBefore = remember(conv) { settings.lastRead[conv] ?: 0L }
     LaunchedEffect(conv, list.size) {
-        if (list.isNotEmpty()) listState.scrollToItem(list.size - 1)
+        if (list.isNotEmpty()) {
+            // First look: the oldest unread message when asked for, otherwise the newest.
+            val first = if (!opened && opts.firstUnread) list.indexOfFirst { !it.mine && it.timeMs > readBefore } else -1
+            listState.scrollToItem(if (first >= 0) first else list.size - 1)
+            opened = true
+        }
         hub.markRead(conv)
     }
+    LaunchedEffect(conv) { if (opts.focusComposer) { kotlinx.coroutines.delay(150); runCatching { composerFocus.requestFocus() } } }
 
     var pickEmojiFor by remember { mutableStateOf<ChatMsg?>(null) }
     fun react(m: ChatMsg, e: String) {
@@ -219,6 +237,7 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
                     items(shownList, key = { it.id + it.timeMs }) { m ->
                         val canTrace = !m.mine && m.fromId.isNotBlank() && (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE)
                         Bubble(m, conv.contains(":ch:"), m.replyTo?.let { r -> list.firstOrNull { it.id == r } }, canSend = radio != null,
+                            route = if (m.mine) null else opts.routeNote(m.hops, m.pathBytes),
                             quickEmoji = (settings.recentEmoji + REACTIONS).distinct().take(6),
                             onReply = { replyTo = m },
                             onReact = { e -> react(m, e) },
@@ -269,7 +288,7 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
             val max = radio?.maxPayloadBytes ?: 200
             val used = draft.text.toByteArray().size
             OutlinedTextField(
-                draft, { draft = it }, Modifier.weight(1f).onPreviewKeyEvent { e ->
+                draft, { draft = it }, Modifier.weight(1f).focusRequester(composerFocus).onPreviewKeyEvent { e ->
                     if (e.key == Key.Enter && e.type == KeyEventType.KeyDown && !e.isShiftPressed) { send(); true } else false
                 },
                 enabled = radio != null, placeholder = { Text(if (radio != null) "Message (Enter sends, Shift+Enter for a new line)" else "Connect the radio to send") },
@@ -297,7 +316,7 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
 private val REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 @Composable
-private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boolean, quickEmoji: List<String>, onReply: () -> Unit, onReact: (String) -> Unit,
+private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boolean, route: String? = null, quickEmoji: List<String>, onReply: () -> Unit, onReact: (String) -> Unit,
                    onMoreEmoji: () -> Unit, onMention: (() -> Unit)?, onTraceroute: (() -> Unit)?, onResend: () -> Unit, onDelete: () -> Unit) {
     val mine = m.mine
     var menu by remember { mutableStateOf(false) }
@@ -332,6 +351,7 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
             }
             Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stamp(m.timeMs), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                route?.let { RawText("  ·  $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (mine) {
                     Spacer(Modifier.width(4.dp))
                     val (icon, label) = when (m.status) {

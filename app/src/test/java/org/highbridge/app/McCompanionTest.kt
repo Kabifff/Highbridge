@@ -22,11 +22,11 @@ import java.nio.ByteOrder
  * range checks and error codes copied from examples/companion_radio/MyMesh.cpp. Lets the tests drive
  * MeshCoreRadio end to end and check exactly what the firmware would store.
  */
-class FakeCompanion(var fwCode: Int = 14, val wifi: Boolean = false, val keyExport: Boolean = true) : StreamLink {
+open class FakeCompanion(var fwCode: Int = 14, val wifi: Boolean = false, val keyExport: Boolean = true) : StreamLink {
     override val name = "fake"
     override val incoming = MutableSharedFlow<ByteArray>(extraBufferCapacity = 64)
     override val isOpen = MutableStateFlow(false)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    protected val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val log = mutableListOf<ByteArray>()
 
     // NodePrefs
@@ -54,10 +54,10 @@ class FakeCompanion(var fwCode: Int = 14, val wifi: Boolean = false, val keyExpo
         return Result.success(Unit)
     }
 
-    private fun le(n: Int) = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
-    private fun ok() = byteArrayOf(0)
-    private fun err(code: Int) = byteArrayOf(1, code.toByte())
-    private fun u32(b: ByteArray, o: Int) = ByteBuffer.wrap(b, o, 4).order(ByteOrder.LITTLE_ENDIAN).int
+    protected fun le(n: Int) = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
+    protected fun ok() = byteArrayOf(0)
+    protected fun err(code: Int) = byteArrayOf(1, code.toByte())
+    protected fun u32(b: ByteArray, o: Int) = ByteBuffer.wrap(b, o, 4).order(ByteOrder.LITTLE_ENDIAN).int
     private fun cstr(b: ByteArray, o: Int, n: Int): String { val e = (o until minOf(b.size, o + n)).firstOrNull { b[it].toInt() == 0 } ?: minOf(b.size, o + n); return String(b, o, e - o) }
 
     fun selfInfo(): ByteArray {
@@ -68,7 +68,7 @@ class FakeCompanion(var fwCode: Int = 14, val wifi: Boolean = false, val keyExpo
         return b.array()
     }
 
-    private fun cli(cmd: String): String = when {
+    protected open fun cli(cmd: String): String = when {
         cmd == "get tz.offset" -> "> $tz"
         cmd.startsWith("set tz.offset ") -> cmd.removePrefix("set tz.offset ").toFloat().toInt().let { if (it < -12 || it > 14) "Error, must be from -12 to +14" else { tz = it; "OK" } }
         cmd == "get cad" -> "> " + if (cad) "on" else "off"
@@ -95,7 +95,7 @@ class FakeCompanion(var fwCode: Int = 14, val wifi: Boolean = false, val keyExpo
         else -> "Unknown command"
     }
 
-    fun handle(f: ByteArray): List<ByteArray> {
+    open fun handle(f: ByteArray): List<ByteArray> {
         val len = f.size
         return when (f[0].toInt() and 0xFF) {
             1 -> listOf(selfInfo())

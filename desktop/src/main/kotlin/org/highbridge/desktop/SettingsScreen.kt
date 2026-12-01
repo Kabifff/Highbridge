@@ -56,7 +56,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
 
             var joinResult by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
             var joining by remember { mutableStateOf(false) }
-            SectionCard("Join Saint Paul Mesh", "Adds the local channels (Meshtastic \"West7th\", MeshCore \"West Seventh\") and the radio settings used around Saint Paul: US, Medium Fast for Meshtastic and USA / Canada for MeshCore.") {
+            SectionCard("Join Saint Paul Mesh", "Adds the local channels (Meshtastic \"West7th\", MeshCore \"West Seventh\") and the radio settings used around Saint Paul: US, Medium Fast for Meshtastic and USA for MeshCore.") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { joining = true; scope.launch { joinResult = hub.joinSaintPaul(); joining = false } }, enabled = !joining) { Text("Join") }
                     if (joining) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -95,9 +95,16 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 ).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
+            SectionCard("Chats", "How conversations open, what each message shows, and how MeshCore messages are delivered.") {
+                org.highbridge.app.ui.ChatOptionsPanel(s.chat, { o ->
+                    set { it.copy(chat = o) }
+                    (hub.radio(org.highbridge.core.protocol.ProtocolType.MESHCORE) as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.let { o.applyTo(it) }
+                }, phone = false)
+            }
+
             SectionCard("Notifications", "Shown in the Windows notification area while Highbridge is running.") {
                 SwitchRow("Keep running in the tray when I close the window", "So messages still arrive and notify. Quit from the tray icon.", s.keepInTray) { v -> set { it.copy(keepInTray = v) } }
-                listOf(NotifyKind.DM, NotifyKind.CHANNEL, NotifyKind.MENTION, NotifyKind.SOS).forEach { k ->
+                listOf(NotifyKind.DM, NotifyKind.CHANNEL, NotifyKind.MENTION, NotifyKind.ROOM, NotifyKind.SOS, NotifyKind.NEW_CONTACT, NotifyKind.RADIO).forEach { k ->
                     SwitchRow(k.label, k.about, s.notify.on(k)) { v -> set { it.copy(notify = it.notify.with(k, v)) } }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

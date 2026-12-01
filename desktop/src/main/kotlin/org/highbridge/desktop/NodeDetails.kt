@@ -168,20 +168,12 @@ fun Spark(label: String, values: List<Float>, color: Color) {
     }
 }
 
-/** MeshCore contact path, repeater login, status and remote commands. */
+/** MeshCore contact path and permissions, and the shared repeater, room server and sensor admin. */
 @Composable
 private fun MeshCoreContactTools(hub: Hub, mc: MeshCoreRadio, id: String, show: (List<Pair<Boolean, String>>) -> Unit) {
     val contacts by mc.contacts.collectAsState()
     val c = contacts[id] ?: return
     val scope = rememberCoroutineScope()
-    val replies = remember(id) { mutableStateListOf<String>() }
-    LaunchedEffect(id) {
-        launch { hub.adminReplies.collect { r -> if (r.protocol == ProtocolType.MESHCORE && (r.fromId.startsWith(id.take(8)) || id.startsWith(r.fromId.take(8)))) replies.add(r.text) } }
-        launch { mc.repeaterStatus.collect { (from, s) -> if (from.startsWith(id.take(8)) || id.startsWith(from.take(8)))
-            replies.add("Battery %.2f V · queue %d · noise %d dBm · last RSSI %d · received %d · sent %d · airtime %d min · up %d h".format(
-                s.battMv / 1000.0, s.queueLen, s.noiseFloor, s.lastRssi, s.recv, s.sent, s.airTimeSec / 60, s.upTimeSec / 3600)) } }
-        launch { mc.loginResults.collect { (from, ok) -> if (from.startsWith(id.take(8)) || id.startsWith(from.take(8))) replies.add(if (ok) "Logged in" else "Login refused (wrong password?)") } }
-    }
     fun run(what: String, block: suspend () -> Result<*>) { scope.launch { show(listOf(block().fold({ true to what }, { false to (it.message ?: "Didn't work") }))) } }
     val kind = when { c.isRepeater -> "Repeater"; c.isRoom -> "Room server"; else -> "Companion" }
     SectionCard("MeshCore contact") {
@@ -192,20 +184,14 @@ private fun MeshCoreContactTools(hub: Hub, mc: MeshCoreRadio, id: String, show: 
         }
         org.highbridge.app.ui.McContactPermissions(mc, id) { text, ok -> show(listOf(ok to text)) }
     }
-    if (c.isRepeater || c.isRoom) SectionCard(if (c.isRepeater) "Repeater admin" else "Room server", "Log in with the password its owner set (guests often use a blank or published password).") {
-        var pw by remember { mutableStateOf("") }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(pw, { pw = it }, Modifier.width(220.dp), singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation())
-            OutlinedButton(onClick = { run("Login sent") { mc.login(id, pw) } }) { Text("Log in") }
-            OutlinedButton(onClick = { run("Status requested") { mc.requestStatus(id) } }) { Text("Status") }
-        }
-        var cmd by remember { mutableStateOf("") }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(cmd, { cmd = it }, Modifier.width(300.dp), singleLine = true, label = { Text("Command, e.g. ver, get name, neighbors") })
-            OutlinedButton(enabled = cmd.isNotBlank(), onClick = { val x = cmd.trim(); replies.add("> $x"); cmd = ""; run("Command sent") { mc.remoteCli(id, x) } }) { Text("Send") }
-        }
-        if (replies.isNotEmpty()) SelectionContainer { Column { replies.takeLast(20).forEach { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) } } }
-    }
+    if (c.isRepeater || c.isRoom || c.type == org.highbridge.protocol.meshcore.MC.ADV_TYPE_SENSOR) org.highbridge.app.ui.McRemoteAdminPanel(
+        mc, id,
+        section = { title, subtitle, content -> SectionCard(title, subtitle) { content() } },
+        notify = { text, ok -> show(listOf(ok to text)) },
+        savedPassword = hub.store.settings.value.repeaterPasswords[id],
+        onRememberPassword = { pw -> hub.store.updateSettings { it.copy(repeaterPasswords = if (pw == null) it.repeaterPasswords - id else it.repeaterPasswords + (id to pw)) } },
+        myLocation = { hub.store.settings.value.let { s -> if (s.homeLat != null && s.homeLon != null) s.homeLat to s.homeLon else null } },
+    )
 }
 
 /** Adverts the MeshCore radio heard, with one-click Add, and adding a contact from a link. */

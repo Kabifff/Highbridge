@@ -314,6 +314,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         radioJobs[p] = jobs
         closer?.let { radioLinks[p] = it }
         _radios.update { it + (p to radio) }
+        (radio as? MeshCoreRadio)?.let { store.settings.value.chat.applyTo(it) }
         val result = radio.connect("")
         if (result.isFailure) {
             disconnect(p, byUser = false)
@@ -414,7 +415,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         if (tp.emoji && tp.replyTo != null) { react(conv, tp.replyTo!!, text, name); return }
         if (store.settings.value.aprsGateway && pk.toNodeId != null && (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE))
             scope.launch { runCatching { handleGateway(pk, text) } }
-        val msg = ChatMsg(pk.packetId.ifBlank { "rx-${System.nanoTime()}" }, conv, pk.fromNodeId, name, text, pk.timestampMs, false, bridged = pk.isBridged, replyTo = tp.replyTo)
+        val msg = ChatMsg(pk.packetId.ifBlank { "rx-${System.nanoTime()}" }, conv, pk.fromNodeId, name, text, pk.timestampMs, false, bridged = pk.isBridged, replyTo = tp.replyTo,
+            hops = pk.hops, pathBytes = pk.pathHashBytes)
         // Decide from the state after the update: a losing StateFlow CAS retry must not notify.
         packetLock.withLock {
             val wasStored = store.messages.value[conv].orEmpty().any { it.id == msg.id && it.fromId == msg.fromId }
@@ -436,7 +438,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         val s = store.settings.value
         val isCh = NotifySettings.isChannel(conv)
         val level = s.notifyLevels[conv] ?: if (isCh) s.notify.defaultChannel else s.notify.defaultDm
-        val kind = NotifySettings.kindForMessage(s.notify, isCh, level, isCh && mentionsMe(text), SOS.containsMatchIn(text)) ?: return
+        val room = conv.startsWith("MESHCORE:dm:") && (_radios.value[ProtocolType.MESHCORE] as? MeshCoreRadio)?.contacts?.value?.get(conv.substringAfter("MESHCORE:dm:"))?.isRoom == true
+        val kind = NotifySettings.kindForMessage(s.notify, isCh, level, isCh && mentionsMe(text), SOS.containsMatchIn(text), room) ?: return
         val now = LocalTime.now()
         if (NotifySettings.quietFor(s.notify, kind, now.hour * 60 + now.minute)) return
         // While locked, don't show who wrote or what.
@@ -484,6 +487,18 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                 if (e.deleted || (e.expireMs in 1 until System.currentTimeMillis())) m - k else m + (k to e)
             }
             is RadioEvent.AdminReply -> { _adminReplies.tryEmit(e); log("${e.protocol.shortTag}: ${e.fromId}: ${e.text.take(300)}") }
+            is RadioEvent.Notice -> {
+                val kind = if (e.kind == org.highbridge.core.protocol.NoticeKind.NEW_CONTACT) org.highbridge.app.data.NotifyKind.NEW_CONTACT else org.highbridge.app.data.NotifyKind.RADIO
+                val title = when (e.kind) {
+                    org.highbridge.core.protocol.NoticeKind.NEW_CONTACT -> "New contact: ${e.text}"
+                    org.highbridge.core.protocol.NoticeKind.CONTACTS_FULL -> "Radio contact list full"
+                    org.highbridge.core.protocol.NoticeKind.CONTACT_DROPPED -> "Contact replaced: ${e.text}"
+                }
+                log("${e.protocol.shortTag}: $title")
+                val s = store.settings.value.notify
+                val now = LocalTime.now()
+                if (s.on(kind) && !NotifySettings.quietFor(s, kind, now.hour * 60 + now.minute) && !_locked.value) notify(title, e.protocol.shortTag, "")
+            }
             is RadioEvent.Airtime -> airtime.addLast(Triple(e.protocol, System.currentTimeMillis(), e.txMs))
             else -> {}
         }
@@ -783,7 +798,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         }
         if (mc != null) {
             out += placeChannel(mc, StPaulQuickJoin.meshCoreChannel(), "MeshCore", "West Seventh")
-            out += mc.applyPreset(StPaulQuickJoin.meshCore, 22).fold({ true to "MeshCore: set to USA / Canada" }, { false to "MeshCore settings: ${it.message}" })
+            out += mc.applyPreset(StPaulQuickJoin.meshCore, 22).fold({ true to "MeshCore: set to the USA preset" }, { false to "MeshCore settings: ${it.message}" })
         }
         return out
     }

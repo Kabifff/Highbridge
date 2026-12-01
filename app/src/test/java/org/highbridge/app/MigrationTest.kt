@@ -12,7 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** An app update must keep people's messages: version 1 data survives the move to version 2. */
+/** An app update must keep people's messages: data from each older version survives the move to the next. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36])
 class MigrationTest {
@@ -29,5 +29,17 @@ class MigrationTest {
         db.query("SELECT text, emoji, replyTo FROM messages").use { c -> c.moveToFirst(); assertEquals("Hello from v1", c.getString(0)); assertEquals(0, c.getInt(1)) }
         db.query("SELECT favorite, ignored FROM nodes").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)); assertEquals(0, c.getInt(1)) }
         db.query("SELECT COUNT(*) FROM wardrive_samples").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+
+    @Test fun v2ToV3AddsHopsAndKeepsMessages() {
+        helper.createDatabase("mig3.db", 2).apply {
+            execSQL("INSERT INTO messages (packetId, protocol, conversation, fromId, fromName, text, timeMs, outgoing, status, viaBridge, read, emoji) " +
+                "VALUES ('mc-1', 'MESHCORE', 'MESHCORE:ch:0', 'name:Ann', 'Ann', 'Hello from v2', 1, 0, 4, 0, 1, 0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig3.db", 3, true, AppDatabase.MIGRATION_2_3)
+        db.query("SELECT text, hops, pathBytes FROM messages").use { c -> c.moveToFirst(); assertEquals("Hello from v2", c.getString(0)); assertEquals(true, c.isNull(1)); assertEquals(true, c.isNull(2)) }
+        db.execSQL("UPDATE messages SET hops = 3, pathBytes = 2")
+        db.query("SELECT hops, pathBytes FROM messages").use { c -> c.moveToFirst(); assertEquals(3, c.getInt(0)); assertEquals(2, c.getInt(1)) }
     }
 }

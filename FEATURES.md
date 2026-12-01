@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.10.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.11.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README.
 
@@ -41,20 +41,24 @@ There is also a Windows app with most of these features (everything that doesn't
 
 | Feature | Highbridge | Notes |
 |---|---|---|
-| Bluetooth and USB connection | ✓ | |
-| Contacts, direct messages, channels, delivery receipts | ✓ | |
+| Bluetooth and USB connection | ✓ | Wi-Fi companions too |
+| Contacts, direct messages, channels, delivery receipts | ✓ | Automatic retries, the last one flooding; mark not delivered when none get through |
 | Hashtag (#) channels and private channels, QR sharing | ✓ | Reads MeshCore app channel links |
 | Contact QR codes: share yours, scan others | ✓ | |
 | Zero-hop and flood adverts | ✓ | |
 | Repeater and room server login, status, remote commands | ✓ | Room server posts show who wrote them |
+| Repeater, room server and sensor management | ✓ | Health, every setting (name, position, owner info, radio, path hash size, forwarding limits, loop detection, delays, adverts, passwords, read-only rooms, battery multiplier), clock, power saving, identity, neighbours, access list, regions and a command line |
 | Path reset and path editing, trace path | ✓ | Trace from any message too |
 | Telemetry requests | ✓ | Cayenne LPP: battery, temperature, humidity, pressure |
-| Radio presets, power, regions (frequency bands) | ✓ | Region scope (flood scope) too, on firmware 1.10+ |
-| Radio name and every companion setting | ✓ | Custom frequency, bandwidth, spreading factor and coding rate, client repeat, position sharing, auto-add rules, telemetry sharing, extra delivery receipts, path hash size, default region, Bluetooth PIN, clock and time zone, Wi-Fi, tuning, statistics, identity export and import, shut down and factory reset |
-| Per-contact favorites and telemetry permissions | ✓ | |
+| Radio presets, power, regions (frequency bands) | ✓ | The same preset list as the MeshCore app, including the path hash size some presets set; region scope too |
+| Default path hash size (1, 2 or 3 bytes) | ✓ | Shown with the hop limit each size allows |
+| Radio name and every companion setting | ✓ | Custom frequency, bandwidth, spreading factor and coding rate, client repeat, position sharing, auto-add rules, telemetry sharing, extra delivery receipts, path hash size, default region, Bluetooth PIN, clock and time zone, Wi-Fi, tuning, front-end gain, statistics, identity export and import, command line, clearing contacts, shut down and factory reset |
+| Per-contact favorites, telemetry and command-line permissions | ✓ | |
 | Discover screen (recent adverts) | ✓ | With one-tap Add |
 | @mentions, per-channel notification levels | ✓ | |
-| Import/export radio configuration | ✓ | Name, radio settings, power, channels, region |
+| Import/export radio configuration | ✓ | Choose the parts: name, radio, position, sharing and path size, auto-add, channels, region, contacts, identity |
+| Message options | ✓ | Drafts, open at first unread, cursor in the message box, keep screen on, hops and path hash size on messages, keys in the node list, radio clock for timestamps |
+| Notifications for room posts, new contacts and a full contact list | ✓ | |
 | Antenna coverage prediction tool | ✓ | Link budget, radio horizon, Okumura-Hata; plus measured coverage via wardriving |
 | Map of contacts | ✓ | |
 

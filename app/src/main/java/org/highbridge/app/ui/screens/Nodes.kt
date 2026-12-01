@@ -76,6 +76,8 @@ fun NodesScreen() {
     val stale by app.prefs.staleMinutes.collectAsState()
     val me by app.radios.myLocation.collectAsState()
     val metric by app.prefs.metric.collectAsState()
+    val chatOpts by app.prefs.chatOptions.collectAsState()
+    val mcContacts = app.radios.meshcore?.contacts?.collectAsState()?.value.orEmpty()
     var filter by remember { mutableStateOf<ProtocolType?>(null) }
     var favOnly by remember { mutableStateOf(false) }
     var showIgnored by remember { mutableStateOf(false) }
@@ -119,6 +121,9 @@ fun NodesScreen() {
                         val dist = if (me != null && n.lat != null && n.lon != null) " · " + Geo.formatDistance(Geo.distanceM(me!!.first, me!!.second, n.lat, n.lon), metric) else ""
                         val hops = when (n.hops) { null, -1 -> "flood"; 0 -> "direct"; else -> "${n.hops} hop${if (n.hops == 1) "" else "s"}" }
                         Text("$hops${n.snr?.let { " · SNR %.1f dB".format(it) } ?: ""}$dist · ${timeAgo(n.lastHeardMs)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (chatOpts.showKeys) Text(mcContacts[n.id]?.let { org.highbridge.protocol.meshcore.MC.hex(it.publicKey) } ?: n.id, fontSize = 11.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     Text(n.battery?.let { if (it > 100) "plugged in" else "$it%" } ?: n.voltage?.let { "%.2f V".format(it) } ?: "", fontSize = 12.sp)
                     if (n.favorite) Icon(Icons.Filled.Star, "Favorite", tint = StPaulMeshPalette.Gold)
