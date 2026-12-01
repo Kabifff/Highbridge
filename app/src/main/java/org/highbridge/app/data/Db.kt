@@ -40,6 +40,9 @@ data class MessageEntity(
     val replyTo: String? = null,
     /** A tapback reaction: [text] is one emoji. */
     @ColumnInfo(defaultValue = "0") val emoji: Boolean = false,
+    /** Repeaters a received message passed through, and (MeshCore) the bytes per hop its sender used. */
+    val hops: Int? = null,
+    val pathBytes: Int? = null,
 )
 
 @Entity(tableName = "nodes")
@@ -204,7 +207,7 @@ interface MeshDao {
 }
 
 @Database(entities = [MessageEntity::class, NodeEntity::class, TelemetryEntity::class, RangeTestEntity::class, TrackPointEntity::class,
-    RouteEntity::class, GeofenceEntity::class, ChannelEntity::class, WaypointEntity::class, WardriveSampleEntity::class], version = 2, exportSchema = true)
+    RouteEntity::class, GeofenceEntity::class, ChannelEntity::class, WaypointEntity::class, WardriveSampleEntity::class], version = 3, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): MeshDao
     companion object {
@@ -223,8 +226,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 2 → 3: hops and path hash size on received messages. */
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `hops` INTEGER")
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `pathBytes` INTEGER")
+            }
+        }
+
         // Never wipe people's messages on an app update: every schema change gets a migration.
         fun build(ctx: Context) = Room.databaseBuilder(ctx, AppDatabase::class.java, NAME)
-            .addMigrations(MIGRATION_1_2).fallbackToDestructiveMigrationOnDowngrade().build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3).fallbackToDestructiveMigrationOnDowngrade().build()
     }
 }

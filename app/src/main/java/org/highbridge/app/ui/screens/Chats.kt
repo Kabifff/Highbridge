@@ -77,6 +77,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -217,7 +218,13 @@ fun ChatScreen(conversation: String) {
     val radio = radios[target.protocol]
     val chName = radio?.channels?.collectAsState()?.value?.firstOrNull { it.index == target.channel }?.name
     val title = conversationTitle(conversation, nodes.associate { it.key to it.longName }, if (chName != null) mapOf(conversation to chName) else emptyMap())
-    var text by remember { mutableStateOf("") }
+    val opts by app.prefs.chatOptions.collectAsState()
+    var text by remember(conversation) { mutableStateOf(if (app.prefs.chatOptions.value.drafts) app.prefs.draft(conversation) else "") }
+    val latestText by androidx.compose.runtime.rememberUpdatedState(text)
+    DisposableEffect(conversation) { onDispose { if (app.prefs.chatOptions.value.drafts) app.prefs.setDraft(conversation, latestText) } }
+    val composerFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(opts.keepScreenOn) { view.keepScreenOn = opts.keepScreenOn; onDispose { view.keepScreenOn = false } }
     var replyTo by remember { mutableStateOf<MessageEntity?>(null) }
     var actionsFor by remember { mutableStateOf<MessageEntity?>(null) }
     var quick by remember { mutableStateOf(false) }
@@ -244,7 +251,17 @@ fun ChatScreen(conversation: String) {
     DisposableEffect(conversation) { app.radios.openConversation = conversation; app.radios.clearNotification(conversation); onDispose { app.radios.openConversation = null } }
     var bell by remember { mutableStateOf(false) }
     var notifyLevel by remember(conversation) { mutableStateOf(app.prefs.notifyLevel(conversation)) }
-    LaunchedEffect(shown.size) { app.db.dao().markRead(conversation); if (shown.isNotEmpty()) list.animateScrollToItem(shown.size) }
+    var opened by remember(conversation) { mutableStateOf(false) }
+    LaunchedEffect(shown.size) {
+        if (!opened && shown.isNotEmpty()) {
+            // First look: the oldest unread message when asked for, otherwise the newest (item 0 is a spacer).
+            val first = if (opts.firstUnread) shown.indexOfFirst { !it.read && !it.outgoing } else -1
+            list.scrollToItem(if (first >= 0) first + 1 else shown.size)
+            opened = true
+        } else if (shown.isNotEmpty()) list.animateScrollToItem(shown.size)
+        app.db.dao().markRead(conversation)
+    }
+    LaunchedEffect(conversation) { if (opts.focusComposer) { kotlinx.coroutines.delay(150); runCatching { composerFocus.requestFocus() } } }
     LaunchedEffect(Unit) { app.radios.media.progress.collect { progress[it.transferId] = it.done to it.total } }
 
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -291,7 +308,8 @@ fun ChatScreen(conversation: String) {
         LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { org.highbridge.app.ui.Gap(8) }
             items(shown, key = { it.rowId }) { m ->
-                MessageBubble(m, progress, reactions[m.packetId].orEmpty(), m.replyTo?.let { byPacket[it] }, !m.outgoing && app.radios.mentionsMe(m.text)) { actionsFor = m }
+                MessageBubble(m, progress, reactions[m.packetId].orEmpty(), m.replyTo?.let { byPacket[it] }, !m.outgoing && app.radios.mentionsMe(m.text),
+                    if (m.outgoing) null else opts.routeNote(m.hops, m.pathBytes)) { actionsFor = m }
             }
         }
         replyTo?.let { q ->
@@ -343,7 +361,7 @@ fun ChatScreen(conversation: String) {
                 }
             }
             Column(Modifier.weight(1f)) {
-                OutlinedTextField(text, { if (it.toByteArray().size <= maxBytes) text = it }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                OutlinedTextField(text, { if (it.toByteArray().size <= maxBytes) text = it }, Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(composerFocus),
                     placeholder = { Text(if (recording && live) "Live — talking… tap stop to end" else if (recording) "Recording… tap stop to send" else "Message $title") }, enabled = !recording, maxLines = 4)
                 Text("$left bytes left", Modifier.align(Alignment.End), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -430,7 +448,8 @@ private val QUICK_REPLIES = listOf("OK", "Copy that", "On my way", "Where are yo
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun MessageBubble(m: MessageEntity, progress: Map<Int, Pair<Int, Int>>, reactions: List<MessageEntity>, quoted: MessageEntity?, mentionsMe: Boolean, onLongPress: () -> Unit) {
+private fun MessageBubble(m: MessageEntity, progress: Map<Int, Pair<Int, Int>>, reactions: List<MessageEntity>, quoted: MessageEntity?, mentionsMe: Boolean,
+                          route: String? = null, onLongPress: () -> Unit) {
     val mine = m.outgoing
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -438,6 +457,7 @@ private fun MessageBubble(m: MessageEntity, progress: Map<Int, Pair<Int, Int>>, 
             Text(m.fromName, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
             if (m.viaBridge) Text(tr("via bridge"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             m.snr?.let { Text("SNR %.1f".format(it), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            route?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         Column(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(if (mine) 12.dp else 4.dp, if (mine) 4.dp else 12.dp, 12.dp, 12.dp))
             .background(if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)

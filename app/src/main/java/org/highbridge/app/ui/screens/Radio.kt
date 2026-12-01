@@ -205,7 +205,7 @@ fun RadioScreen() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { ProtocolBadge(ProtocolType.MESHCORE); Text(tr("MeshCore radio preset"), fontWeight = FontWeight.Bold) }
                     var open by remember { mutableStateOf(false) }
                     TextButton(onClick = { open = true }) { Text(mcPreset.name + " · %.3f MHz".format(mcPreset.frequencyMHz)) }
-                    org.highbridge.app.ui.HbDropdownMenu(open, { open = false }) { MeshCorePresets.ALL.forEach { p -> DropdownMenuItem({ Text("${p.name} · %.3f MHz".format(p.frequencyMHz)) }, { mcPreset = p; open = false }) } }
+                    org.highbridge.app.ui.HbDropdownMenu(open, { open = false }) { MeshCorePresets.CURRENT.forEach { p -> DropdownMenuItem({ Text("${p.name} · %.3f MHz".format(p.frequencyMHz) + (p.pathHashBytes?.let { b -> " · $b B" } ?: "")) }, { mcPreset = p; open = false }) } }
                     Text("SF ${mcPreset.spreadingFactor} · BW ${mcPreset.bandwidthKhz} kHz · CR ${mcPreset.codingRate}", fontSize = 12.sp)
                     val problems = MeshCorePresets.validate(mcPreset)
                     if (problems.isEmpty()) Text("Fits inside the ${mcPreset.band.name} band", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
@@ -497,31 +497,43 @@ val shownProtocols: List<ProtocolType> = supportedProtocols + ProtocolType.APRS
 val supportedBridgeModes: List<BridgeMode> = BridgeMode.entries.filter { m -> m.activeProtocols.all { it in supportedProtocols } }
 
 
-/** Export or import a MeshCore radio's name, radio settings, power and channels as a JSON file. */
+/** Export or import a MeshCore radio's settings as a JSON file, choosing which parts go in (and come back out). */
 @Composable
 private fun McConfigBackup() {
     val app = HighbridgeApp.instance
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    var parts by remember { mutableStateOf(org.highbridge.protocol.meshcore.MeshCoreRadio.BackupPart.DEFAULT) }
     val save = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        runCatching { val j = app.radios.meshcore!!.exportConfig(app.prefs.mcRegion.value); ctx.contentResolver.openOutputStream(uri)!!.use { it.write(j.toByteArray()) } }
-            .fold({ ctx.toast(tr("Config saved. It includes channel keys: keep it private."), long = true) }, { ctx.toast(it.message, long = true) })
+        val chosen = parts
+        scope.launch {
+            runCatching {
+                val mc = app.radios.meshcore!!
+                val key = if (org.highbridge.protocol.meshcore.MeshCoreRadio.BackupPart.PRIVATE_KEY in chosen) mc.exportPrivateKey().getOrThrow() else null
+                val j = mc.exportConfig(app.prefs.mcRegion.value, chosen, key)
+                ctx.contentResolver.openOutputStream(uri)!!.use { it.write(j.toByteArray()) }
+            }.fold({ ctx.toast(tr("Config saved. It includes channel keys: keep it private."), long = true) }, { ctx.toast(it.message, long = true) })
+        }
     }
     val open = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
+        val chosen = parts
         scope.launch {
             val text = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull() ?: return@launch ctx.toast(tr("Couldn't read that file"))
-            app.radios.meshcore?.importConfig(text)?.fold({ region ->
-                if (region != null) { app.prefs.setMcRegion(region); app.radios.meshcore?.setRegionScope(region) }
+            val mc = app.radios.meshcore ?: return@launch
+            mc.importConfig(text, parts = chosen intersect mc.backupParts(text)).fold({ region ->
+                if (region != null) { app.prefs.setMcRegion(region); mc.setRegionScope(region) }
                 ctx.toast(tr("Config applied"))
             }, { ctx.toast(it.message, long = true) })
         }
     }
     Text(tr("Back up or copy settings"), fontWeight = FontWeight.Bold)
+    Text(tr("Choose what goes in the file. Loading one uses the same choices."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    org.highbridge.app.ui.McBackupParts(parts) { parts = it }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { save.launch("meshcore-config.json") }) { Text(tr("Export")) }
-        OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text(tr("Import")) }
+        OutlinedButton(enabled = parts.isNotEmpty(), onClick = { save.launch("meshcore-config.json") }) { Text(tr("Export")) }
+        OutlinedButton(enabled = parts.isNotEmpty(), onClick = { open.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text(tr("Import")) }
     }
 }
 

@@ -471,27 +471,30 @@ private fun MeshCoreSettings(
             } },
             confirmButton = { TextButton(onClick = { showQr = false }) { Text("Close") } })
     }
-    SectionCard("Back up or copy this radio", "Name, radio settings, power, channels and region, as a file you can load onto this or another MeshCore radio.") {
+    SectionCard("Back up or copy this radio", "Choose what goes in the file, then load it onto this or another MeshCore radio. Loading uses the same choices.") {
+        var parts by remember { mutableStateOf(MeshCoreRadio.BackupPart.DEFAULT) }
+        org.highbridge.app.ui.McBackupParts(parts) { parts = it }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = {
+            OutlinedButton(enabled = parts.isNotEmpty(), onClick = {
                 val f = saveFile("Save MeshCore settings", "meshcore-config.json") ?: return@OutlinedButton
-                done(runCatching { f.writeText(mc.exportConfig(settings.mcRegion.ifBlank { null })) }, "Saved to ${f.name}", false)
-            }) { Text("Export") }
-            OutlinedButton(onClick = {
-                val f = openFile("Choose MeshCore settings", "*.json") ?: return@OutlinedButton
+                val chosen = parts
                 launch {
-                    val r = mc.importConfig(f.readText())
+                    done(runCatching {
+                        val key = if (MeshCoreRadio.BackupPart.PRIVATE_KEY in chosen) mc.exportPrivateKey().getOrThrow() else null
+                        f.writeText(mc.exportConfig(settings.mcRegion.ifBlank { null }, chosen, key))
+                    }, "Saved to ${f.name}", false)
+                }
+            }) { Text("Export") }
+            OutlinedButton(enabled = parts.isNotEmpty(), onClick = {
+                val f = openFile("Choose MeshCore settings", "*.json") ?: return@OutlinedButton
+                val chosen = parts
+                launch {
+                    val text = f.readText()
+                    val r = mc.importConfig(text, parts = chosen intersect mc.backupParts(text))
                     r.getOrNull()?.let { region -> hub.store.updateSettings { it.copy(mcRegion = region) } }
                     done(r, "Settings loaded", false)
                 }
             }) { Text("Import") }
-        }
-    }
-    SectionCard("Radio command line", "Sends a command to the radio itself, as in the MeshCore console. For example: get radio, get tx, ver.") {
-        var cmd by remember { mutableStateOf("") }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(cmd, { cmd = it }, Modifier.width(360.dp), singleLine = true, label = { Text("Command") })
-            OutlinedButton(enabled = cmd.isNotBlank(), onClick = { val c = cmd.trim(); launch { show(listOf(mc.localCli(c).fold({ true to "> $c\n$it" }, { false to "$c: ${it.message}" }))) } }) { Text("Send") }
         }
     }
 }

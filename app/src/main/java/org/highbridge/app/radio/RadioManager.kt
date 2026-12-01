@@ -135,6 +135,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         }
         // Slower battery checks on MeshCore radios in Ultra-Low Power.
         scope.launch { prefs.powerProfile.collect { p -> (_radios.value[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.batteryPollMs = pollFor(p) } }
+        scope.launch { prefs.chatOptions.collect { o -> (_radios.value[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.let { o.applyTo(it) } } }
     }
     private fun pollFor(p: PowerProfile) = if (p == PowerProfile.ULTRA_LOW_POWER) 300_000L else 60_000L
     private val rnsEngine: RnsEngine by lazy { ReticulumSupport.engine(ctx) }
@@ -319,7 +320,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             }
         }
         _radios.value = _radios.value + (radio.protocol to radio)
-        (radio as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.batteryPollMs = pollFor(prefs.powerProfile.value)
+        (radio as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.let { it.batteryPollMs = pollFor(prefs.powerProfile.value); prefs.chatOptions.value.applyTo(it) }
         jobs.remove(radio.protocol)?.forEach { it.cancel() } // collectors of a radio that dropped
         jobs[radio.protocol] = listOf(
             scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { runCatching { onPacket(it) } } },
@@ -420,7 +421,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         val bridged = Regex("^\\[(MT|MC|RNS)]").containsMatchIn(text)
         dao.insertMessage(MessageEntity(packetId = p.packetId, protocol = p.protocol.name, conversation = conv, fromId = p.fromNodeId,
             fromName = p.fromShortName, text = text, timeMs = p.timestampMs, outgoing = false, status = 4, viaBridge = bridged,
-            read = tp.emoji || (conv == openConversation && foreground), replyTo = tp.replyTo, emoji = tp.emoji))
+            read = tp.emoji || (conv == openConversation && foreground), replyTo = tp.replyTo, emoji = tp.emoji, hops = p.hops, pathBytes = p.pathHashBytes))
         if (!tp.emoji && !(foreground && conv == openConversation)) notifyMessage(conv, p.fromShortName, text)
         if (!tp.emoji) fireAutomations(Automations.matchMessage(automationRules(), conv, text, System.currentTimeMillis()),
             Automations.Event(p.fromShortName, text, p.protocol.shortTag, conv))
@@ -470,6 +471,14 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                 dao.node(key)?.let { dao.upsertNode(it.copy(snr = e.snr ?: it.snr, rssi = e.rssi ?: it.rssi, hops = e.hops ?: it.hops, lastHeardMs = System.currentTimeMillis())) }
             }
             is RadioEvent.AdminReply -> { _admin.emit(e); _log.emit(e.protocol to "← ${e.fromId}: ${e.text}") }
+            is RadioEvent.Notice -> when (e.kind) {
+                org.highbridge.core.protocol.NoticeKind.NEW_CONTACT ->
+                    notify("New contact: ${e.text}", "Heard on ${e.protocol.shortTag}", "nc${e.nodeId}".hashCode(), NotifyKind.NEW_CONTACT)
+                org.highbridge.core.protocol.NoticeKind.CONTACTS_FULL ->
+                    notify("Radio contact list full", "Remove some contacts, or let the radio replace the oldest (MeshCore settings).", "full$proto".hashCode(), NotifyKind.RADIO)
+                org.highbridge.core.protocol.NoticeKind.CONTACT_DROPPED ->
+                    notify("Contact replaced", "${e.text} was removed to make room for a new contact.", "drop${e.nodeId}".hashCode(), NotifyKind.RADIO)
+            }
             is RadioEvent.Log -> _log.emit(e.protocol to e.line)
             is RadioEvent.Airtime -> {
                 if (e.protocol == ProtocolType.MESHTASTIC) lastMtTx = System.currentTimeMillis()
@@ -669,7 +678,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             ProtocolType.MESHCORE -> {
                 val mc = meshcore ?: return listOf(false to "MeshCore radio not connected")
                 out += applyChannel(StPaulQuickJoin.meshCoreChannel()).fold({ true to "MeshCore: West Seventh channel added (slot ${it.slotIndex})" }, { false to "MeshCore channel: ${it.message}" })
-                out += mc.applyPreset(StPaulQuickJoin.meshCore, 22).fold({ true to "MeshCore: set to USA / Canada" }, { false to "MeshCore settings: ${it.message}" })
+                out += mc.applyPreset(StPaulQuickJoin.meshCore, 22).fold({ true to "MeshCore: set to the USA preset" }, { false to "MeshCore settings: ${it.message}" })
             }
             else -> {}
         }
@@ -950,11 +959,15 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     private val recentByConv = java.util.concurrent.ConcurrentHashMap<String, MutableList<Pair<String, String>>>()
 
+    /** A MeshCore room server conversation ("MESHCORE:dm:<key prefix>" of a room contact). */
+    private fun isRoomChat(conv: String): Boolean = conv.startsWith("MESHCORE:dm:") &&
+        meshcore?.contacts?.value?.get(conv.substringAfter("MESHCORE:dm:"))?.isRoom == true
+
     private fun notifyMessage(conv: String, from: String, text: String) {
         val settings = prefs.notifySettings.value
         val isCh = NotifySettings.isChannel(conv)
         val kind = NotifySettings.kindForMessage(settings, isCh, prefs.notifyLevel(conv),
-            mentionsMe = isCh && mentionsMe(text), sos = SOS.containsMatchIn(text)) ?: return
+            mentionsMe = isCh && mentionsMe(text), sos = SOS.containsMatchIn(text), isRoom = isRoomChat(conv)) ?: return
         val quiet = NotifySettings.quietFor(settings, kind, minuteNow())
         if (kind == NotifyKind.SOS) { notify("SOS from $from", text, conv.hashCode(), kind, conv); return }
         // This chat's sound, else the message sound. A ringtone plays instead of the system sound.

@@ -33,7 +33,7 @@ data class MeshtasticLoRaConfig(
 /** One-tap Saint Paul quick-join settings (MSPMesh / West7th use Medium Fast). */
 object StPaulQuickJoin {
     val meshtastic = MeshtasticLoRaConfig(region = MeshtasticRegion.US, preset = MeshtasticModemPreset.MEDIUM_FAST, hopLimit = 3)
-    val meshCore: MeshCoreRadioPreset = MeshCorePresets.ALL.first { it.name == "USA / Canada" }
+    val meshCore: MeshCoreRadioPreset = MeshCorePresets.ALL.first { it.name == "USA" }
 
     // The local channels published on stpaulmesh.com (Meshtastic "West7th", MeshCore "West Seventh").
     private fun hexToB64Url(hex: String) = java.util.Base64.getUrlEncoder().withoutPadding()

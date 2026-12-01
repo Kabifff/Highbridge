@@ -705,7 +705,7 @@ object I18n {
         "recommended" to "recomendado",
         "satellites" to "satélites",
         "wpm" to "ppm",
-    ).apply { putAll(I18nMeshCore.es); putAll(I18nMore.es) }
+    ).apply { putAll(I18nMeshCore.es); putAll(I18nMore.es); putAll(I18nAdmin.es) }
     val nb: Map<String, String> = hashMapOf(
         "Grid" to "Rute",
         "Finding your grid square…" to "Finner ruten din…",
@@ -1399,7 +1399,7 @@ object I18n {
         "recommended" to "anbefalt",
         "satellites" to "satellitter",
         "wpm" to "o/min",
-    ).apply { putAll(I18nMeshCore.nb); putAll(I18nMore.nb) }
+    ).apply { putAll(I18nMeshCore.nb); putAll(I18nMore.nb); putAll(I18nAdmin.nb) }
 }
 
 /** The current language's text for [english], or [english] itself. */

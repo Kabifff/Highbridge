@@ -130,6 +130,11 @@ fun SettingsScreen() {
                 Button(onClick = { nav.navigate("notifications") }) { Text(tr("Customize notifications")) }
             }
             HbCard {
+                Text(tr("Chats"), fontWeight = FontWeight.Bold)
+                val co by p.chatOptions.collectAsState()
+                org.highbridge.app.ui.ChatOptionsPanel(co, { p.setChatOptions(it) }, phone = true)
+            }
+            HbCard {
                 Text(tr("Your name on the mesh"), fontWeight = FontWeight.Bold)
                 OutlinedTextField(nameDraft, { nameDraft = it.take(39) }, Modifier.fillMaxWidth(), singleLine = true)
                 Button(onClick = {

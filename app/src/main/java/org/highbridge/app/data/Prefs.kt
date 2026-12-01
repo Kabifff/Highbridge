@@ -110,6 +110,15 @@ class Prefs(ctx: Context) {
     /** Use Ultra-Low Power while Android's battery saver is on. */
     val followBatterySaver = state(sp.getBoolean("followSaver", true))
     fun setFollowBatterySaver(v: Boolean) { followBatterySaver.value = v; save { putBoolean("followSaver", v) } }
+    /** How chats behave (see [org.highbridge.app.ui.ChatOptions]). */
+    val chatOptions = state(org.highbridge.app.ui.ChatOptions.fromJson(sp.getString("chatOptions", null)))
+    fun setChatOptions(v: org.highbridge.app.ui.ChatOptions) { chatOptions.value = v; save { putString("chatOptions", v.toJson()) } }
+    /** Unsent text per conversation. */
+    fun draft(conv: String): String = sp.getString("draft:$conv", "") ?: ""
+    fun setDraft(conv: String, text: String) = save { if (text.isBlank()) remove("draft:$conv") else putString("draft:$conv", text) }
+    /** Repeater and room server passwords you asked Highbridge to remember, by contact. */
+    fun repeaterPassword(id: String): String? = sp.getString("rpw:$id", null)
+    fun setRepeaterPassword(id: String, pw: String?) = save { if (pw == null) remove("rpw:$id") else putString("rpw:$id", pw) }
 
     /** App update choices (GitHub builds). */
     val updateSettings = state(org.highbridge.app.update.AppUpdater.Settings.decode(sp.getString("updates", null)))

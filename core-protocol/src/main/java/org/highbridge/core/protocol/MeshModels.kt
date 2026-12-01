@@ -59,6 +59,10 @@ data class MeshPacket(
     val payload: MeshPayload,
     val timestampMs: Long = System.currentTimeMillis(),
     val isBridged: Boolean = false,
+    /** Repeaters the packet passed through (null = unknown or came straight from the sender). */
+    val hops: Int? = null,
+    /** MeshCore: bytes per repeater in the packet's path (1–3), as its sender chose. */
+    val pathHashBytes: Int? = null,
 ) {
     val isBroadcast: Boolean get() = toNodeId == null
 }
@@ -78,6 +82,8 @@ interface MeshTransport {
     suspend fun sendBinary(channelIndex: Int, portId: Int, data: ByteArray, toNodeId: String? = null): Result<String>
 }
 
+enum class NoticeKind { NEW_CONTACT, CONTACTS_FULL, CONTACT_DROPPED }
+
 /** Everything a radio reports besides chat text: telemetry, positions, routes, admin replies and log lines. */
 sealed interface RadioEvent {
     val protocol: ProtocolType
@@ -93,6 +99,8 @@ sealed interface RadioEvent {
     data class Ack(override val protocol: ProtocolType, val packetId: String, val delivered: Boolean, val reason: String? = null) : RadioEvent
     data class Heard(override val protocol: ProtocolType, val fromId: String, val snr: Float?, val rssi: Int?, val hops: Int?) : RadioEvent
     data class AdminReply(override val protocol: ProtocolType, val fromId: String, val text: String) : RadioEvent
+    /** Something worth telling the user about the radio itself: a new contact, a full contact list, a contact it dropped. */
+    data class Notice(override val protocol: ProtocolType, val kind: NoticeKind, val text: String, val nodeId: String? = null) : RadioEvent
     data class Log(override val protocol: ProtocolType, val line: String) : RadioEvent
     data class Airtime(override val protocol: ProtocolType, val txMs: Long) : RadioEvent
     /** A map pin someone shared (Meshtastic waypoints). [expireMs] 0 = never; [deleted] = the sender removed it. */

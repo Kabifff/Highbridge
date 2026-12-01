@@ -3,6 +3,8 @@
 package org.highbridge.protocol.meshcore
 
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +34,7 @@ import org.highbridge.core.protocol.MeshNode
 import org.highbridge.core.protocol.MeshPacket
 import org.highbridge.core.protocol.MeshPayload
 import org.highbridge.core.protocol.MeshRadio
+import org.highbridge.core.protocol.NoticeKind
 import org.highbridge.core.protocol.ProtocolType
 import org.highbridge.core.protocol.RadioEvent
 import org.highbridge.core.protocol.link.StreamLink
@@ -41,6 +44,12 @@ import java.nio.ByteOrder
 /** Frames to and from a MeshCore companion radio. BLE: one notification per frame. USB: '<' / '>' length-prefixed. */
 class MeshCoreLink(private val stream: StreamLink, private val isSerial: Boolean) {
     val name get() = stream.name
+    /** How the radio is attached: "USB", "Wi-Fi" or "Bluetooth". */
+    val transport: String get() = when {
+        isSerial -> "USB"
+        stream is org.highbridge.core.protocol.link.TcpStreamLink -> "Wi-Fi"
+        else -> "Bluetooth"
+    }
     val connected get() = stream.isOpen
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _frames = MutableSharedFlow<ByteArray>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.SUSPEND)
@@ -90,6 +99,22 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     private val cmdLock = Mutex()
     /** How often to read the battery; longer saves a little power on both ends. */
     @Volatile var batteryPollMs = 60_000L
+    /** Tries a direct message again when no delivery receipt comes back: up to 5 tries on a known path, 3 when it floods. */
+    @Volatile var autoRetry = true
+    /** On the last try, forgets the saved path so the message floods and can find a new route. */
+    @Volatile var resetPathOnLastTry = true
+    /** Stamps direct messages and commands with the radio's clock instead of this device's. */
+    @Volatile var useRadioClock = false
+    /** Radio clock minus this device's clock, in seconds (learned whenever the clock is read). */
+    @Volatile private var clockOffsetSec = 0L
+    /** Last timestamp sent to a repeater; each command needs a newer one or the repeater takes it as a repeat. */
+    private var lastRemoteTs = 0
+    private val remoteLock = Mutex()
+    private val tsLock = Any()
+    private val _cliReplies = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 32)
+    /** Recent binary answers, kept briefly so one that beats its RESP_SENT reply isn't missed. */
+    private val _binaryReplies = MutableSharedFlow<Pair<Int, ByteArray>>(replay = 4, extraBufferCapacity = 16)
+    private val delivered = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     /** The command waiting for its reply (opcode and where the reply goes). */
     @Volatile private var pending: Pair<Int, CompletableDeferred<ByteArray>>? = null
@@ -112,6 +137,11 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         command(MC.appStart()).let { if (it[0].toInt() != MC.RESP_SELF_INFO) error("Not a MeshCore companion radio") }
         runCatching { command(MC.deviceQuery()) }
         runCatching { command(MC.setTime()) }
+        // A radio whose clock runs ahead keeps its own time; remember the difference for "use the radio's clock".
+        runCatching { command(MC.getDeviceTime()) }.getOrNull()?.let { r ->
+            if (r.size >= 5 && r[0].toInt() == MC.RESP_CURR_TIME)
+                clockOffsetSec = (ByteBuffer.wrap(r, 1, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL) - System.currentTimeMillis() / 1000
+        }
         refreshContacts()
         refreshChannels()
         syncMessages()
@@ -152,7 +182,10 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
             }
             MC.RESP_CONTACTS_START -> contactBuffer = mutableMapOf()
             MC.RESP_CONTACT, MC.PUSH_NEW_ADVERT -> MC.parseContact(f)?.let { c ->
-                if (code == MC.RESP_CONTACT) contactBuffer[c.prefixHex] = c else { noteAdvert(c.prefixHex, c); _contacts.value = _contacts.value + (c.prefixHex to c); publishNodes() }
+                if (code == MC.RESP_CONTACT) contactBuffer[c.prefixHex] = c else {
+                    noteAdvert(c.prefixHex, c); _contacts.value = _contacts.value + (c.prefixHex to c); publishNodes()
+                    _events.emit(RadioEvent.Notice(protocol, NoticeKind.NEW_CONTACT, c.name, c.prefixHex))
+                }
             }
             MC.RESP_END_OF_CONTACTS -> {
                 _contacts.value = contactBuffer.toMap(); savedPrefixes = contactBuffer.keys.toSet(); publishNodes()
@@ -181,9 +214,19 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
                 _myId.value?.let { _events.emit(RadioEvent.Telemetry(protocol, it, System.currentTimeMillis(), voltage = b.battMv / 1000f)) }
             }
             MC.PUSH_MSG_WAITING -> scope.launch { syncMessages() }
+            MC.PUSH_CONTACTS_FULL -> _events.emit(RadioEvent.Notice(protocol, NoticeKind.CONTACTS_FULL, "The radio's contact list is full"))
+            MC.PUSH_CONTACT_DELETED -> if (f.size >= 7) {
+                val gone = MC.hex(f.copyOfRange(1, 7))
+                _events.emit(RadioEvent.Notice(protocol, NoticeKind.CONTACT_DROPPED, _contacts.value[gone]?.name ?: gone, gone))
+                scope.launch { runCatching { refreshContacts() } }
+            }
+            MC.PUSH_BINARY_RESPONSE -> if (f.size >= 6) _binaryReplies.emit(ByteBuffer.wrap(f, 2, 4).order(ByteOrder.LITTLE_ENDIAN).int to f.copyOfRange(6, f.size))
             MC.PUSH_SEND_CONFIRMED -> if (f.size >= 5) {
                 val ack = ByteBuffer.wrap(f, 1, 4).order(ByteOrder.LITTLE_ENDIAN).int
-                synchronized(ackToPacket) { ackToPacket.remove(ack) }?.let { _events.emit(RadioEvent.Ack(protocol, it, true)) }
+                synchronized(ackToPacket) { ackToPacket.remove(ack) }?.let {
+                    if (delivered.size > 2_000) delivered.clear()
+                    if (delivered.add(it)) _events.emit(RadioEvent.Ack(protocol, it, true))
+                }
             }
             MC.PUSH_ADVERT, MC.PUSH_PATH_UPDATED -> {
                 if (code == MC.PUSH_ADVERT && f.size >= 7) noteAdvert(MC.hex(f.copyOfRange(1, 7)), null)
@@ -218,22 +261,70 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
             val sep = m.text.indexOf(": ")
             val sender = if (sep in 1..32) m.text.substring(0, sep) else "?"
             val body = if (sep in 1..32) m.text.substring(sep + 2) else m.text
-            _incoming.emit(MeshPacket("mc-${m.channelIdx}-${m.timestamp}-${sender.hashCode()}", protocol, "name:$sender", sender, null, m.channelIdx, MeshPayload.Text(body), now))
+            _incoming.emit(MeshPacket("mc-${m.channelIdx}-${m.timestamp}-${sender.hashCode()}", protocol, "name:$sender", sender, null, m.channelIdx, MeshPayload.Text(body), now,
+                hops = m.hops, pathHashBytes = m.hashSize))
             if (m.pathLen != 0xFF || m.snr != null) _events.emit(RadioEvent.Heard(protocol, "name:$sender", m.snr, null, MC.hopCount(m.pathLen)))
         } else {
             val prefix = m.senderPrefixHex ?: return
             val contact = _contacts.value[prefix]
             when (m.txtType) {
-                MC.TXT_CLI_DATA -> _events.emit(RadioEvent.AdminReply(protocol, prefix, m.text))
+                MC.TXT_CLI_DATA -> { _cliReplies.emit(prefix to m.text); _events.emit(RadioEvent.AdminReply(protocol, prefix, m.text)) }
                 else -> {
                     // Room server posts are signed with the author's 4-byte key prefix: show who wrote them.
                     val author = m.authorPrefixHex?.let { a -> _contacts.value.values.firstOrNull { MC.hex(it.publicKey).startsWith(a) }?.name ?: "@$a" }
                     val name = if (author != null) "$author · ${contact?.name ?: "room"}" else contact?.name ?: prefix.take(4)
-                    _incoming.emit(MeshPacket("mc-$prefix-${m.timestamp}-${m.authorPrefixHex ?: ""}", protocol, prefix, name, _myId.value ?: "me", 0, MeshPayload.Text(m.text), now))
+                    _incoming.emit(MeshPacket("mc-$prefix-${m.timestamp}-${m.authorPrefixHex ?: ""}", protocol, prefix, name, _myId.value ?: "me", 0, MeshPayload.Text(m.text), now,
+                        hops = m.hops, pathHashBytes = m.hashSize))
                 }
             }
             _events.emit(RadioEvent.Heard(protocol, prefix, m.snr, null, MC.hopCount(m.pathLen)))
         }
+    }
+
+    /** Seconds since 1970 by this device's clock, or by the radio's when [useRadioClock] is on. */
+    private fun stamp(): Int = ((System.currentTimeMillis() / 1000) + if (useRadioClock) clockOffsetSec else 0L).toInt()
+
+    /** Remembers which delivery receipt (ack code in a RESP_SENT reply) belongs to which message. */
+    private fun expectAck(sent: ByteArray, id: String) {
+        if (sent.size < 6) return
+        val ack = ByteBuffer.wrap(sent, 2, 4).order(ByteOrder.LITTLE_ENDIAN).int
+        synchronized(ackToPacket) {
+            ackToPacket[ack] = id
+            while (ackToPacket.size > 400) ackToPacket.remove(ackToPacket.keys.first())
+        }
+    }
+    /** Waiting limits for receipts and answers (shortened in tests). */
+    @Volatile var ackMarginMs = 1_500L
+    @Volatile var minAckWaitMs = 4_000L
+    /** How long the radio expects a delivery receipt to take (RESP_SENT bytes 6–9), plus a margin. */
+    private fun waitFor(sent: ByteArray): Long {
+        val est = if (sent.size >= 10) ByteBuffer.wrap(sent, 6, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL else 0L
+        return (est + est / 5 + ackMarginMs).coerceIn(minAckWaitMs, 60_000)
+    }
+    private suspend fun waitDelivered(id: String, ms: Long): Boolean {
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) { if (id in delivered) return true; delay(250) }
+        return id in delivered
+    }
+
+    /**
+     * Waits for a direct message's receipt and tries again if none comes, as the MeshCore app does: up to 5 tries on a
+     * known path, 3 when flooding, the last one after forgetting the path so it floods. Marks it failed if none get through.
+     */
+    private suspend fun followUp(id: String, nodeId: String, key: ByteArray, text: String, ts: Int, first: ByteArray) {
+        var last = first
+        val flood = first.size > 1 && first[1].toInt() != 0
+        val tries = if (autoRetry) (if (flood) 3 else 5) else 1
+        for (n in 1 until tries) {
+            if (waitDelivered(id, waitFor(last))) return
+            if (n == tries - 1 && resetPathOnLastTry && !flood) runCatching { command(MC.resetPath(key)) }
+            val r = runCatching { command(MC.sendText(key, text, attempt = n, timestamp = ts)) }.getOrNull() ?: break
+            if (r[0].toInt() != MC.RESP_SENT) break
+            expectAck(r, id); last = r
+            airtime(text.toByteArray().size + 16)
+        }
+        if (!waitDelivered(id, waitFor(last))) _events.emit(RadioEvent.Ack(protocol, id, false, if (tries > 1) "No delivery receipt after $tries tries" else "No delivery receipt"))
+        if (resetPathOnLastTry && !flood && tries > 1) runCatching { refreshContacts() }
     }
 
     private fun publishNodes() {
@@ -316,15 +407,14 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
             airtime(text.toByteArray().size + 16)
             "mc-out-${System.nanoTime()}"
         } else {
-            val r = command(MC.sendText(prefixOf(toNodeId), text))
+            val key = prefixOf(toNodeId)
+            val ts = stamp()
+            val r = command(MC.sendText(key, text, timestamp = ts))
             check(r[0].toInt() == MC.RESP_SENT) { if (r[0].toInt() == MC.RESP_ERR) "Contact not found" else "Send failed" }
-            val ack = ByteBuffer.wrap(r, 2, 4).order(ByteOrder.LITTLE_ENDIAN).int
             val id = "mc-out-${System.nanoTime()}"
-            synchronized(ackToPacket) {
-                ackToPacket[ack] = id
-                while (ackToPacket.size > 200) ackToPacket.remove(ackToPacket.keys.first())
-            }
+            expectAck(r, id)
             airtime(text.toByteArray().size + 16)
+            scope.launch { followUp(id, toNodeId, key, text, ts, r) }
             id
         }
     }
@@ -362,8 +452,12 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     /** The app-wide display name, minus characters MeshCore names can't hold. */
     override suspend fun setOwnerName(longName: String, shortName: String): Result<Unit> = setName(longName.filter { it !in MC.NAME_FORBIDDEN })
 
+    /** Sets a preset's radio values, and its path hash size when it names one and the firmware has the setting. */
     suspend fun applyPreset(p: MeshCoreRadioPreset, txPowerDbm: Int): Result<Unit> =
-        setRadio(p.frequencyKhz, (p.bandwidthKhz * 1000).toInt(), p.spreadingFactor, p.codingRate, txPowerDbm).onSuccess { presetForAirtime = LoRaAirtime.forMeshCore(p) }
+        setRadio(p.frequencyKhz, (p.bandwidthKhz * 1000).toInt(), p.spreadingFactor, p.codingRate, txPowerDbm).mapCatching {
+            presetForAirtime = LoRaAirtime.forMeshCore(p)
+            p.pathHashBytes?.let { b -> if (firmware >= 10 && _settings.value.device?.pathHashMode != b - 1) setPathHashMode(b - 1).getOrThrow() }
+        }
 
     // ------------------------------------------------------------------ settings
 
@@ -376,7 +470,9 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     )
     /** Radio options only the command line reaches (firmware 1.14+); null where the radio didn't answer. */
     data class Advanced(val cad: Boolean? = null, val rxBoost: Boolean? = null, val interferenceThreshold: Int? = null, val agcResetSec: Int? = null,
-                        val floodTxDelay: Float? = null, val directTxDelay: Float? = null)
+                        val floodTxDelay: Float? = null, val directTxDelay: Float? = null,
+                        /** Boards with a front-end module (Heltec V4, Wio Tracker L1 1W…): its receive amplifier and transmit gain. */
+                        val femRxGain: Boolean? = null, val femTxGain: Boolean? = null)
     /** Wi-Fi settings on MeshCore's Wi-Fi companion builds (null on Bluetooth and USB builds). */
     data class Wifi(val ssid: String, val enabled: Boolean, val status: String, val ip: String)
     private val _settings = MutableStateFlow(Settings())
@@ -403,7 +499,11 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         if (firmware >= 9) runCatching { MC.parseRepeatFreqs(command(MC.getAllowedRepeatFreqs())) }.getOrNull()?.let { v -> put { it.copy(repeatFreqs = v) } }
         runCatching { command(MC.battery()) } // stored by onFrame
         runCatching { command(MC.getDeviceTime()) }.getOrNull()?.let { r ->
-            if (r.size >= 5 && r[0].toInt() == MC.RESP_CURR_TIME) put { it.copy(clockSec = ByteBuffer.wrap(r, 1, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL) }
+            if (r.size >= 5 && r[0].toInt() == MC.RESP_CURR_TIME) {
+                val c = ByteBuffer.wrap(r, 1, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL
+                clockOffsetSec = c - System.currentTimeMillis() / 1000
+                put { it.copy(clockSec = c) }
+            }
         }
         var stats = MC.Stats(); var any = false
         for (t in listOf(MC.STATS_CORE, MC.STATS_RADIO, MC.STATS_PACKETS)) runCatching { MC.parseStats(command(MC.getStats(t), 3_000), stats) }.getOrNull()?.let { stats = it; any = true }
@@ -417,7 +517,8 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
             val adv = Advanced(
                 cad = cliValue("get cad")?.let { it == "on" }, rxBoost = cliValue("get radio.rxgain")?.let { it == "on" },
                 interferenceThreshold = cliValue("get int.thresh")?.toIntOrNull(), agcResetSec = cliValue("get agc.reset.interval")?.toIntOrNull(),
-                floodTxDelay = cliValue("get txdelay")?.toFloatOrNull(), directTxDelay = cliValue("get direct.txdelay")?.toFloatOrNull())
+                floodTxDelay = cliValue("get txdelay")?.toFloatOrNull(), directTxDelay = cliValue("get direct.txdelay")?.toFloatOrNull(),
+                femRxGain = cliValue("get radio.fem.rxgain")?.let { it == "on" }, femTxGain = cliValue("get radio.fem.txgain")?.let { it == "on" })
             if (adv != Advanced()) put { it.copy(advanced = adv) }
         }
         return _settings.value
@@ -456,6 +557,17 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         cliSet("set agc.reset.interval $sec", "Gain reset interval")
         _settings.update { it.copy(advanced = (it.advanced ?: Advanced()).copy(agcResetSec = sec / 4 * 4)) }
     }
+    /** The receive amplifier (LNA) in the board's front-end module. */
+    suspend fun setFemRxGain(on: Boolean): Result<Unit> = runCatching {
+        cliSet("set radio.fem.rxgain ${if (on) "on" else "off"}", "Front-end receive gain")
+        _settings.update { it.copy(advanced = (it.advanced ?: Advanced()).copy(femRxGain = on)) }
+    }
+    /** The transmit gain stage in the board's front-end module. */
+    suspend fun setFemTxGain(on: Boolean): Result<Unit> = runCatching {
+        cliSet("set radio.fem.txgain ${if (on) "on" else "off"}", "Front-end transmit gain")
+        _settings.update { it.copy(advanced = (it.advanced ?: Advanced()).copy(femTxGain = on)) }
+    }
+
     /** Random delay factors (0–2) before relaying flood and direct packets. Firmware 1.14+. */
     suspend fun setTxDelays(flood: Float, direct: Float): Result<Unit> = runCatching {
         require(flood in 0f..2f && direct in 0f..2f) { "Send delays are 0 to 2" }
@@ -544,6 +656,7 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         val r = command(MC.setTime())
         check(r[0].toInt() == MC.RESP_OK || (r[0].toInt() == MC.RESP_ERR && r.getOrNull(1)?.toInt() == 6)) { MC.errorText(r, "Clock") }
         _settings.update { it.copy(clockSec = System.currentTimeMillis() / 1000) }
+        clockOffsetSec = 0
     }
 
     /** Hours from UTC for the clock on the radio's screen (firmware 1.14+ command line). */
@@ -648,39 +761,111 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     // ------------------------------------------------------------------ config backup
 
     /** Name, radio settings, power and channels as JSON, to back up or copy to another radio. [region] is the app's flood scope. */
-    fun exportConfig(region: String?): String {
-        val me = selfInfo.value ?: error("Not connected yet")
-        val o = org.json.JSONObject().put("format", "highbridge-meshcore-config").put("v", 1)
-            .put("name", me.name).put("freq_khz", me.freqKhz).put("bw_hz", me.bwHz).put("sf", me.sf).put("cr", me.cr).put("tx_power_dbm", me.txPower)
-        if (me.lat != 0.0 || me.lon != 0.0) o.put("lat", me.lat).put("lon", me.lon)
-        if (!region.isNullOrBlank()) o.put("region", region)
-        val chans = org.json.JSONArray()
-        synchronized(channelInfo) { channelInfo.values.filter { it.name.isNotBlank() } }.forEach { c ->
-            chans.put(org.json.JSONObject().put("idx", c.idx).put("name", c.name).put("secret_hex", MC.hex(c.secret)))
-        }
-        return o.put("channels", chans).toString(2)
+    /** What a backup holds. The private key and contacts are off unless asked for: a file with the key can impersonate this radio. */
+    enum class BackupPart(val label: String) {
+        NAME("Name"), RADIO("Radio settings"), POSITION("Position"), OTHER("Sharing, receipts and path hash size"),
+        AUTO_ADD("Automatic contact adding"), CHANNELS("Channels"), REGION("Region"), CONTACTS("Contacts"), PRIVATE_KEY("Identity (private key)");
+        companion object { val DEFAULT = setOf(NAME, RADIO, OTHER, AUTO_ADD, CHANNELS, REGION) }
     }
 
-    /** Applies a config made by [exportConfig]. Returns the region it named, if any, so the app can apply that too. */
-    suspend fun importConfig(json: String, includePosition: Boolean = false): Result<String?> = runCatching {
+    fun exportConfig(region: String?, parts: Set<BackupPart> = BackupPart.DEFAULT, privateKey: ByteArray? = null): String {
+        val me = selfInfo.value ?: error("Not connected yet")
+        val st = _settings.value
+        val o = org.json.JSONObject().put("format", "highbridge-meshcore-config").put("v", 2)
+        if (BackupPart.NAME in parts) o.put("name", me.name)
+        if (BackupPart.RADIO in parts) o.put("freq_khz", me.freqKhz).put("bw_hz", me.bwHz).put("sf", me.sf).put("cr", me.cr).put("tx_power_dbm", me.txPower)
+        if (BackupPart.POSITION in parts && (me.lat != 0.0 || me.lon != 0.0)) o.put("lat", me.lat).put("lon", me.lon).put("advert_loc", me.advertLocShare)
+        if (BackupPart.OTHER in parts) {
+            o.put("manual_add", me.manualAddContacts).put("telemetry_base", me.telemetryBase).put("telemetry_loc", me.telemetryLoc)
+                .put("telemetry_env", me.telemetryEnv).put("multi_acks", me.multiAcks)
+            st.device?.pathHashMode?.let { o.put("path_hash_mode", it) }
+        }
+        if (BackupPart.AUTO_ADD in parts) st.autoAdd?.let { o.put("autoadd_config", it.config).put("autoadd_max_hops", it.maxHops) }
+        if (BackupPart.REGION in parts && !region.isNullOrBlank()) o.put("region", region)
+        if (BackupPart.CHANNELS in parts) {
+            val chans = org.json.JSONArray()
+            synchronized(channelInfo) { channelInfo.values.filter { it.name.isNotBlank() } }.forEach { c ->
+                chans.put(org.json.JSONObject().put("idx", c.idx).put("name", c.name).put("secret_hex", MC.hex(c.secret)))
+            }
+            o.put("channels", chans)
+        }
+        if (BackupPart.CONTACTS in parts) {
+            val list = org.json.JSONArray()
+            _contacts.value.values.forEach { c ->
+                list.put(org.json.JSONObject().put("public_key", MC.hex(c.publicKey)).put("name", c.name).put("type", c.type).put("flags", c.flags)
+                    .put("lat", c.lat).put("lon", c.lon).put("last_advert", c.lastAdvert))
+            }
+            o.put("contacts", list)
+        }
+        if (BackupPart.PRIVATE_KEY in parts && privateKey != null) o.put("private_key_hex", MC.hex(privateKey))
+        return o.toString(2)
+    }
+
+    /** The parts a backup file holds, so the app can ask which to load. */
+    fun backupParts(json: String): Set<BackupPart> = runCatching {
+        val o = org.json.JSONObject(json)
+        buildSet {
+            if (o.has("name")) add(BackupPart.NAME); if (o.has("freq_khz")) add(BackupPart.RADIO); if (o.has("lat")) add(BackupPart.POSITION)
+            if (o.has("manual_add") || o.has("path_hash_mode")) add(BackupPart.OTHER); if (o.has("autoadd_config")) add(BackupPart.AUTO_ADD)
+            if (o.has("channels")) add(BackupPart.CHANNELS); if (o.has("region")) add(BackupPart.REGION)
+            if (o.has("contacts")) add(BackupPart.CONTACTS); if (o.has("private_key_hex")) add(BackupPart.PRIVATE_KEY)
+        }
+    }.getOrDefault(emptySet())
+
+    /**
+     * Applies a config made by [exportConfig] (only the [parts] asked for). Returns the region it named, if any, so the app
+     * can apply that too. Loading a private key restarts nothing, but the radio takes on that identity.
+     */
+    suspend fun importConfig(json: String, includePosition: Boolean = false, parts: Set<BackupPart>? = null): Result<String?> = runCatching {
         val o = org.json.JSONObject(json)
         require(o.optString("format") == "highbridge-meshcore-config") { "That isn't a Highbridge MeshCore config file" }
-        o.optString("name").takeIf { it.isNotBlank() }?.let { ok(command(MC.setAdvertName(it)), "Name") }
-        if (o.has("freq_khz")) setRadio(o.getInt("freq_khz"), o.getInt("bw_hz"), o.getInt("sf"), o.getInt("cr"), null).getOrThrow()
-        if (o.has("tx_power_dbm")) ok(command(MC.setTxPower(o.getInt("tx_power_dbm").coerceIn(-9, selfInfo.value?.maxTxPower?.takeIf { it > 0 } ?: 22))), "Transmit power")
-        if (includePosition && o.has("lat")) command(MC.setLatLon(o.getDouble("lat"), o.getDouble("lon")))
-        val chans = o.optJSONArray("channels") ?: org.json.JSONArray()
-        for (i in 0 until chans.length()) {
-            val c = chans.getJSONObject(i)
-            val idx = c.getInt("idx"); if (idx >= maxChannels) continue
-            ok(command(MC.setChannel(idx, c.getString("name"), MC.unhex(c.getString("secret_hex")))), "Channel ${c.getString("name")}")
+        fun want(p: BackupPart) = parts?.contains(p) ?: (p != BackupPart.PRIVATE_KEY && p != BackupPart.CONTACTS && (p != BackupPart.POSITION || includePosition))
+        if (want(BackupPart.NAME)) o.optString("name").takeIf { it.isNotBlank() }?.let { ok(command(MC.setAdvertName(it)), "Name") }
+        if (want(BackupPart.RADIO) && o.has("freq_khz")) {
+            setRadio(o.getInt("freq_khz"), o.getInt("bw_hz"), o.getInt("sf"), o.getInt("cr"), null).getOrThrow()
+            if (o.has("tx_power_dbm")) ok(command(MC.setTxPower(o.getInt("tx_power_dbm").coerceIn(-9, selfInfo.value?.maxTxPower?.takeIf { it > 0 } ?: 22))), "Transmit power")
         }
-        refreshChannels(); refreshSelf()
-        o.optString("region").takeIf { it.isNotBlank() }
+        if (want(BackupPart.POSITION) && o.has("lat")) {
+            command(MC.setLatLon(o.getDouble("lat"), o.getDouble("lon")))
+            if (o.has("advert_loc")) setOtherParams(advertLocShare = o.getBoolean("advert_loc")).getOrThrow()
+        }
+        if (want(BackupPart.OTHER) && o.has("manual_add")) {
+            setOtherParams(manualAddContacts = o.getBoolean("manual_add"), telemetryBase = o.optInt("telemetry_base"), telemetryLoc = o.optInt("telemetry_loc"),
+                telemetryEnv = o.optInt("telemetry_env"), multiAcks = o.optInt("multi_acks")).getOrThrow()
+        }
+        if (want(BackupPart.OTHER) && o.has("path_hash_mode") && firmware >= 10) setPathHashMode(o.getInt("path_hash_mode")).getOrThrow()
+        if (want(BackupPart.AUTO_ADD) && o.has("autoadd_config")) setAutoAdd(o.getInt("autoadd_config"), o.optInt("autoadd_max_hops")).getOrThrow()
+        if (want(BackupPart.CHANNELS)) {
+            val chans = o.optJSONArray("channels") ?: org.json.JSONArray()
+            for (i in 0 until chans.length()) {
+                val c = chans.getJSONObject(i)
+                val idx = c.getInt("idx"); if (idx >= maxChannels) continue
+                ok(command(MC.setChannel(idx, c.getString("name"), MC.unhex(c.getString("secret_hex")))), "Channel ${c.getString("name")}")
+            }
+        }
+        if (want(BackupPart.CONTACTS)) {
+            val list = o.optJSONArray("contacts") ?: org.json.JSONArray()
+            for (i in 0 until list.length()) {
+                val c = list.getJSONObject(i)
+                val key = MC.unhex(c.getString("public_key")).takeIf { it.size == MC.PUB_KEY_SIZE } ?: continue
+                val contact = MC.Contact(key, c.optInt("type", MC.ADV_TYPE_CHAT), c.optInt("flags"), 0xFF, ByteArray(MC.MAX_PATH_SIZE),
+                    c.optString("name").take(31), c.optInt("last_advert"), c.optDouble("lat", 0.0), c.optDouble("lon", 0.0))
+                runCatching { command(MC.updateContactHops(contact, null)) }
+            }
+            refreshContacts()
+        }
+        if (want(BackupPart.PRIVATE_KEY) && o.has("private_key_hex")) importPrivateKey(MC.unhex(o.getString("private_key_hex"))).getOrThrow()
+        refreshChannels(); refreshSelf(); runCatching { loadSettings() }
+        o.optString("region").takeIf { it.isNotBlank() && want(BackupPart.REGION) }
     }
 
     /** Your own contact as a link the MeshCore app and Highbridge can import. */
     fun myContactUri(): String? = selfInfo.value?.let { MC.contactUri(it.name, it.publicKey, 1) }
+
+    /** How the radio is attached ("USB", "Wi-Fi" or "Bluetooth") and the link's name. */
+    val connectedBy: String get() = "${link.transport} · ${link.name}"
+    /** Channels in use on the radio. */
+    fun channelsUsed(): Int = synchronized(channelInfo) { channelInfo.values.count { it.name.isNotBlank() } }
 
     /** Adds a contact from a meshcore://contact/add link (it floods until a path is learned). */
     suspend fun importContact(uri: String): Result<String> = runCatching {
@@ -693,7 +878,60 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     private fun sent(r: ByteArray, what: String) = check(r.isNotEmpty() && r[0].toInt() == MC.RESP_SENT) { MC.errorText(r, what) }
     suspend fun login(id: String, password: String) = runCatching { command(MC.login(prefixOf(id), password)).also { sent(it, "Login") } }
     suspend fun requestStatus(id: String) = runCatching { command(MC.statusRequest(prefixOf(id))).also { sent(it, "Status") } }
-    suspend fun remoteCli(id: String, cmd: String) = runCatching { command(MC.remoteCli(prefixOf(id).copyOf(6), cmd)).also { sent(it, "Command") } }
+    suspend fun remoteCli(id: String, cmd: String) = runCatching { command(MC.remoteCli(prefixOf(id).copyOf(6), cmd, remoteStamp())).also { sent(it, "Command") } }
+
+    /** A timestamp newer than the last one sent to a repeater: one that isn't is taken as a repeat and ignored. */
+    private fun remoteStamp(): Int = synchronized(tsLock) { maxOf(stamp(), lastRemoteTs + 1).also { lastRemoteTs = it } }
+
+    /**
+     * Runs one command on a repeater, room server or sensor you're logged in to and returns its answer, or null if none
+     * came back in time. One at a time, so each answer is matched to its question.
+     */
+    suspend fun remoteAsk(id: String, cmd: String): String? = remoteLock.withLock {
+        val key = prefixOf(id); val prefix = MC.hex(key, 6)
+        coroutineScope {
+            val answer = async(start = CoroutineStart.UNDISPATCHED) { _cliReplies.first { it.first == prefix }.second }
+            val r = runCatching { command(MC.remoteCli(key.copyOf(6), cmd, remoteStamp())) }.getOrElse { answer.cancel(); throw it }
+            if (r[0].toInt() != MC.RESP_SENT) { answer.cancel(); error(MC.errorText(r, "Command")) }
+            val got = withTimeoutOrNull(waitFor(r) + minAckWaitMs) { answer.await() }
+            if (got == null) answer.cancel()
+            got
+        }
+    }
+
+    /** "get x" on a repeater: the value after "> ", or null if it didn't answer or doesn't have that setting. */
+    suspend fun remoteGet(id: String, name: String): String? = remoteAsk(id, "get $name")?.trim()
+        ?.takeIf { it.startsWith(">") }?.removePrefix(">")?.trim()
+
+    /** "set x y" on a repeater; fails with the repeater's own words when it refuses. */
+    suspend fun remoteSet(id: String, command: String, what: String): Result<String> = runCatching {
+        val r = remoteAsk(id, command)?.trim() ?: error("$what: no answer. Log in again, or try once more.")
+        check(!r.startsWith("Err", true) && !r.startsWith("unknown", true) && !r.startsWith("Unknown", true)) { "$what: $r" }
+        r
+    }
+
+    /** Sends a binary request (status, access list…) and waits for its answer. */
+    private suspend fun binaryAsk(id: String, data: ByteArray): ByteArray? = remoteLock.withLock {
+        val key = prefixOf(id)
+        coroutineScope {
+            val r = command(MC.binaryRequest(key, data))
+            check(r[0].toInt() == MC.RESP_SENT && r.size >= 6) { MC.errorText(r, "Request") }
+            val tag = ByteBuffer.wrap(r, 2, 4).order(ByteOrder.LITTLE_ENDIAN).int
+            withTimeoutOrNull(waitFor(r) + minAckWaitMs) { _binaryReplies.first { it.first == tag }.second }
+        }
+    }
+
+    /** Who may log in to a repeater or room server (admins only): key prefix and role (1 read only, 2 read and write, 3 admin). */
+    suspend fun accessList(id: String): Result<List<Pair<String, Int>>> = runCatching {
+        val rnd = ByteArray(4).also { java.util.Random().nextBytes(it) }
+        val d = binaryAsk(id, byteArrayOf(MC.REQ_ACCESS_LIST.toByte(), 0, 0) + rnd) ?: error("No answer. Only admins can read the access list.")
+        MC.parseAccessList(d)
+    }
+
+    /** Repeaters this repeater hears directly, newest first. */
+    suspend fun neighbours(id: String): Result<List<MC.Neighbour>> = runCatching {
+        MC.parseNeighbours(remoteAsk(id, "neighbors") ?: error("No answer from the repeater"))
+    }
     suspend fun localCli(cmd: String): Result<String> = runCatching {
         val r = command(MC.localCli(cmd))
         if (r[0].toInt() == MC.RESP_CLI_REPLY) String(r, 1, r.size - 1) else "Not supported by this firmware"
@@ -715,5 +953,15 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         refreshContacts()
     }
     suspend fun removeContact(id: String) = runCatching { ok(command(MC.removeContact(prefixOf(id))), "Remove contact"); refreshContacts() }
+
+    /** Deletes contacts from the radio: every one, or all but favorites. Returns how many went. */
+    suspend fun purgeContacts(keepFavorites: Boolean): Result<Int> = runCatching {
+        var n = 0
+        _contacts.value.values.filter { !keepFavorites || it.flags and MC.CONTACT_FAVORITE == 0 }.forEach { c ->
+            if (runCatching { command(MC.removeContact(c.publicKey)) }.getOrNull()?.get(0)?.toInt() == MC.RESP_OK) n++
+        }
+        refreshContacts()
+        n
+    }
     suspend fun reboot() = runCatching { link.send(MC.reboot()) }
 }
