@@ -120,6 +120,21 @@ private fun SideRail(hub: Hub, nav: Nav) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(c))
             }
         }
+        // Each connected radio's battery, under the dots.
+        val radiosNow by hub.radios.collectAsState()
+        val bat by hub.battery.states.collectAsState()
+        Column(Modifier.padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            radiosNow.forEach { (p, r) ->
+                val me by r.myNodeId.collectAsState()
+                bat["${p.name}:$me"]?.let { b ->
+                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(protocolColor(p))); Spacer(Modifier.width(3.dp))
+                        org.highbridge.app.ui.BatteryGlyph(b, width = 22.dp)
+                        b.percent?.let { RawText(" $it%", fontSize = 10.sp) }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -99,6 +99,8 @@ object Tiles {
     val version = MutableStateFlow(0)
     var cacheDir: File = File(System.getProperty("java.io.tmpdir"), "highbridge-tiles")
     var userAgent = "Highbridge-desktop (+https://github.com/Kabifff/Highbridge)"
+    /** Saving power: use saved tiles however old they are, instead of downloading fresh ones. */
+    @Volatile var keepOld = false
     @Volatile var style: TileStyle = TileStyles.ALL.first()
         set(v) { if (v != field) { field = v; synchronized(mem) { mem.clear() }; failed.clear(); version.value++ } }
 
@@ -112,7 +114,7 @@ object Tiles {
             try {
                 limit.withPermit {
                     val f = File(cacheDir, "$key.png")
-                    val bytes = if (f.isFile && f.lastModified() > System.currentTimeMillis() - 30L * 86_400_000) f.readBytes() else {
+                    val bytes = if (f.isFile && (keepOld || f.lastModified() > System.currentTimeMillis() - 30L * 86_400_000)) f.readBytes() else {
                         val req = HttpRequest.newBuilder(URI(st.url(z, x, y)))
                             .header("User-Agent", userAgent).timeout(Duration.ofSeconds(20)).build()
                         val resp = http.send(req, HttpResponse.BodyHandlers.ofByteArray())

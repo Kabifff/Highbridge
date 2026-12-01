@@ -198,6 +198,10 @@ fun SettingsScreen() {
                     Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(power == pr, { p.setPowerProfile(pr) }); Column { Text(pr.title); Text(pr.summary, fontSize = 12.sp) } }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(tr("Switch to Ultra-Low Power below 20% battery"), Modifier.weight(1f)); Switch(auto, { p.setAutoLowBattery(it) }) }
+                val follow by p.followBatterySaver.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(tr("Use Ultra-Low Power while Android's battery saver is on"), Modifier.weight(1f)); Switch(follow, { p.setFollowBatterySaver(it) }) }
+                Text(tr("Ultra-Low Power also checks MeshCore radios' batteries every 5 minutes instead of every minute. Power plans for the radios themselves are in each radio's settings."),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             HbCard {
                 Text(tr("Appearance"), fontWeight = FontWeight.Bold)
@@ -252,6 +256,17 @@ fun SettingsScreen() {
                     Button(enabled = backupPw.length >= 8, onClick = { exportDoc.launch("highbridge-backup.hbk") }) { Text(tr("Back up")) }
                     OutlinedButton(enabled = backupPw.length >= 8, onClick = { importDoc.launch(arrayOf("*/*")) }) { Text(tr("Restore")) }
                 }
+            }
+            SectionLabel(tr("Updates"), Modifier.padding(0.dp))
+            run {
+                val up = app.updater
+                val ust by up.state.collectAsState()
+                val us by app.prefs.updateSettings.collectAsState()
+                org.highbridge.app.ui.UpdatePanel(up.current, ust, us, onSettings = { up.setSettings(it) }, onCheck = { up.check() },
+                    onInstall = { remember -> ((ust as? org.highbridge.app.update.UpdateState.Available)?.release ?: (ust as? org.highbridge.app.update.UpdateState.Ready)?.release)?.let { up.install(it, remember) } },
+                    onSkip = { up.skip(it) },
+                    anyNetworkLabel = tr("Also use mobile data (otherwise Wi-Fi only)"),
+                    installNote = tr("The first time, Android asks you to allow Highbridge to install apps. On Android 12 and later, updates then install without another question; older versions show Android's install screen."))
             }
             SectionLabel(tr("About"), Modifier.padding(0.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

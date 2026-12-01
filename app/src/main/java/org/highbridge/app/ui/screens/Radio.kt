@@ -120,6 +120,7 @@ fun RadioScreen() {
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { HbHeader(tr("Radio & region"), radios.values.joinToString(" · ") { it.deviceInfo.value ?: it.protocol.shortTag }.ifBlank { "No radio connected" }) }
+        item { RadioBatteries(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
         item {
             Column(Modifier.padding(20.dp, 16.dp, 20.dp, 0.dp)) {
                 HbCard {
@@ -360,7 +361,10 @@ fun ConnectScreen() {
                 val dev by r.deviceInfo.collectAsState()
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ProtocolBadge(r.protocol)
-                    Column(Modifier.weight(1f)) { Text(dev ?: r.protocol.name, fontWeight = FontWeight.Bold); Text(if (st is ConnectionState.Connected) "Connected" else st.toString(), fontSize = 12.sp) }
+                    Column(Modifier.weight(1f)) {
+                        Text(dev ?: r.protocol.name, fontWeight = FontWeight.Bold); Text(if (st is ConnectionState.Connected) tr("Connected") else st.toString(), fontSize = 12.sp)
+                        RadioBatteries(only = r.protocol)
+                    }
                     TextButton(onClick = { scope.launch { app.radios.disconnect(r.protocol) } }) { Text(tr("Disconnect")) }
                 }
             }
@@ -518,5 +522,30 @@ private fun McConfigBackup() {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { save.launch("meshcore-config.json") }) { Text(tr("Export")) }
         OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text(tr("Import")) }
+    }
+}
+
+/** A battery graphic for each connected radio (or just [only]); tap one for details and settings. */
+@Composable
+fun RadioBatteries(modifier: Modifier = Modifier, only: ProtocolType? = null) {
+    val app = HighbridgeApp.instance
+    val radios by app.radios.radios.collectAsState()
+    val states by app.radios.battery.states.collectAsState()
+    var open by remember { mutableStateOf<Pair<String, String>?>(null) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        radios.values.filter { only == null || it.protocol == only }.forEach { r ->
+            val me by r.myNodeId.collectAsState()
+            val key = "${r.protocol.name}:$me"
+            states[key]?.let { s ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (only == null) { ProtocolBadge(r.protocol); androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp)) }
+                    org.highbridge.app.ui.BatteryBadge(s, onClick = { open = key to (r.deviceInfo.value ?: r.protocol.name) })
+                }
+            }
+        }
+    }
+    open?.let { (key, name) ->
+        org.highbridge.app.ui.BatterySettingsDialog(name, states[key], app.radios.battery.settings(key),
+            onSave = { app.radios.battery.setSettings(key, it) }, onDismiss = { open = null })
     }
 }

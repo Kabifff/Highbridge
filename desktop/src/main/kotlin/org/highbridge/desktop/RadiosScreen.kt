@@ -32,6 +32,7 @@ fun RadiosScreen(hub: Hub, nav: Nav) {
     val states by hub.states.collectAsState()
     val busy by hub.busy.collectAsState()
     val reconnecting by hub.reconnecting.collectAsState()
+    var batteryFor by remember { mutableStateOf<Pair<String, String>?>(null) }
     val settings by hub.store.settings.collectAsState()
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
@@ -40,6 +41,10 @@ fun RadiosScreen(hub: Hub, nav: Nav) {
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Radios", "Connect Meshtastic and MeshCore radios with USB, Bluetooth or Wi-Fi. You can use several at once.")
         ScrollPage {
+            batteryFor?.let { (key, name) ->
+                org.highbridge.app.ui.BatterySettingsDialog(name, hub.battery.states.value[key], hub.battery.settings(key),
+                    onSave = { hub.battery.setSettings(key, it) }, onDismiss = { batteryFor = null })
+            }
             if (radios.isNotEmpty()) SectionCard("Connected") {
                 radios.forEach { (p, r) ->
                     val st = states[p]
@@ -56,6 +61,9 @@ fun RadiosScreen(hub: Hub, nav: Nav) {
                                 else -> "Disconnected"
                             }, style = MaterialTheme.typography.bodySmall)
                             info?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            val me by r.myNodeId.collectAsState()
+                            val bat by hub.battery.states.collectAsState()
+                            bat["${p.name}:$me"]?.let { b -> org.highbridge.app.ui.BatteryBadge(b, Modifier.padding(top = 4.dp), onClick = { batteryFor = "${p.name}:$me" to Hub.label(p) }) }
                         }
                         if (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE)
                             TextButton(onClick = { nav.radioSettings = p to null }) { Icon(Icons.Default.Tune, null); Spacer(Modifier.width(6.dp)); Text("Settings") }

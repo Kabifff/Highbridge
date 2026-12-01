@@ -60,6 +60,11 @@ fun MeshCoreSettingsScreen() {
                 savedRegion = region,
                 onRegion = { app.prefs.setMcRegion(it) },
             )
+            val guardOn by app.prefs.radioGuard.collectAsState(); val guardPct by app.prefs.radioGuardPct.collectAsState()
+            SectionLabel(tr("Power saving"))
+            HbCard(Modifier.padding(16.dp, 4.dp)) {
+                org.highbridge.app.ui.RadioPowerPanel(mc, { t, ok -> ctx.toast(t, long = !ok) }, guardOn, guardPct) { on, pct -> app.prefs.setRadioGuard(on, pct) }
+            }
             Spacer(Modifier.height(24.dp))
         }
     }

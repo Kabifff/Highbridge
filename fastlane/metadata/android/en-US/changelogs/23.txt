@@ -1,0 +1,1 @@
+React with any emoji, with search and skin tones. @mentions with name suggestions. Traceroute from any message. A battery for each radio shows its power source, a corrected charge level and time to full. Power plans for Meshtastic and MeshCore radios, plus an automatic low-battery switch. Battery saver turns down location updates.

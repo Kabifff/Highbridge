@@ -149,6 +149,16 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
         hub.markRead(conv)
     }
 
+    var pickEmojiFor by remember { mutableStateOf<ChatMsg?>(null) }
+    fun react(m: ChatMsg, e: String) {
+        hub.store.updateSettings { it.copy(recentEmoji = org.highbridge.app.ui.pushRecentEmoji(it.recentEmoji, e)) }
+        scope.launch { error = hub.sendReaction(conv, m.id, e) }
+    }
+    pickEmojiFor?.let { m ->
+        org.highbridge.app.ui.EmojiPickerDialog(settings.recentEmoji, onPick = { e -> pickEmojiFor = null; react(m, e) }, onDismiss = { pickEmojiFor = null },
+            supported = { e -> e.version <= DesktopEmoji.maxVersion })
+    }
+
     fun send(textOverride: String? = null) {
         val text = textOverride ?: draft.text
         if (text.isBlank()) return
@@ -207,9 +217,19 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(vertical = 12.dp)) {
                     items(shownList, key = { it.id + it.timeMs }) { m ->
+                        val canTrace = !m.mine && m.fromId.isNotBlank() && (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE)
                         Bubble(m, conv.contains(":ch:"), m.replyTo?.let { r -> list.firstOrNull { it.id == r } }, canSend = radio != null,
+                            quickEmoji = (settings.recentEmoji + REACTIONS).distinct().take(6),
                             onReply = { replyTo = m },
-                            onReact = { e -> scope.launch { error = hub.sendReaction(conv, m.id, e) } },
+                            onReact = { e -> react(m, e) },
+                            onMoreEmoji = { pickEmojiFor = m },
+                            onMention = if (!m.mine && conv.contains(":ch:") && radio != null) ({
+                                val t = org.highbridge.app.ui.Mentions.tag(m.fromName.substringBefore(" · ")) + draft.text
+                                draft = TextFieldValue(t, TextRange(t.length))
+                            }) else null,
+                            onTraceroute = if (canTrace && radio != null) ({
+                                scope.launch { error = radio.requestTraceroute(m.fromId).exceptionOrNull()?.message ?: tr("Traceroute sent. The route shows in the sender's details when it comes back.") }
+                            }) else null,
                             onResend = { scope.launch { error = hub.resend(conv, m.id) } },
                             onDelete = { hub.deleteMessage(conv, m.id) })
                     }
@@ -228,6 +248,10 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
         }
         if (quick && radio != null) Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             settings.quickReplies.forEach { q -> AssistChip(onClick = { send(q) }, label = { RawText(q) }) }
+        }
+        if (radio != null) {
+            val mentionNames = remember(nodes, p) { nodes.values.filter { it.protocol == p }.map { it.longName } }
+            org.highbridge.app.ui.MentionChips(draft.text, mentionNames, Modifier.padding(horizontal = 20.dp)) { t -> draft = TextFieldValue(t, TextRange(t.length)) }
         }
         if (settings.suggestions && radio != null) {
             val names = remember(nodes) { nodes.values.map { it.longName }.filter { it.isNotBlank() } }
@@ -273,7 +297,8 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
 private val REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 @Composable
-private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boolean, onReply: () -> Unit, onReact: (String) -> Unit, onResend: () -> Unit, onDelete: () -> Unit) {
+private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boolean, quickEmoji: List<String>, onReply: () -> Unit, onReact: (String) -> Unit,
+                   onMoreEmoji: () -> Unit, onMention: (() -> Unit)?, onTraceroute: (() -> Unit)?, onResend: () -> Unit, onDelete: () -> Unit) {
     val mine = m.mine
     var menu by remember { mutableStateOf(false) }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -322,9 +347,14 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
                     IconButton(onClick = { menu = true }, Modifier.size(22.dp)) { Icon(Icons.Default.MoreHoriz, "Message options", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
                         if (canSend) {
-                            Row(Modifier.padding(horizontal = 8.dp)) { REACTIONS.forEach { e -> TextButton(onClick = { menu = false; onReact(e) }, contentPadding = PaddingValues(4.dp)) { Text(e, fontSize = 18.sp) } } }
+                            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                quickEmoji.forEach { e -> TextButton(onClick = { menu = false; onReact(e) }, contentPadding = PaddingValues(4.dp)) { RawText(e, fontSize = 18.sp) } }
+                                TextButton(onClick = { menu = false; onMoreEmoji() }, contentPadding = PaddingValues(6.dp)) { Text("More…") }
+                            }
                             DropdownMenuItem(text = { Text("Reply") }, leadingIcon = { Icon(Icons.Default.Reply, null) }, onClick = { menu = false; onReply() })
+                            onMention?.let { f -> DropdownMenuItem(text = { RawText(tr("Mention") + " " + m.fromName.substringBefore(" · ")) }, leadingIcon = { Icon(Icons.Default.AlternateEmail, null) }, onClick = { menu = false; f() }) }
                         }
+                        onTraceroute?.let { f -> DropdownMenuItem(text = { RawText(tr("Traceroute to") + " " + m.fromName.substringBefore(" · ")) }, leadingIcon = { Icon(Icons.Default.Route, null) }, onClick = { menu = false; f() }) }
                         DropdownMenuItem(text = { Text("Copy text") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
                             onClick = { menu = false; clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)) })
                         DropdownMenuItem(text = { Text("Delete from this computer") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = { menu = false; onDelete() })
@@ -332,5 +362,17 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
                 }
             }
         }
+    }
+}
+
+/** Which emoji this PC's emoji font can draw: found by probing Segoe UI Emoji for one emoji from each Unicode emoji version. */
+object DesktopEmoji {
+    val maxVersion: Float by lazy {
+        runCatching {
+            val face = org.jetbrains.skia.FontMgr.default.matchFamilyStyle("Segoe UI Emoji", org.jetbrains.skia.FontStyle.NORMAL) ?: return@runCatching 99f
+            val singles = org.highbridge.app.ui.EmojiCatalog.all.filter { e -> e.emoji.codePoints().filter { it != 0xFE0F }.count() == 1L }
+            val versions = singles.map { it.version }.distinct().sortedDescending()
+            versions.firstOrNull { v -> singles.filter { it.version == v }.take(3).all { e -> face.getUTF32Glyph(e.emoji.codePointAt(0)) != 0.toShort() } } ?: 12f
+        }.getOrDefault(99f)
     }
 }

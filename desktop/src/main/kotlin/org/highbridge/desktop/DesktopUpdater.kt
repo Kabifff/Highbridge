@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kabifff and the Highbridge contributors
+package org.highbridge.desktop
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.highbridge.app.update.AppUpdater
+import org.highbridge.app.update.UpdateState
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** How this copy of Highbridge was installed, and where it keeps its data. */
+object Install {
+    /** The running Highbridge.exe (the packaged app's launcher sets jpackage.app-path). */
+    val exe: File? = System.getProperty("jpackage.app-path")?.let(::File)?.takeIf { it.isFile }
+
+    /**
+     * The portable edition's root folder (HighbridgePortable): set by its launcher, or found from the app's own place
+     * in the PortableApps.com layout (HighbridgePortable\App\Highbridge\Highbridge.exe).
+     */
+    val portableRoot: File? = System.getenv("HIGHBRIDGE_PORTABLE_ROOT")?.let(::File)?.takeIf { it.isDirectory }
+        ?: exe?.parentFile?.parentFile?.parentFile?.takeIf { File(it, "App/AppInfo/appinfo.ini").isFile }
+
+    val portable: Boolean get() = portableRoot != null
+
+    /** Settings and messages: the portable Data folder, or %APPDATA%\Highbridge. */
+    fun dataDir(): File = portableRoot?.let { File(it, "Data/settings") }
+        ?: System.getenv("APPDATA")?.let { File(it, "Highbridge") } ?: File(System.getProperty("user.home"), ".highbridge")
+
+    /** Map tiles, firmware and downloads: the portable Data folder, or %LOCALAPPDATA%\Highbridge. */
+    fun cacheDir(data: File): File = portableRoot?.let { File(it, "Data/cache") } ?: System.getenv("LOCALAPPDATA")?.let { File(it, "Highbridge") } ?: File(data, "cache")
+
+    /** Keeps native libraries the app unpacks inside the portable folder, so nothing is left on the PC. Call before anything loads them. */
+    fun preparePortable() {
+        val root = portableRoot ?: return
+        val native = File(root, "Data/cache/native").apply { mkdirs() }
+        System.setProperty("jSerialComm.library.path", native.absolutePath)
+        System.setProperty("jna.tmpdir", native.absolutePath)
+    }
+}
+
+/**
+ * Checks GitHub for a newer Highbridge and installs it with the owner's consent: the MSI for installed copies
+ * (Windows asks for administrator permission, as for any install), or the portable zip for the portable edition.
+ * Highbridge closes, the update goes in, and Highbridge starts again.
+ */
+class DesktopUpdater(private val store: Store, private val scope: CoroutineScope, private val saving: () -> Boolean, private val log: (String) -> Unit) {
+    private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val state: StateFlow<UpdateState> = _state
+    val current: String = AppInfo.version
+    private val dir = File(store.cacheDir, "updates")
+    private val assetName = if (Install.portable) "Highbridge-portable.zip" else "Highbridge-windows.msi"
+
+    val notHere: String? = when {
+        Install.exe == null -> "This copy runs from the source code, so it doesn't update itself. Pull the newest code instead."
+        !System.getProperty("os.name", "").startsWith("Windows") -> "Updates install on Windows only."
+        else -> null
+    }
+
+    init { notHere?.let { _state.value = UpdateState.NotHere(it) } }
+
+    fun settings(): AppUpdater.Settings = AppUpdater.Settings.decode(store.settings.value.updates)
+    fun setSettings(s: AppUpdater.Settings) = store.updateSettings { it.copy(updates = s.encode()) }
+
+    fun start() {
+        AppUpdater.userAgent = "Highbridge-Windows/$current"
+        if (notHere != null) return
+        if (settings().cleanUp) cleanUp()
+        scope.launch {
+            delay(45_000)
+            while (true) {
+                val s = settings()
+                if (AppUpdater.due(s, System.currentTimeMillis()) && !saving() && (s.anyNetwork || !metered())) runCatching { check(manual = false) }
+                delay(60 * 60_000L)
+            }
+        }
+    }
+
+    fun check(manual: Boolean = true) {
+        if (notHere != null) return
+        scope.launch {
+            _state.value = UpdateState.Checking
+            runCatching { AppUpdater.latest() }.onSuccess { r ->
+                setSettings(settings().copy(lastCheckMs = System.currentTimeMillis()))
+                if (!AppUpdater.isNewer(r.version, current) || r.asset(assetName) == null) { _state.value = UpdateState.UpToDate(current); return@onSuccess }
+                _state.value = UpdateState.Available(r)
+                if (!manual && settings().skipped != r.version) {
+                    if (settings().installWithoutAsking) install(r) else log("Highbridge ${r.version} is available: Settings › Updates")
+                }
+            }.onFailure { _state.value = UpdateState.Failed(it.message ?: "Couldn't check for updates") }
+        }
+    }
+
+    fun skip(version: String) { setSettings(settings().copy(skipped = version)); _state.value = UpdateState.UpToDate(current) }
+
+    fun install(r: AppUpdater.Release, rememberConsent: Boolean = settings().installWithoutAsking) {
+        if (rememberConsent != settings().installWithoutAsking) setSettings(settings().copy(installWithoutAsking = rememberConsent))
+        scope.launch {
+            val asset = r.asset(assetName) ?: run { _state.value = UpdateState.Failed("This release has no $assetName"); return@launch }
+            if (!settings().anyNetwork && metered()) { _state.value = UpdateState.Failed("This connection is metered. Tick \"Also download on metered connections\" to update now."); return@launch }
+            runCatching {
+                _state.value = UpdateState.Downloading(r, 0f)
+                val file = AppUpdater.download(asset, dir) { _state.value = UpdateState.Downloading(r, it) }
+                _state.value = UpdateState.Installing(r)
+                launchInstaller(file)
+                log("Closing to install Highbridge ${r.version}")
+                delay(1_500)
+                store.flush()
+                kotlin.system.exitProcess(0)
+            }.onFailure { _state.value = UpdateState.Failed(it.message ?: "The update didn't download") }
+        }
+    }
+
+    /** Writes a small script that waits for Highbridge to close, installs the update, cleans up and starts Highbridge again. */
+    private fun launchInstaller(file: File) {
+        val pid = ProcessHandle.current().pid()
+        val clean = settings().cleanUp
+        val tmp = File(System.getProperty("java.io.tmpdir"))
+        if (Install.portable) {
+            val root = Install.portableRoot!!
+            val ps = File(tmp, "highbridge-update-${System.currentTimeMillis()}.ps1")
+            fun q(s: String) = "'" + s.replace("'", "''") + "'"
+            ps.writeText("""
+                |${'$'}ErrorActionPreference = 'Continue'
+                |while (Get-Process -Id $pid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }
+                |# The portable launcher closes right after Highbridge; wait for it too (up to 30 s) so it can be replaced.
+                |${'$'}launcher = ${q(File(root, "HighbridgePortable.exe").absolutePath)}
+                |for (${'$'}i = 0; ${'$'}i -lt 60 -and (Get-Process -Name HighbridgePortable -ErrorAction SilentlyContinue | Where-Object { ${'$'}_.Path -eq ${'$'}launcher }); ${'$'}i++) { Start-Sleep -Milliseconds 500 }
+                |${'$'}tmp = Join-Path ${'$'}env:TEMP 'highbridge-portable-update'
+                |Remove-Item -LiteralPath ${'$'}tmp -Recurse -Force -ErrorAction SilentlyContinue
+                |Expand-Archive -LiteralPath ${q(file.absolutePath)} -DestinationPath ${'$'}tmp -Force
+                |${'$'}new = Join-Path ${'$'}tmp 'HighbridgePortable'
+                |# The app folder is replaced exactly (old files go); the Data folder with your settings is left alone.
+                |robocopy (Join-Path ${'$'}new 'App') ${q(File(root, "App").absolutePath)} /MIR /R:3 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+                |robocopy (Join-Path ${'$'}new 'Other') ${q(File(root, "Other").absolutePath)} /MIR /R:3 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+                |Get-ChildItem -LiteralPath ${'$'}new -File | Copy-Item -Destination ${q(root.absolutePath)} -Force
+                |Remove-Item -LiteralPath ${'$'}tmp -Recurse -Force -ErrorAction SilentlyContinue
+                |${if (clean) "Remove-Item -LiteralPath ${q(file.absolutePath)} -Force -ErrorAction SilentlyContinue" else ""}
+                |Start-Process -FilePath ${q(File(root, "HighbridgePortable.exe").absolutePath)}
+                |Remove-Item -LiteralPath ${'$'}MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue
+                """.trimMargin())
+            ProcessBuilder("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", ps.absolutePath).start()
+        } else {
+            val exe = Install.exe!!.absolutePath
+            val cmd = File(tmp, "highbridge-update-${System.currentTimeMillis()}.cmd")
+            cmd.writeText(listOf(
+                "@echo off",
+                ":wait",
+                "tasklist /FI \"PID eq $pid\" 2>nul | find \"$pid\" >nul",
+                "if not errorlevel 1 ( timeout /t 1 /nobreak >nul & goto wait )",
+                // /passive shows a progress bar only; Windows asks for administrator permission first.
+                "msiexec /i \"${file.absolutePath}\" /passive /norestart",
+                "set RC=%errorlevel%",
+                "if %RC%==3010 set RC=0",
+                if (clean) "if %RC%==0 del /q \"${file.absolutePath}\"" else "rem keep the installer",
+                "start \"\" \"$exe\"",
+                "del \"%~f0\"",
+            ).joinToString("\r\n"))
+            ProcessBuilder("cmd.exe", "/c", "start", "\"Highbridge update\"", "/min", cmd.absolutePath).start()
+        }
+    }
+
+    /** After an update: the downloaded installer and old update scripts go. */
+    private fun cleanUp() = runCatching {
+        dir.listFiles()?.forEach { it.delete() }
+        File(System.getProperty("java.io.tmpdir")).listFiles { f -> f.name.startsWith("highbridge-update-") && f.lastModified() < System.currentTimeMillis() - 3_600_000 }?.forEach { it.delete() }
+    }
+
+    /** True when Windows marks this connection as metered (a phone hotspot, a capped plan). */
+    suspend fun metered(): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val p = ProcessBuilder("powershell.exe", "-NoProfile", "-Command",
+                "[void][Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime];" +
+                    "${'$'}p=[Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile();" +
+                    "if(${'$'}p){${'$'}p.GetConnectionCost().NetworkCostType}else{'None'}").redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText().trim()
+            p.waitFor(15, TimeUnit.SECONDS)
+            out.contains("Fixed") || out.contains("Variable")
+        }.getOrDefault(false)
+    }
+}

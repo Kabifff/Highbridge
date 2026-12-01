@@ -157,6 +157,14 @@ private fun MeshtasticSettings(
             OutlinedButton(onClick = { ask(Confirm("Restart node $target?") { mt.remoteAction(target, AdminMessage(reboot_seconds = 5)) }) }) { Text("Restart it") }
         }
     }
+    if (target == null && s.device != null) {
+        val app by hub.store.settings.collectAsState()
+        SectionCard("Power saving", "Plans that make this radio's battery last longer. Each shows exactly what it changes before it's applied.") {
+            org.highbridge.app.ui.RadioPowerPanel(mt, { t, ok -> done(if (ok) Result.success(Unit) else Result.failure(IllegalStateException(t)), if (ok) t else "Power plan", false) }, app.radioGuard, app.radioGuardPct) { on, pct ->
+                hub.store.updateSettings { it.copy(radioGuard = on, radioGuardPct = pct) }
+            }
+        }
+    }
     if (s.device == null && s.lora == null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp))
@@ -445,6 +453,11 @@ private fun MeshCoreSettings(
         savedRegion = settings.mcRegion,
         onRegion = { r -> hub.store.updateSettings { it.copy(mcRegion = r) } },
     )
+    SectionCard("Power saving", "Plans that make this radio's battery last longer.") {
+        org.highbridge.app.ui.RadioPowerPanel(mc, { t, ok -> show(listOf(ok to t)) }, settings.radioGuard, settings.radioGuardPct) { on, pct ->
+            hub.store.updateSettings { it.copy(radioGuard = on, radioGuardPct = pct) }
+        }
+    }
     SectionCard("Share your contact", "Others scan this in the MeshCore app or Highbridge to add you.") {
         var showQr by remember { mutableStateOf(false) }
         val link = mc.myContactUri()

@@ -76,6 +76,12 @@ fun MeshtasticSettingsScreen(target: String? = null) {
 
     LazyColumn {
         item { HbHeader(if (target == null) "Meshtastic settings" else "Remote admin", if (target == null) "Stored on your radio" else "Node $target, over the mesh", onBack = { nav.popBackStack() }) }
+        if (target == null) item {
+            val guardOn by app.prefs.radioGuard.collectAsState(); val guardPct by app.prefs.radioGuardPct.collectAsState()
+            Section(tr("Power saving")) {
+                org.highbridge.app.ui.RadioPowerPanel(mt, { t, ok -> ctx.toast(t, long = !ok) }, guardOn, guardPct) { on, pct -> app.prefs.setRadioGuard(on, pct) }
+            }
+        }
         if (target != null) item {
             Text("Settings arrive one section at a time over the mesh and can take a minute. This only works if that node lists your radio's public key " +
                 "as an admin key (its Settings › Security) or still uses a legacy \"admin\" channel.", Modifier.padding(20.dp, 4.dp), fontSize = 12.sp)

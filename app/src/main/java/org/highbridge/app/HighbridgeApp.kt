@@ -17,6 +17,7 @@ class HighbridgeApp : Application() {
     lateinit var radios: RadioManager; private set
     lateinit var location: LocationScheduler; private set
     lateinit var power: PowerProfileManager; private set
+    lateinit var updater: org.highbridge.app.update.AndroidUpdater; private set
 
     override fun onCreate() {
         super.onCreate()
@@ -26,6 +27,7 @@ class HighbridgeApp : Application() {
         radios = RadioManager(this, db.dao(), prefs)
         location = LocationScheduler(this, prefs, radios)
         power = PowerProfileManager(this, prefs).also { it.start() }
+        updater = org.highbridge.app.update.AndroidUpdater(this, prefs).also { it.start() }
         // Keeps a paired Wear OS watch up to date (Google Play build only; a no-op otherwise).
         org.highbridge.app.wear.WearLink.start(this)
         Configuration.getInstance().apply {

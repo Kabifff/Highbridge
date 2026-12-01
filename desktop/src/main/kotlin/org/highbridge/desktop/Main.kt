@@ -39,6 +39,7 @@ object AppInfo {
 private data class Note(val title: String, val text: String, val conv: String)
 
 fun main() {
+    Install.preparePortable()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val store = Store(scope)
     Tiles.cacheDir = File(store.cacheDir, "tiles")
@@ -49,6 +50,7 @@ fun main() {
     val notes = MutableSharedFlow<Note>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     applyLanguage(store.settings.value.language)
     val hub = Hub(store, scope) { title, text, conv -> notes.tryEmit(Note(title, text, conv)) }
+    hub.updater.start()
     val nav = Nav()
 
     application {

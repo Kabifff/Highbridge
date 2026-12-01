@@ -457,6 +457,18 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         bluetooth = c.bluetooth ?: cur.bluetooth)
     }
 
+    /** Writes several config and module sections in one edit transaction, so the radio restarts at most once. */
+    suspend fun applySettings(configs: List<Config>, modules: List<org.meshtastic.proto.ModuleConfig>): Result<Unit> = runCatching {
+        admin(AdminMessage(begin_edit_settings = true))
+        configs.forEach { admin(AdminMessage(set_config = it)) }
+        modules.forEach { admin(AdminMessage(set_module_config = it)) }
+        admin(AdminMessage(commit_edit_settings = true))
+        var cur = _settings.value
+        configs.forEach { c -> cur = merge(cur, c) }
+        modules.forEach { m -> cur = mergeModule(cur, m) }
+        _settings.value = cur
+    }
+
     /** Writes one module section (MQTT, telemetry, neighbour info, store & forward, range test…). */
     suspend fun setModule(m: org.meshtastic.proto.ModuleConfig, target: String? = null): Result<Unit> = runCatching {
         if (target != null) {

@@ -21,6 +21,7 @@ inside the app (Settings › Open-source licenses) and in `app/src/main/assets/l
 | Meshtastic protobufs | commit ae43c7c (localonly and clientonly from master, November 2026) | GPL-3.0 | Meshtastic contributors | `protocol-meshtastic/src/main/proto` |
 | Codec2, speech codec subset | commit 310777b | LGPL-2.1 | David Rowe and contributors; Perens LLC (`pack.c`) | `core-media/src/main/cpp/codec2` |
 | KISS FFT, part of Codec2 | bundled with Codec2 | BSD-3-Clause | Mark Borgerding | `codec2/kiss_fft*.c`, `_kiss_fft_guts.h` |
+| Unicode emoji list (names, versions and skin-tone forms, from `emoji-test.txt`) | Unicode 17.0 | Unicode-3.0 (see `Unicode-3.0.txt`) | Unicode, Inc. | `app/src/main/java/org/highbridge/app/ui/EmojiData.kt` (generated) |
 
 The Codec2 files are unmodified copies from https://github.com/drowe67/codec2. The `codebook*.c` files were generated from Codec2's codebook data by its own `generate_codebook` tool. Highbridge links them into `libhighbridge_codec2.so` through `codec2_jni.c`, which is GPL-3.0-or-later. LGPL-2.1 §3 allows using this code under the GPL.
 
@@ -57,6 +58,8 @@ above included), plus these parts:
 | jSerialComm | 2.11.0 | Apache-2.0 (it is also offered under LGPL-3.0) | Fazecast, Inc. |
 | JSON-java (org.json) | 20240303 | Public domain | Sean Leary |
 | ZXing core (QR codes for sharing channels) | 3.5.3 | Apache-2.0 (see NOTICE) | ZXing authors |
+| JNA (reads the PC's battery and power state) | 5.15.0 | Apache-2.0 (it is also offered under LGPL-2.1) | Timothy Wall and JNA contributors |
+| NSIS installer stub, inside `HighbridgePortable.paf.exe` | 3.x | zlib/libpng (bzip2 parts: bzip2 license) | Nullsoft and NSIS contributors |
 | Java runtime (OpenJDK), bundled by the installer | 21 | GPL-2.0 with the Classpath Exception | Oracle and/or its affiliates, and others |
 | .NET runtime, inside the Bluetooth helper `HighbridgeBle.exe` | 8.0 | MIT | .NET Foundation and Contributors |
 

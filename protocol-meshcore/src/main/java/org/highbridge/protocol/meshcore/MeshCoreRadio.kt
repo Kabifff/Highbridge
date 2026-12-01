@@ -88,6 +88,9 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     val loginResults = _loginResults.asSharedFlow()
 
     private val cmdLock = Mutex()
+    /** How often to read the battery; longer saves a little power on both ends. */
+    @Volatile var batteryPollMs = 60_000L
+
     /** The command waiting for its reply (opcode and where the reply goes). */
     @Volatile private var pending: Pair<Int, CompletableDeferred<ByteArray>>? = null
     private var contactBuffer = mutableMapOf<String, MC.Contact>()
@@ -113,7 +116,7 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         refreshChannels()
         syncMessages()
         _state.value = ConnectionState.Connected(link.name, _myId.value ?: "?")
-        scope.launch { while (isActive) { delay(60_000); runCatching { command(MC.battery()) } } }
+        scope.launch { while (isActive) { delay(batteryPollMs); runCatching { command(MC.battery()) } } }
         scope.launch {
             link.connected.first { !it }
             _state.value = ConnectionState.Error("${link.name} disconnected")
@@ -299,7 +302,9 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         val c = _contacts.value[id] ?: _contacts.value.values.firstOrNull { it.name == id.removePrefix("name:") }
         return c?.publicKey ?: MC.unhex(id.take(12))
     }
+    /** A contact by key prefix, or by name for "name:…" ids (channel messages carry only the sender's name). */
     fun contact(id: String): MC.Contact? = _contacts.value[id]
+        ?: id.takeIf { it.startsWith("name:") }?.removePrefix("name:")?.let { n -> _contacts.value.values.firstOrNull { it.name == n } }
 
     private fun airtime(bytes: Int) { presetForAirtime?.let { _events.tryEmit(RadioEvent.Airtime(protocol, LoRaAirtime.timeOnAirMs(bytes + 20, it).toLong())) } }
 
@@ -339,7 +344,7 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     }
 
     override suspend fun requestTraceroute(nodeId: String): Result<Unit> = runCatching {
-        val c = contact(nodeId) ?: error("Unknown contact")
+        val c = contact(nodeId) ?: error("${nodeId.removePrefix("name:")} isn't in this radio's contacts. Add them from Discover first.")
         val hops = c.pathHops() ?: error("No known path to ${c.name} yet. Send it a message first.")
         // A trace with 1-byte hashes: each repeater checks the first byte of its key, whatever the contact's hash size.
         val r = command(MC.tracePath((System.currentTimeMillis() and 0x7FFFFFFF).toInt(), hops.map { it[0] }.toByteArray() + c.publicKey[0]))

@@ -14,12 +14,21 @@ It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood t
 | Android, lite edition | [Highbridge-lite.apk](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-lite.apk) | Meshtastic and MeshCore, same as the store version |
 | Windows 10 and 11 | [Highbridge-windows-setup.exe](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows-setup.exe) | Installer for Windows (64-bit) |
 | Windows, for IT departments | [Highbridge-windows.msi](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows.msi) | The same app as an MSI package |
+| Windows, portable | [HighbridgePortable.paf.exe](https://github.com/Kabifff/Highbridge/releases/latest/download/HighbridgePortable.paf.exe) | For the PortableApps.com Platform or a USB drive; no installing, no administrator permission |
+| Windows, portable (zip) | [Highbridge-portable.zip](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-portable.zip) | The same, as a folder to unzip anywhere |
+| Checksums | [SHA256SUMS.txt](https://github.com/Kabifff/Highbridge/releases/latest/download/SHA256SUMS.txt) | SHA-256 of every file in the newest release (also listed at the end of each release's notes) |
 
 These links always get the newest release. Older versions are on the [Releases page](https://github.com/Kabifff/Highbridge/releases). You can also download from [stpaulmesh.com/highbridge](https://stpaulmesh.com/highbridge).
 
 See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code signing policy](#code-signing-policy) · [Uninstalling](#uninstalling)
 
 **Installing on Android:** open the `.apk` on your phone. If Android asks, allow your browser or file app to install apps. Updates install over the old version and keep your data.
+
+**Checking a download:** compare its SHA-256 with the one in `SHA256SUMS.txt`, the release notes or stpaulmesh.com/highbridge. In PowerShell: `Get-FileHash .\Highbridge-windows-setup.exe`. In a Windows command prompt: `certutil -hashfile Highbridge-windows-setup.exe SHA256`. On Linux or macOS: `sha256sum Highbridge-full.apk`. Highbridge's own updater checks this automatically before it installs anything.
+
+**Highbridge Portable:** in the PortableApps.com Platform choose Apps › Install a New App and pick `HighbridgePortable.paf.exe`, or run it and choose a folder (a USB drive works). Or unzip `Highbridge-portable.zip` anywhere and run `HighbridgePortable.exe`. It's the complete Windows app; settings, messages and map tiles stay in its `Data` folder, and nothing is written to the PC. The portable files aren't code signed yet, so Windows may show "Windows protected your PC" (click **More info**, then **Run anyway**).
+
+**Updates:** the GitHub builds of Highbridge (the APKs above, the Windows installers and the portable edition) can check for, download and install new versions themselves, with your permission: Settings › Updates. Copies from Google Play or F-Droid are updated by those stores.
 
 **Installing on Windows:** run `Highbridge-windows-setup.exe` and allow it to make changes (it needs administrator permission). If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**; this can happen with releases made before code signing started. Highbridge then appears in the Start menu.
 

@@ -62,6 +62,7 @@ import org.highbridge.core.protocol.MeshNode
 import org.highbridge.core.protocol.MeshPacket
 import org.highbridge.core.protocol.MeshPayload
 import org.highbridge.core.protocol.MeshRadio
+import org.highbridge.core.protocol.PowerProfile
 import org.highbridge.core.protocol.ProtocolType
 import org.highbridge.core.protocol.StPaulQuickJoin
 import org.highbridge.core.protocol.MeshtasticRegion
@@ -88,6 +89,10 @@ import java.util.Base64
 
 /** Owns every connected radio, stores what they hear, and sends on the user's behalf. */
 class RadioManager(private val ctx: Context, private val dao: MeshDao, private val prefs: Prefs) {
+    /** Battery estimates for each connected radio, keyed "PROTOCOL:nodeId". */
+    val battery = org.highbridge.app.pro.BatteryTracker(load = { prefs.batteryGet(it) }, save = { k, v -> prefs.batterySet(k, v) })
+    private val powerGuard = org.highbridge.app.pro.PowerSaving.Guard()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _radios = MutableStateFlow<Map<ProtocolType, MeshRadio>>(emptyMap())
     val radios: StateFlow<Map<ProtocolType, MeshRadio>> = _radios
@@ -115,6 +120,23 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     @Volatile var openConversation: String? = null
 
     val media = MediaTransferManager({ _radios.value }, { if (prefs.powerProfile.value.allowBridgeMedia) 3_000L else 6_000L })
+
+    init {
+        // Low radio battery: switch that radio to its longest-life plan (if the owner turned this on).
+        scope.launch {
+            battery.states.collect { all ->
+                all.forEach { (key, st) ->
+                    val radio = _radios.value.values.firstOrNull { "${it.protocol.name}:${it.myNodeId.value}" == key } ?: return@forEach
+                    powerGuard.check(key, st, radio, prefs.radioGuard.value, prefs.radioGuardPct.value)?.let { msg ->
+                        notify(radio.protocol.name.lowercase().replaceFirstChar { it.uppercase() } + " radio battery", msg, key.hashCode(), NotifyKind.AUTOMATION)
+                    }
+                }
+            }
+        }
+        // Slower battery checks on MeshCore radios in Ultra-Low Power.
+        scope.launch { prefs.powerProfile.collect { p -> (_radios.value[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.batteryPollMs = pollFor(p) } }
+    }
+    private fun pollFor(p: PowerProfile) = if (p == PowerProfile.ULTRA_LOW_POWER) 300_000L else 60_000L
     private val rnsEngine: RnsEngine by lazy { ReticulumSupport.engine(ctx) }
 
     @Volatile var recordingTrackId: Long? = null
@@ -297,6 +319,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             }
         }
         _radios.value = _radios.value + (radio.protocol to radio)
+        (radio as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.batteryPollMs = pollFor(prefs.powerProfile.value)
         jobs.remove(radio.protocol)?.forEach { it.cancel() } // collectors of a radio that dropped
         jobs[radio.protocol] = listOf(
             scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { runCatching { onPacket(it) } } },
@@ -429,8 +452,13 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                 checkGeofences(key, old?.shortName ?: e.nodeId, e.lat, e.lon)
                 if (prefs.atakEnabled.value) dao.node(key)?.let { n -> AtakCotBridge.buildCotXml(n.toMeshNode())?.let { AtakCotBridge.sendUdp(it) } }
             }
-            is RadioEvent.Telemetry -> dao.insertTelemetry(TelemetryEntity(nodeKey = "$proto:${e.nodeId}", timeMs = e.timeMs, battery = e.batteryPct,
+            is RadioEvent.Telemetry -> {
+                // The connected radio's own battery goes to the estimator.
+                if (e.nodeId == _radios.value[e.protocol]?.myNodeId?.value && (e.voltage != null || e.batteryPct != null))
+                    battery.add("$proto:${e.nodeId}", System.currentTimeMillis(), e.voltage, e.batteryPct)
+                dao.insertTelemetry(TelemetryEntity(nodeKey = "$proto:${e.nodeId}", timeMs = e.timeMs, battery = e.batteryPct,
                 voltage = e.voltage, channelUtil = e.channelUtil, airUtilTx = e.airUtilTx, temperatureC = e.temperatureC, humidityPct = e.humidityPct, pressureHpa = e.pressureHpa))
+            }
             is RadioEvent.Route -> dao.insertRoute(RouteEntity(protocol = proto, destId = e.destId, hops = e.hops.joinToString(","), snrs = e.snrTowards.joinToString(","),
                 hopsBack = e.hopsBack.joinToString(","), snrsBack = e.snrBack.joinToString(","), timeMs = System.currentTimeMillis()))
             is RadioEvent.RangeTest -> dao.insertRange(RangeTestEntity(protocol = proto, fromId = e.fromId, text = e.text, snr = e.snr, rssi = e.rssi,
