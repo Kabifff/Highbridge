@@ -28,8 +28,24 @@ object WinPower {
         else runCatching { Native.load("kernel32", Kernel32::class.java) }.getOrNull()
     }
 
-    /** Null when it can't be read (not Windows). */
+    private fun readMacPower(): Status? = runCatching {
+        val process = ProcessBuilder("/usr/bin/pmset", "-g", "batt").redirectErrorStream(true).start()
+        if (!process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
+            process.destroyForcibly()
+            return null
+        }
+        if (process.exitValue() != 0) return null
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        val source = output.lineSequence().firstOrNull().orEmpty()
+        val onBattery = source.contains("Battery Power")
+        if (!onBattery && !source.contains("AC Power")) return null
+        val percentage = Regex("(\\d{1,3})%").find(output)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 0..100 }
+        Status(onBattery, false, percentage, percentage != null)
+    }.getOrNull()
+
+    /** Null when the operating system does not expose a readable power status. */
     fun read(): Status? {
+        if (Install.isMacOS) return readMacPower()
         val k = k32 ?: return null
         val s = SystemPowerStatus()
         if (!runCatching { k.GetSystemPowerStatus(s) }.getOrDefault(false)) return null

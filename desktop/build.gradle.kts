@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 //
-// Highbridge for Windows: a Compose Desktop app that shares the radio code with the Android app.
+// Highbridge for Windows and macOS: a Compose Desktop app that shares the radio code with the Android app.
 // Build the installer on Windows with:  gradlew :desktop:packageMsi   (or packageExe)
+// Build the disk image on macOS with:   ./gradlew -Phb.desktopOnly=true :desktop:packageDmg
 // Run it during development with:        gradlew :desktop:run
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
@@ -79,7 +80,7 @@ compose.desktop {
         mainClass = "org.highbridge.desktop.MainKt"
         jvmArgs += listOf("-Dfile.encoding=UTF-8")
         nativeDistributions {
-            targetFormats(TargetFormat.Msi, TargetFormat.Exe)
+            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "Highbridge"
             // Windows installers need a version with a major number above 0; 0.12.0 is installed as 1.12.0.
             packageVersion = appVersion.split('.').let { "${it[0].toInt() + 1}.${it[1]}.${it[2]}" }
@@ -90,6 +91,11 @@ compose.desktop {
             // The Bluetooth helper (HighbridgeBle.exe) is copied here by the release workflow.
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             modules("java.net.http", "java.desktop", "java.naming", "java.instrument", "java.sql", "jdk.unsupported", "jdk.crypto.ec", "jdk.accessibility")
+            macOS {
+                bundleID = "com.stpaulmesh.highbridge.desktop"
+                val icon = project.file("src/main/resources/highbridge.icns")
+                if (icon.isFile) iconFile.set(icon)
+            }
             windows {
                 iconFile.set(project.file("src/main/resources/highbridge.ico"))
                 menuGroup = "Highbridge"

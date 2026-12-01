@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 
 /** How this copy of Highbridge was installed, and where it keeps its data. */
 object Install {
+    val isMacOS: Boolean get() = System.getProperty("os.name", "").startsWith("Mac", ignoreCase = true)
     /** The running Highbridge.exe (the packaged app's launcher sets jpackage.app-path). */
     val exe: File? = System.getProperty("jpackage.app-path")?.let(::File)?.takeIf { it.isFile }
 
@@ -30,10 +31,12 @@ object Install {
 
     /** Settings and messages: the portable Data folder, or %APPDATA%\Highbridge. */
     fun dataDir(): File = portableRoot?.let { File(it, "Data/settings") }
-        ?: System.getenv("APPDATA")?.let { File(it, "Highbridge") } ?: File(System.getProperty("user.home"), ".highbridge")
+        ?: if (isMacOS) File(System.getProperty("user.home"), "Library/Application Support/Highbridge")
+        else System.getenv("APPDATA")?.let { File(it, "Highbridge") } ?: File(System.getProperty("user.home"), ".highbridge")
 
     /** Map tiles, firmware and downloads: the portable Data folder, or %LOCALAPPDATA%\Highbridge. */
-    fun cacheDir(data: File): File = portableRoot?.let { File(it, "Data/cache") } ?: System.getenv("LOCALAPPDATA")?.let { File(it, "Highbridge") } ?: File(data, "cache")
+    fun cacheDir(data: File): File = portableRoot?.let { File(it, "Data/cache") } ?: if (isMacOS) File(System.getProperty("user.home"), "Library/Caches/Highbridge")
+        else System.getenv("LOCALAPPDATA")?.let { File(it, "Highbridge") } ?: File(data, "cache")
 
     /** Keeps native libraries the app unpacks inside the portable folder, so nothing is left on the PC. Call before anything loads them. */
     fun preparePortable() {
@@ -57,6 +60,7 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
     private val assetName = if (Install.portable) "Highbridge-portable.zip" else "Highbridge-windows.msi"
 
     val notHere: String? = when {
+        Install.isMacOS -> "Automatic installation is not available on macOS yet. Download a newer macOS build manually from GitHub."
         Install.exe == null -> "This copy runs from the source code, so it doesn't update itself. Pull the newest code instead."
         !System.getProperty("os.name", "").startsWith("Windows") -> "Updates install on Windows only."
         else -> null
@@ -68,7 +72,7 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
     fun setSettings(s: AppUpdater.Settings) = store.updateSettings { it.copy(updates = s.encode()) }
 
     fun start() {
-        AppUpdater.userAgent = "Highbridge-Windows/$current"
+        AppUpdater.userAgent = "Highbridge-${if (Install.isMacOS) "macOS" else "Windows"}/$current"
         if (notHere != null) return
         if (settings().cleanUp) cleanUp()
         scope.launch {

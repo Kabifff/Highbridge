@@ -221,7 +221,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                         remember(SavedLink("tcp", spec.protocol.name, "${spec.host}:${spec.port}", spec.label))
                     }
                     is LinkSpec.Ble -> {
-                        if (!BleHelper.isWindows) error("Bluetooth needs Windows 10 or 11")
+                        if (!BleHelper.isWindows) error(if (Install.isMacOS) "Bluetooth is not supported in this macOS preview. Use USB or Wi-Fi." else "Bluetooth needs Windows 10 or 11")
                         when (spec.protocol) {
                             ProtocolType.MESHTASTIC -> { val l = MeshtasticWinBleLink(spec.id, spec.label, spec.pin); attachMeshtastic(l, AutoCloseable { l.close() }) }
                             ProtocolType.MESHCORE -> attachMeshCore(NusWinBleStream(spec.id, spec.label, spec.pin), isSerial = false)
