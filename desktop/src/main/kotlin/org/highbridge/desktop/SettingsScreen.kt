@@ -250,11 +250,31 @@ fun BridgeScreen(hub: Hub) {
 }
 
 @Composable
-fun AboutScreen() {
+fun AboutScreen(hub: Hub) {
     var license by remember { mutableStateOf<String?>(null) }
+    var results by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("About Highbridge")
+        if (results.isNotEmpty()) Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { ResultLines(results) }
+            TextButton(onClick = { results = emptyList() }) { Text("Dismiss") }
+        }
         ScrollPage {
+            SectionCard("Report a bug") {
+                org.highbridge.app.ui.BugReportPanel(
+                    version = AppInfo.version,
+                    platform = "${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})" + (if (Install.portable) " · portable" else ""),
+                    diagnostics = { desktopDiagnostics(hub) },
+                    radioLog = { hub.log.value },
+                    openMail = { subject, body ->
+                        fun enc(t: String) = java.net.URLEncoder.encode(t, Charsets.UTF_8).replace("+", "%20")
+                        runCatching {
+                            java.awt.Desktop.getDesktop().mail(java.net.URI("mailto:${org.highbridge.app.ui.BugReport.TO}?subject=${enc(subject)}&body=${enc(body)}"))
+                        }.isSuccess
+                    },
+                    notify = { t, ok -> results = listOf(ok to t) },
+                )
+            }
             SectionCard("Highbridge ${AppInfo.version} for Windows") {
                 Text("One app for Meshtastic, MeshCore and APRS: chat, see who's around, put them on a map, and bridge networks together. Free and open source, with no ads, accounts or tracking.")
                 LinkText("Source code and downloads on GitHub", AppInfo.REPO)
@@ -293,3 +313,27 @@ fun AboutScreen() {
 
 private fun resourceText(path: String): String =
     AppInfo::class.java.getResourceAsStream(path)?.bufferedReader()?.readText() ?: "Not found in this build."
+
+/** App, computer and radio facts for a bug report. Nothing personal: no names, keys, messages or positions. */
+private fun desktopDiagnostics(hub: Hub): String = buildString {
+    appendLine("Highbridge ${AppInfo.version} for Windows" + if (Install.portable) " (portable)" else "")
+    appendLine("${System.getProperty("os.name")} ${System.getProperty("os.version")}, ${System.getProperty("os.arch")}, Java ${System.getProperty("java.version")}")
+    appendLine("Language: ${org.highbridge.app.ui.I18n.lang()}")
+    val radios = hub.radios.value
+    if (radios.isEmpty()) appendLine("No radio connected")
+    radios.forEach { (p, r) ->
+        val state = when (val s = r.connectionState.value) {
+            is org.highbridge.core.protocol.ConnectionState.Connected -> "connected"
+            is org.highbridge.core.protocol.ConnectionState.Error -> "error: ${s.message.take(80)}"
+            else -> s.javaClass.simpleName
+        }
+        append("$p: ${r.deviceInfo.value ?: "unknown device"}, $state")
+        when (r) {
+            is org.highbridge.protocol.meshtastic.MeshtasticRadio -> r.settings.value.let { s ->
+                append(", role ${s.device?.role?.name ?: "?"}, region ${s.lora?.region?.name ?: "?"}, " + if (s.lora?.use_preset == false) "custom radio settings" else "preset ${s.lora?.modem_preset?.name ?: "?"}")
+            }
+            is org.highbridge.protocol.meshcore.MeshCoreRadio -> { r.settings.value.device?.let { d -> append(", firmware code ${d.firmwareCode}") }; append(", by ${r.connectedBy}") }
+        }
+        appendLine()
+    }
+}

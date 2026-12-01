@@ -13,7 +13,7 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.11.0"
+val appVersion = "0.12.0"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
@@ -24,7 +24,8 @@ val sharedSources by tasks.registering(Sync::class) {
     }
     from("../protocol-meshtastic/src/main/java") {
         include("org/highbridge/protocol/meshtastic/MeshtasticRadio.kt", "org/highbridge/protocol/meshtastic/MeshtasticLinks.kt",
-            "org/highbridge/protocol/meshtastic/MqttProxy.kt")
+            "org/highbridge/protocol/meshtastic/MqttProxy.kt", "org/highbridge/protocol/meshtastic/ProtoFields.kt",
+            "org/highbridge/protocol/meshtastic/MtSection.kt")
     }
     from("../protocol-meshcore/src/main/java") { include("org/highbridge/protocol/meshcore/*.kt") }
     from("../feature-bridge/src/main/java") { include("org/highbridge/feature/bridge/BridgeEngine.kt") }
@@ -44,7 +45,9 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/pro/Battery.kt", "org/highbridge/app/ui/BatteryUi.kt",
             "org/highbridge/app/pro/PowerSaving.kt", "org/highbridge/app/ui/PowerUi.kt",
             "org/highbridge/app/update/AppUpdater.kt", "org/highbridge/app/ui/UpdateUi.kt",
-            "org/highbridge/app/ui/ChatOptions.kt", "org/highbridge/app/ui/McRemoteAdmin.kt", "org/highbridge/app/ui/I18nAdmin.kt")
+            "org/highbridge/app/ui/ChatOptions.kt", "org/highbridge/app/ui/McRemoteAdmin.kt", "org/highbridge/app/ui/I18nAdmin.kt",
+            "org/highbridge/app/ui/MtSettingsPanel.kt", "org/highbridge/app/ui/MtFieldSpec.kt", "org/highbridge/app/ui/BugReport.kt",
+            "org/highbridge/app/ui/I18nMt.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }
@@ -78,7 +81,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Highbridge"
-            // Windows installers need a version with a major number above 0; 0.11.0 is installed as 1.11.0.
+            // Windows installers need a version with a major number above 0; 0.12.0 is installed as 1.12.0.
             packageVersion = appVersion.split('.').let { "${it[0].toInt() + 1}.${it[1]}.${it[2]}" }
             description = "Off-grid mesh radio messaging for Meshtastic and MeshCore"
             copyright = "© 2026 Kabifff and the Highbridge contributors. GPL-3.0-or-later."
