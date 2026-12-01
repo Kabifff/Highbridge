@@ -68,7 +68,7 @@ jobs:
       - name: Bluetooth helper
         run: dotnet publish desktop/ble-helper/HighbridgeBle.csproj -c Release -o desktop/resources/windows
       - name: Windows installers
-        run: ./gradlew --no-daemon "-Phb.desktopOnly=true" :desktop:packageMsi :desktop:packageExe
+        run: ./gradlew --no-daemon "-Phb.desktopOnly=true" :desktop:createDistributable :desktop:packageMsi :desktop:packageExe
       - name: Collect
         shell: bash
         run: |
