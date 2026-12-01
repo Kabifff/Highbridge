@@ -74,6 +74,27 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 }
             }
 
+            SectionCard("Updates", if (Install.portable) "This is the portable edition: updates replace its App folder and keep your Data folder." else null) {
+                val ust by hub.updater.state.collectAsState()
+                org.highbridge.app.ui.UpdatePanel(hub.updater.current, ust, hub.updater.settings(), onSettings = { hub.updater.setSettings(it) },
+                    onCheck = { hub.updater.check() },
+                    onInstall = { remember -> ((ust as? org.highbridge.app.update.UpdateState.Available)?.release ?: (ust as? org.highbridge.app.update.UpdateState.Ready)?.release)?.let { hub.updater.install(it, remember) } },
+                    onSkip = { hub.updater.skip(it) },
+                    anyNetworkLabel = tr("Also download on metered connections (phone hotspots, capped plans)"),
+                    installNote = tr(if (Install.portable) "Highbridge closes, replaces its program files and starts again. No administrator permission is needed."
+                        else "Highbridge closes, Windows asks for administrator permission to install, and Highbridge starts again. While saving power on battery, automatic updates wait for wall power."))
+            }
+
+            SectionCard("Power saving", "For laptops. While saving power, Highbridge checks MeshCore radios' batteries every 5 minutes instead of every minute, reuses saved map tiles instead of refreshing them, and waits for wall power before downloading updates. Power plans for the radios themselves are in each radio's settings.") {
+                val pc by hub.pcPower.collectAsState()
+                val saving by hub.saving.collectAsState()
+                Picker("Save power", listOf("off" to "Never", "battery" to "On battery or battery saver", "always" to "Always"), s.powerSaving) { v -> set { it.copy(powerSaving = v) } }
+                RawText(listOfNotNull(
+                    pc?.let { p -> if (!p.hasBattery) tr("This PC has no battery.") else tr(if (p.onBattery) "On battery" else "Plugged in") + (p.batteryPct?.let { " · $it%" } ?: "") + if (p.saverOn) " · " + tr("battery saver on") else "" },
+                    if (saving) tr("Saving power now.") else null,
+                ).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
             SectionCard("Notifications", "Shown in the Windows notification area while Highbridge is running.") {
                 SwitchRow("Keep running in the tray when I close the window", "So messages still arrive and notify. Quit from the tray icon.", s.keepInTray) { v -> set { it.copy(keepInTray = v) } }
                 listOf(NotifyKind.DM, NotifyKind.CHANNEL, NotifyKind.MENTION, NotifyKind.SOS).forEach { k ->

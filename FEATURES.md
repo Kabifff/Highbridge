@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.6.3 (November 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.10.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README.
 
@@ -11,13 +11,14 @@ There is also a Windows app with most of these features (everything that doesn't
 |---|---|---|
 | Bluetooth, USB and Wi-Fi/TCP connection | ✓ | Wi-Fi uses the radio's network API (port 4403) |
 | Channels, direct messages, delivery receipts | ✓ | |
-| Replies and emoji reactions | ✓ | |
+| Replies and emoji reactions | ✓ | Every emoji, with search, skin tones and recent picks |
+| @mentions with name suggestions | ✓ | Windows too |
 | Quick replies / canned messages | ✓ | Radio canned messages editable too |
 | Message search, resend failed, delete | ✓ | |
 | Notifications: every kind customizable (DMs, channels, mentions, SOS, geofences, waypoints, automations), per-chat level and sound, quiet hours, lock-screen privacy, reply and mark read from the notification | ✓ | |
 | Node list, favorites, ignore (synced to radio) | ✓ | |
 | Node detail: signal, hops, battery, altitude, telemetry graphs | ✓ | Battery, voltage, channel use, temperature |
-| Traceroute and traceroute history | ✓ | Also drawn on the map |
+| Traceroute and traceroute history | ✓ | Also drawn on the map; start one from any message |
 | Map: nodes, waypoints (send, receive, delete), offline areas | ✓ | Street, topo, USGS topo, satellite, hybrid, terrain, water, night, .mbtiles |
 | Range test, with heatmap | ✓ | |
 | Telemetry: device, environment, power | ✓ | Settings and readings |
@@ -46,7 +47,7 @@ There is also a Windows app with most of these features (everything that doesn't
 | Contact QR codes: share yours, scan others | ✓ | |
 | Zero-hop and flood adverts | ✓ | |
 | Repeater and room server login, status, remote commands | ✓ | Room server posts show who wrote them |
-| Path reset and path editing, trace path | ✓ | |
+| Path reset and path editing, trace path | ✓ | Trace from any message too |
 | Telemetry requests | ✓ | Cayenne LPP: battery, temperature, humidity, pressure |
 | Radio presets, power, regions (frequency bands) | ✓ | Region scope (flood scope) too, on firmware 1.10+ |
 | Radio name and every companion setting | ✓ | Custom frequency, bandwidth, spreading factor and coding rate, client repeat, position sharing, auto-add rules, telemetry sharing, extra delivery receipts, path hash size, default region, Bluetooth PIN, clock and time zone, Wi-Fi, tuning, statistics, identity export and import, shut down and factory reset |
@@ -107,7 +108,11 @@ There is also a Windows app with most of these features (everything that doesn't
 | Line of sight over terrain, with Fresnel zone | ✓ |
 | Word suggestions, learned from your own chats on the phone | ✓ |
 | Morse code input with sidetone | ✓ |
-| Five GPS modes, from Fast to Ultra Eco | ✓ |
+| Five GPS modes, from Fast to Ultra Eco | ✓ Follows the phone's battery saver |
+| Battery gauge per radio: power source, charging, corrected level, time to full | ✓ |
+| One-tap power plans for Meshtastic and MeshCore radios, automatic low-battery switch | ✓ |
+| Check for updates, verified with SHA-256 (GitHub builds and Windows) | ✓ |
+| Portable Windows edition (PortableApps.com format) | ✓ |
 | Location precision for everything you share | ✓ |
 | GPS track recording (a point per 10 m moved), GPX export | ✓ |
 | Encrypted backup and restore | ✓ |

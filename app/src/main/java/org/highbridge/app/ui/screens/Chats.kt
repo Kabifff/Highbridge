@@ -313,6 +313,10 @@ fun ChatScreen(conversation: String) {
                 androidx.compose.material3.SuggestionChip({ predictor?.apply(text, w)?.let { if (it.toByteArray().size <= maxBytes) text = it } }, { Text(w, maxLines = 1) })
             }
         }
+        val mentionNames = remember(nodes, target.protocol) { nodes.filter { it.protocol == target.protocol.name }.map { it.longName } }
+        org.highbridge.app.ui.MentionChips(text, mentionNames, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 8.dp)) { t ->
+            if (t.toByteArray().size <= maxBytes) text = t
+        }
         if (morseOn) org.highbridge.app.ui.MorseKeyPanel(
             onText = { add -> val next = if (add == " " && (text.isEmpty() || text.endsWith(" "))) text else text + add; if (next.toByteArray().size <= maxBytes) text = next },
             onBackspace = { text = text.dropLast(1) },
@@ -377,23 +381,41 @@ fun ChatScreen(conversation: String) {
         }
         if (recording) LinearProgressIndicator(progress = { level }, Modifier.fillMaxWidth())
     }
+    val recentEmoji by app.prefs.recentEmoji.collectAsState()
+    var pickEmojiFor by remember { mutableStateOf<MessageEntity?>(null) }
+    fun react(m: MessageEntity, e: String) {
+        app.prefs.useEmoji(e)
+        scope.launch { app.radios.sendText(conversation, e, replyTo = m.packetId, emoji = true).onFailure { ctx.toast(it.message, long = true) } }
+    }
+    pickEmojiFor?.let { m ->
+        val paint = remember { android.graphics.Paint() }
+        org.highbridge.app.ui.EmojiPickerDialog(recentEmoji, onPick = { e -> pickEmojiFor = null; react(m, e) }, onDismiss = { pickEmojiFor = null },
+            supported = { e -> paint.hasGlyph(e.emoji) })
+    }
     actionsFor?.let { m ->
         val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+        val canReact = radio != null && !m.packetId.startsWith("pending") && target.protocol != ProtocolType.APRS
         org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { actionsFor = null },
             title = { Text(m.text, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp) },
             text = { Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    REACTIONS.forEach { e -> TextButton(onClick = {
-                        actionsFor = null
-                        scope.launch { app.radios.sendText(conversation, e, replyTo = m.packetId, emoji = true).onFailure { ctx.toast(it.message, long = true) } }
-                    }, enabled = radio != null && !m.packetId.startsWith("pending") && target.protocol != ProtocolType.APRS) { Text(e, fontSize = 20.sp) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    (recentEmoji + REACTIONS).distinct().take(5).forEach { e -> TextButton(onClick = { actionsFor = null; react(m, e) }, enabled = canReact,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text(e, fontSize = 20.sp) } }
+                    TextButton(onClick = { actionsFor = null; pickEmojiFor = m }, enabled = canReact) { Text("+ " + tr("More"), fontSize = 14.sp) }
                 }
+                if (!m.outgoing && target.protocol != ProtocolType.APRS && target.protocol != ProtocolType.RETICULUM && m.fromId.isNotBlank()) TextButton(onClick = {
+                    actionsFor = null
+                    scope.launch {
+                        val r = app.radios.radio(target.protocol)?.requestTraceroute(m.fromId) ?: Result.failure(IllegalStateException(tr("Connect the radio first")))
+                        ctx.toast(r.exceptionOrNull()?.message ?: tr("Traceroute sent. The route shows in the sender's details when it comes back."), long = true)
+                    }
+                }, enabled = radio != null) { Text(tr("Traceroute to") + " " + m.fromName.substringBefore(" · ")) }
                 TextButton(onClick = { replyTo = m; actionsFor = null }) { Text(tr("Reply")) }
                 if (!m.outgoing && target.toNodeId == null) TextButton(onClick = {
                     val tag = "@[${m.fromName.substringBefore(" · ")}] "
                     if (text.toByteArray().size + tag.toByteArray().size <= maxBytes) text = tag + text
                     actionsFor = null
-                }) { Text("Mention ${m.fromName.substringBefore(" · ")}") }
+                }) { Text(tr("Mention") + " " + m.fromName.substringBefore(" · ")) }
                 TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); actionsFor = null }) { Text(tr("Copy text")) }
                 if (m.status == 3) TextButton(onClick = { actionsFor = null; scope.launch {
                     app.db.dao().deleteMessage(m.rowId); app.radios.sendText(conversation, m.text, m.replyTo).onFailure { ctx.toast(it.message, long = true) } } }) { Text(tr("Send again")) }

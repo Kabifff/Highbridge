@@ -1,5 +1,5 @@
-# When you publish a GitHub release (tag like v0.2.0), builds the signed full and lite APKs and the
-# Windows installers, and attaches them to it. The files keep the same names in every release, so
+# When you publish a GitHub release (tag like v0.2.0), builds the signed full and lite APKs, the
+# Windows installers and Highbridge Portable, attaches them to it, then adds SHA-256 checksums. The files keep the same names in every release, so
 # links like .../releases/latest/download/Highbridge-full.apk always get the newest one.
 # The Windows installers are code signed by the SignPath Foundation (see the signing steps below). "Run workflow" by hand builds the same files as a downloadable artifact,
 # including the Play bundle (.aab). The signing key lives only in this repository's secrets:
@@ -106,6 +106,13 @@ jobs:
         shell: bash
         run: |
           cp signed/Highbridge-windows-setup.exe signed/Highbridge-windows.msi out/
+      # Highbridge Portable (PortableApps.com Format): the same app, run from any folder or USB drive,
+      # with its data kept beside it. Not part of the signing request above, so the SignPath setup is unchanged.
+      - name: Portable edition
+        shell: pwsh
+        run: |
+          $v = [regex]::Match((Get-Content desktop/build.gradle.kts -Raw), 'val appVersion = "([^"]+)"').Groups[1].Value
+          ./desktop/portable/build-portable.ps1 -Version $v -Out out
       - uses: actions/upload-artifact@v4
         with: { name: highbridge-windows, path: out/ }
       - name: Attach to the release
@@ -113,3 +120,37 @@ jobs:
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release upload "${{ github.event.release.tag_name }}" out/* --clobber
+
+  # SHA-256 checksums of every file in the release, once all of them are attached: SHA256SUMS.txt in the
+  # release, and a table at the end of the release notes. stpaulmesh.com/highbridge shows them too.
+  checksums:
+    needs: [build, windows]
+    if: github.event_name == 'release' && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checksums
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          TAG: "${{ github.event.release.tag_name }}"
+          REPO: "${{ github.repository }}"
+        run: |
+          mkdir dl && cd dl
+          gh release download "$TAG" -R "$REPO"
+          rm -f SHA256SUMS.txt
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber -R "$REPO"
+          gh release view "$TAG" -R "$REPO" --json body -q .body | sed '/<!-- checksums -->/,$d' > ../notes.md
+          {
+            echo
+            echo "<!-- checksums -->"
+            echo "### SHA-256 checksums"
+            echo
+            echo "| File | SHA-256 |"
+            echo "|---|---|"
+            while read -r hash file; do echo "| \`$file\` | \`$hash\` |"; done < SHA256SUMS.txt
+            echo
+            echo "To check a download: \`Get-FileHash <file>\` in PowerShell, \`certutil -hashfile <file> SHA256\` in a Windows command prompt, or \`sha256sum <file>\` on Linux and macOS. Highbridge's updater checks these automatically."
+          } >> ../notes.md
+          gh release edit "$TAG" -R "$REPO" --notes-file ../notes.md
+

@@ -72,6 +72,15 @@ data class Settings(
     val notify: NotifySettings = NotifySettings(),
     /** Per-chat notification level: ALL, MENTIONS or NONE. */
     val notifyLevels: Map<String, String> = emptyMap(),
+    /** Battery estimates' learned values and settings, per radio. */
+    val battery: Map<String, String> = emptyMap(),
+    /** Switch a connected radio to its longest-battery plan when its battery drops to [radioGuardPct]. */
+    val radioGuard: Boolean = false,
+    val radioGuardPct: Int = 25,
+    /** "off", "battery" (when this PC is on battery or battery saver) or "always". */
+    val powerSaving: String = "battery",
+    /** App update choices, as AppUpdater.Settings.encode(). */
+    val updates: String = "",
     val keepInTray: Boolean = true,
     val suggestions: Boolean = true,
     val aprsCall: String = "",
@@ -95,6 +104,8 @@ data class Settings(
     val mcRegion: String = "",
     /** One-click replies in chats. */
     val quickReplies: List<String> = listOf("OK", "On my way", "Copy that", "Thanks!", "Can't talk now"),
+    /** Emoji used for reactions, most recent first. */
+    val recentEmoji: List<String> = emptyList(),
     /** Automations, in the Android app's JSON format. */
     val automations: String = "[]",
     /** Send node positions to ATAK/WinTAK on this network. */
@@ -121,13 +132,13 @@ data class Settings(
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("longName", longName).put("shortName", shortName).put("theme", theme).put("accent", accent)
-        .put("notify", notify.toJson()).put("notifyLevels", JSONObject(notifyLevels)).put("keepInTray", keepInTray)
+        .put("notify", notify.toJson()).put("notifyLevels", JSONObject(notifyLevels)).put("battery", JSONObject(battery)).put("radioGuard", radioGuard).put("radioGuardPct", radioGuardPct).put("powerSaving", powerSaving).put("updates", updates).put("keepInTray", keepInTray)
         .put("suggestions", suggestions).put("aprsCall", aprsCall).put("aprsSymbol", aprsSymbol).put("aprsComment", aprsComment)
         .put("aprsPath", aprsPath).put("aprsIsHost", aprsIsHost).put("aprsRadiusKm", aprsRadiusKm)
         .put("homeLat", homeLat ?: JSONObject.NULL).put("homeLon", homeLon ?: JSONObject.NULL).put("sharePrecisionM", sharePrecisionM)
         .put("recent", JSONArray(recent.map { it.toJson() })).put("bridgeChannelMt", bridgeChannelMt).put("bridgeChannelMc", bridgeChannelMc)
         .put("mapLat", mapLat).put("mapLon", mapLon).put("mapZoom", mapZoom).put("lastRead", JSONObject(lastRead))
-        .put("mcRegion", mcRegion).put("quickReplies", JSONArray(quickReplies)).put("automations", automations).put("atak", atak)
+        .put("mcRegion", mcRegion).put("quickReplies", JSONArray(quickReplies)).put("recentEmoji", JSONArray(recentEmoji)).put("automations", automations).put("atak", atak)
         .put("mapStyle", mapStyle).put("favorites", JSONArray(favorites.toList()))
         .put("aprsGateway", aprsGateway).put("aprsGatewayRegs", aprsGatewayRegs).put("autoStationId", autoStationId)
         .put("pinRecord", pinRecord ?: JSONObject.NULL).put("duressRecord", duressRecord ?: JSONObject.NULL).put("language", language)
@@ -145,7 +156,8 @@ data class Settings(
             return Settings(
                 longName = o.optString("longName", d.longName), shortName = o.optString("shortName", d.shortName),
                 theme = o.optString("theme", d.theme), accent = o.optString("accent", d.accent),
-                notify = NotifySettings.fromJson(o.optString("notify", "")), notifyLevels = o.strMap("notifyLevels"),
+                notify = NotifySettings.fromJson(o.optString("notify", "")), notifyLevels = o.strMap("notifyLevels"), battery = o.strMap("battery"), radioGuard = o.optBoolean("radioGuard", false), radioGuardPct = o.optInt("radioGuardPct", 25),
+                powerSaving = o.optString("powerSaving", "battery"), updates = o.optString("updates", ""),
                 keepInTray = o.optBoolean("keepInTray", d.keepInTray), suggestions = o.optBoolean("suggestions", d.suggestions),
                 aprsCall = o.optString("aprsCall", d.aprsCall), aprsSymbol = o.optString("aprsSymbol", d.aprsSymbol),
                 aprsComment = o.optString("aprsComment", d.aprsComment), aprsPath = o.optString("aprsPath", d.aprsPath),
@@ -158,6 +170,7 @@ data class Settings(
                 lastRead = o.longMap("lastRead"),
                 mcRegion = o.optString("mcRegion", ""),
                 quickReplies = o.optJSONArray("quickReplies")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: d.quickReplies,
+                recentEmoji = o.optJSONArray("recentEmoji")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: d.recentEmoji,
                 automations = o.optString("automations", "[]"), atak = o.optBoolean("atak", false), mapStyle = o.optString("mapStyle", "osm"),
                 favorites = o.optJSONArray("favorites")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet(),
                 aprsGateway = o.optBoolean("aprsGateway", false), aprsGatewayRegs = o.optString("aprsGatewayRegs", ""),
@@ -171,11 +184,11 @@ data class Settings(
     }
 }
 
-/** Saves settings and messages as JSON in %APPDATA%\Highbridge (or ~/.highbridge elsewhere). */
+/** Saves settings and messages as JSON in %APPDATA%\Highbridge (the portable edition: its Data folder; elsewhere ~/.highbridge). */
 class Store(private val scope: CoroutineScope) {
-    val dir: File = (System.getenv("APPDATA")?.let { File(it, "Highbridge") } ?: File(System.getProperty("user.home"), ".highbridge"))
-        .apply { mkdirs() }
-    val cacheDir: File = (System.getenv("LOCALAPPDATA")?.let { File(it, "Highbridge") } ?: File(dir, "cache")).apply { mkdirs() }
+    // The portable edition keeps everything in its own Data folder.
+    val dir: File = Install.dataDir().apply { mkdirs() }
+    val cacheDir: File = Install.cacheDir(dir).apply { mkdirs() }
 
     private val settingsFile = File(dir, "settings.json")
     private val messagesFile = File(dir, "messages.json")

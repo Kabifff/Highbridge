@@ -13,7 +13,7 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.9.0"
+val appVersion = "0.10.0"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
@@ -39,7 +39,11 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/pro/FieldTools.kt", "org/highbridge/app/pro/LineOfSight.kt", "org/highbridge/app/pro/Automations.kt",
             "org/highbridge/app/aprs/CallsignLookup.kt", "org/highbridge/app/aprs/AprsGateway.kt",
             "org/highbridge/app/ui/I18n.kt", "org/highbridge/app/flasher/Esp32OtaWifi.kt",
-            "org/highbridge/app/ui/McSettingsPanel.kt", "org/highbridge/app/ui/I18nMeshCore.kt")
+            "org/highbridge/app/ui/McSettingsPanel.kt", "org/highbridge/app/ui/I18nMeshCore.kt",
+            "org/highbridge/app/ui/I18nMore.kt", "org/highbridge/app/ui/ChatExtras.kt", "org/highbridge/app/ui/EmojiData.kt",
+            "org/highbridge/app/pro/Battery.kt", "org/highbridge/app/ui/BatteryUi.kt",
+            "org/highbridge/app/pro/PowerSaving.kt", "org/highbridge/app/ui/PowerUi.kt",
+            "org/highbridge/app/update/AppUpdater.kt", "org/highbridge/app/ui/UpdateUi.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }
@@ -63,6 +67,7 @@ dependencies {
     implementation("com.fazecast:jSerialComm:2.11.0")
     implementation("org.json:json:20240303")
     implementation("com.google.zxing:core:3.5.3") // QR codes for sharing channels
+    implementation("net.java.dev.jna:jna:5.15.0") // Windows power status (battery, battery saver)
 }
 
 compose.desktop {
@@ -72,7 +77,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Highbridge"
-            // Windows installers need a version with a major number above 0; 0.9.0 is installed as 1.9.0.
+            // Windows installers need a version with a major number above 0; 0.10.0 is installed as 1.10.0.
             packageVersion = appVersion.split('.').let { "${it[0].toInt() + 1}.${it[1]}.${it[2]}" }
             description = "Off-grid mesh radio messaging for Meshtastic and MeshCore"
             copyright = "© 2026 Kabifff and the Highbridge contributors. GPL-3.0-or-later."
@@ -108,6 +113,7 @@ tasks.processResources {
     from(rootProject.file("app/src/main/assets/licenses/THIRD_PARTY_NOTICES.md"))
     from(rootProject.file("app/src/main/assets/licenses/Apache-2.0.txt"))
     from(rootProject.file("app/src/main/assets/licenses/NOTICE-zxing.txt"))
+    from(rootProject.file("app/src/main/assets/licenses/Unicode-3.0.txt"))
 }
 
 tasks.register("printVersion") { doLast { println(appVersion) } }

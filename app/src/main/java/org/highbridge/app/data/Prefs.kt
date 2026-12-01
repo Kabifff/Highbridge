@@ -103,6 +103,25 @@ class Prefs(ctx: Context) {
     /** Word suggestions above the message box, learned from your own chats on this phone. */
     val suggestWords = state(sp.getBoolean("suggestWords", true))
     fun setSuggestWords(v: Boolean) { suggestWords.value = v; save { putBoolean("suggestWords", v) } }
+    /** Switch a connected radio to its longest-battery plan when its battery drops to [radioGuardPct]. */
+    val radioGuard = state(sp.getBoolean("radioGuard", false))
+    val radioGuardPct = state(sp.getInt("radioGuardPct", 25))
+    fun setRadioGuard(on: Boolean, pct: Int) { radioGuard.value = on; radioGuardPct.value = pct; save { putBoolean("radioGuard", on).putInt("radioGuardPct", pct) } }
+    /** Use Ultra-Low Power while Android's battery saver is on. */
+    val followBatterySaver = state(sp.getBoolean("followSaver", true))
+    fun setFollowBatterySaver(v: Boolean) { followBatterySaver.value = v; save { putBoolean("followSaver", v) } }
+
+    /** App update choices (GitHub builds). */
+    val updateSettings = state(org.highbridge.app.update.AppUpdater.Settings.decode(sp.getString("updates", null)))
+    fun setUpdateSettings(v: org.highbridge.app.update.AppUpdater.Settings) { updateSettings.value = v; save { putString("updates", v.encode()) } }
+
+    /** Battery estimates' learned values and settings, per radio. */
+    fun batteryGet(key: String): String? = sp.getString("bat:$key", null)
+    fun batterySet(key: String, v: String) = save { putString("bat:$key", v) }
+
+    /** Emoji used for reactions, most recent first. */
+    val recentEmoji = state(sp.getString("recentEmoji", "")!!.split(' ').filter { it.isNotEmpty() })
+    fun useEmoji(e: String) { val l = org.highbridge.app.ui.pushRecentEmoji(recentEmoji.value, e); recentEmoji.value = l; save { putString("recentEmoji", l.joinToString(" ")) } }
     fun setPowerProfile(v: PowerProfile) { powerProfile.value = v; save { putString("power", v.name) } }
     fun setAutoLowBattery(v: Boolean) { autoLowBattery.value = v; save { putBoolean("autoLowBattery", v) } }
     fun setMapStyle(v: String) { mapStyle.value = v; save { putString("mapStyle", v) } }

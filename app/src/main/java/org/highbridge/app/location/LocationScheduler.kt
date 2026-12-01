@@ -103,11 +103,25 @@ class PowerProfileManager(private val ctx: Context, private val prefs: Prefs) {
 
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     private var started = false
+    private var beforeSaver: PowerProfile? = null
+
+    /** Android's battery saver on: Ultra-Low Power until it's turned off again (if the owner wants that). */
+    private val saverReceiver = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = saverChanged() }
+    private fun saverChanged() {
+        val saver = ctx.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+        if (saver && prefs.followBatterySaver.value && prefs.powerProfile.value != PowerProfile.ULTRA_LOW_POWER) {
+            beforeSaver = prefs.powerProfile.value; prefs.setPowerProfile(PowerProfile.ULTRA_LOW_POWER)
+        } else if (!saver && beforeSaver != null) {
+            prefs.setPowerProfile(beforeSaver!!); beforeSaver = null
+        }
+    }
 
     fun start() {
         if (started) return
         started = true
         ctx.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        ctx.registerReceiver(saverReceiver, IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        saverChanged()
         // Bluetooth link speed follows the power profile.
         scope.launch { prefs.powerProfile.collect { org.highbridge.core.protocol.link.GattClient.setPriorityForAll(it.blePriority.gattValue) } }
     }

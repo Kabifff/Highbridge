@@ -57,6 +57,18 @@ data class NodePosition(val lat: Double, val lon: Double, val timeMs: Long)
 
 /** Everything the window shows: connected radios, chats, nodes and the bridge. */
 class Hub(val store: Store, private val scope: CoroutineScope, private val notify: (title: String, text: String, conv: String) -> Unit) {
+    /** Battery estimates for each connected radio, keyed "PROTOCOL:nodeId". */
+    val battery = org.highbridge.app.pro.BatteryTracker(load = { store.settings.value.battery[it] },
+        save = { k, v -> store.updateSettings { s -> s.copy(battery = s.battery + (k to v)) } })
+    private val powerGuard = org.highbridge.app.pro.PowerSaving.Guard()
+    /** This PC's power status (null off Windows) and whether Highbridge is saving power now. */
+    private val _pcPower = MutableStateFlow<WinPower.Status?>(null)
+    val pcPower: StateFlow<WinPower.Status?> = _pcPower
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving
+    /** Checks for and installs new versions of Highbridge (with the owner's consent). */
+    val updater by lazy { DesktopUpdater(store, scope, { _saving.value }, ::log) }
+
     private val _radios = MutableStateFlow<Map<ProtocolType, MeshRadio>>(emptyMap())
     val radios: StateFlow<Map<ProtocolType, MeshRadio>> = _radios.asStateFlow()
     private val radioJobs = mutableMapOf<ProtocolType, List<Job>>()
@@ -121,6 +133,29 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     init {
         scope.launch { stationIdLoop() }
+        // Power saving: follow this PC's power (battery, battery saver) every minute.
+        scope.launch {
+            while (true) {
+                val pc = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { WinPower.read() }
+                _pcPower.value = pc
+                val mode = store.settings.value.powerSaving
+                val now = mode == "always" || mode == "battery" && pc != null && (pc.onBattery || pc.saverOn)
+                if (now != _saving.value) { _saving.value = now; log(if (now) "Saving power" else "Stopped saving power") }
+                Tiles.keepOld = now
+                (_radios.value[ProtocolType.MESHCORE] as? MeshCoreRadio)?.batteryPollMs = if (now) 300_000L else 60_000L
+                delay(60_000)
+            }
+        }
+        // Low radio battery: switch that radio to its longest-life plan (if the owner turned this on).
+        scope.launch {
+            battery.states.collect { all ->
+                all.forEach { (key, st) ->
+                    val radio = _radios.value.values.firstOrNull { "${it.protocol.name}:${it.myNodeId.value}" == key } ?: return@forEach
+                    val s = store.settings.value
+                    powerGuard.check(key, st, radio, s.radioGuard, s.radioGuardPct)?.let { msg -> log(msg); notify(label(radio.protocol) + " radio battery", msg, "") }
+                }
+            }
+        }
         // Scheduled automations, checked every 20 seconds.
         scope.launch {
             while (true) {
@@ -437,7 +472,12 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                     if (due.isNotEmpty()) fireAutomations(due, org.highbridge.app.pro.Automations.Event(e.node.longName.ifBlank { e.node.shortName }, "back after $awayMin min", e.protocol.shortTag, nodeKey = k))
                 }
             }
-            is RadioEvent.Telemetry -> _telemetry.update { m -> val k = "${e.protocol.name}:${e.nodeId}"; m + (k to ((m[k] ?: emptyList()) + e).takeLast(300)) }
+            is RadioEvent.Telemetry -> {
+                _telemetry.update { m -> val k = "${e.protocol.name}:${e.nodeId}"; m + (k to ((m[k] ?: emptyList()) + e).takeLast(300)) }
+                // The connected radio's own battery goes to the estimator.
+                if (e.nodeId == _radios.value[e.protocol]?.myNodeId?.value && (e.voltage != null || e.batteryPct != null))
+                    battery.add("${e.protocol.name}:${e.nodeId}", System.currentTimeMillis(), e.voltage, e.batteryPct)
+            }
             is RadioEvent.Route -> { _routes.update { it + ("${e.protocol.name}:${e.destId}" to e) }; log("${e.protocol.shortTag}: route to ${e.destId}: ${e.hops.size} hop(s)") }
             is RadioEvent.Waypoint -> _waypoints.update { m ->
                 val k = "${e.protocol.name}:${e.id}"
