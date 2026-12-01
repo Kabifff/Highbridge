@@ -315,8 +315,10 @@ fun LockScreen(onUnlocked: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     val manager = remember {
-        fun rec(s: String?) = s?.split('|')?.takeIf { it.size == 3 }?.let { AppSecurityManager.PinRecord(it[0], it[1], it[2].toInt()) }
-        rec(app.prefs.pinRecord.value)?.let { AppSecurityManager(it, rec(app.prefs.duressRecord.value)) }
+        AppSecurityManager.parse(app.prefs.pinRecord.value)?.let {
+            AppSecurityManager(it, AppSecurityManager.parse(app.prefs.duressRecord.value), failures = app.prefs.pinFailures.value,
+                lockedUntilMs = app.prefs.pinLockedUntil.value, onState = { f, until -> app.prefs.setPinTries(f, until) })
+        }
     }
     // A damaged PIN record must not lock the owner out of their own app.
     if (manager == null) { LaunchedEffect(Unit) { onUnlocked() }; return }

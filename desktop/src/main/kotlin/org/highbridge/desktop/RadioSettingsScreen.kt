@@ -63,8 +63,12 @@ fun RadioSettingsScreen(hub: Hub, protocol: ProtocolType, target: String? = null
                 else "Connect your ${Hub.label(protocol)} radio on the Radios screen to change its settings.")
             return
         }
+        // Outside the scrolling page, so a result shows even when the button was far down the page.
+        if (results.isNotEmpty()) Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { ResultLines(results) }
+            TextButton(onClick = { results = emptyList() }) { Text("Dismiss") }
+        }
         ScrollPage {
-            if (results.isNotEmpty()) ResultLines(results)
             when (radio) {
                 is MeshtasticRadio -> MeshtasticSettings(hub, radio, target, ::launch, ::done) { confirm = it }
                 is MeshCoreRadio -> MeshCoreSettings(hub, radio, ::launch, ::done, { results = it }) { confirm = it }
@@ -433,33 +437,18 @@ private fun MeshCoreSettings(
     hub: Hub, mc: MeshCoreRadio,
     launch: (suspend () -> Unit) -> Unit, done: (Result<*>, String, Boolean) -> Unit, show: (List<Pair<Boolean, String>>) -> Unit, ask: (Confirm) -> Unit,
 ) {
-    val self by mc.selfInfo.collectAsState()
     val settings by hub.store.settings.collectAsState()
-    self?.let { me ->
-        SectionCard("This radio") {
-            Text(me.name, fontWeight = FontWeight.SemiBold)
-            SelectionContainer { Text("Public key: " + me.publicKey.joinToString("") { "%02x".format(it) }, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
-        }
-    }
-    SectionCard("Radio preset", "Everyone on a MeshCore mesh must use the same preset. In the US and Canada that's \"USA / Canada\".") {
-        var preset by remember { mutableStateOf(MeshCorePresets.ALL.first()) }
-        var power by remember { mutableStateOf(22) }
-        Picker("Preset", MeshCorePresets.ALL.map { it to "${it.name} · %.3f MHz".format(it.frequencyMHz) }, preset) { preset = it; power = power.coerceAtMost(minOf(22, it.band.powerLimitDbm)) }
-        Hint("SF ${preset.spreadingFactor} · bandwidth ${preset.bandwidthKhz} kHz · CR ${preset.codingRate}")
-        val problems = MeshCorePresets.validate(preset)
-        problems.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
-        Text("Transmit power: $power dBm")
-        Slider(power.toFloat(), { power = it.toInt() }, Modifier.width(360.dp), valueRange = 1f..minOf(22, preset.band.powerLimitDbm).toFloat())
-        Button(enabled = problems.isEmpty(), onClick = { launch { done(mc.applyPreset(preset, power), "Radio preset", false) } }) { Text("Save preset") }
-    }
-    SectionCard("Announce yourself", "An advert lets others add you as a contact. Zero-hop reaches radios in direct range; flood goes across the mesh.") {
+    org.highbridge.app.ui.MeshCoreSettingsPanel(
+        mc,
+        section = { title, subtitle, content -> SectionCard(title, subtitle) { content() } },
+        notify = { text, ok -> show(listOf(ok to text)) },
+        savedRegion = settings.mcRegion,
+        onRegion = { r -> hub.store.updateSettings { it.copy(mcRegion = r) } },
+    )
+    SectionCard("Share your contact", "Others scan this in the MeshCore app or Highbridge to add you.") {
         var showQr by remember { mutableStateOf(false) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { launch { done(mc.advertise(false), "Zero-hop advert sent", false) } }) { Text("Zero-hop advert") }
-            OutlinedButton(onClick = { launch { done(mc.advertise(true), "Flood advert sent", false) } }) { Text("Flood advert") }
-            OutlinedButton(enabled = mc.myContactUri() != null, onClick = { showQr = true }) { Text("My contact QR") }
-        }
         val link = mc.myContactUri()
+        OutlinedButton(enabled = link != null, onClick = { showQr = true }) { Text("My contact QR") }
         if (showQr && link != null) AlertDialog(onDismissRequest = { showQr = false },
             title = { Text("Your MeshCore contact") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -468,17 +457,6 @@ private fun MeshCoreSettings(
                 SelectionContainer { Text(link, fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
             } },
             confirmButton = { TextButton(onClick = { showQr = false }) { Text("Close") } })
-    }
-    SectionCard("Region scope", "On meshes whose repeaters use regions (firmware 1.10 and later), your flood packets stay inside this region. Leave it blank for normal flooding.") {
-        var region by remember { mutableStateOf(settings.mcRegion) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(region, { region = it.trim().take(30) }, Modifier.width(260.dp), singleLine = true, placeholder = { Text("e.g. #twincities") })
-            OutlinedButton(onClick = { launch {
-                val r = mc.setRegionScope(region)
-                if (r.isSuccess) hub.store.updateSettings { it.copy(mcRegion = region) }
-                done(r, if (region.isBlank()) "Region scope cleared" else "Flooding scoped to $region", false)
-            } }) { Text("Set") }
-        }
     }
     SectionCard("Back up or copy this radio", "Name, radio settings, power, channels and region, as a file you can load onto this or another MeshCore radio.") {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -502,8 +480,5 @@ private fun MeshCoreSettings(
             OutlinedTextField(cmd, { cmd = it }, Modifier.width(360.dp), singleLine = true, label = { Text("Command") })
             OutlinedButton(enabled = cmd.isNotBlank(), onClick = { val c = cmd.trim(); launch { show(listOf(mc.localCli(c).fold({ true to "> $c\n$it" }, { false to "$c: ${it.message}" }))) } }) { Text("Send") }
         }
-    }
-    SectionCard("Radio actions") {
-        OutlinedButton(onClick = { ask(Confirm("Restart the MeshCore radio?") { mc.reboot() }) }) { Text("Restart") }
     }
 }

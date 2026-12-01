@@ -220,6 +220,11 @@ fun RadioScreen() {
                     TextButton(onClick = { navRadio.navigate("mtsettings") }) { Text(tr("Open settings")) }
                 }
                 if (radios.containsKey(ProtocolType.MESHCORE)) HbCard {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { ProtocolBadge(ProtocolType.MESHCORE); Text(tr("All MeshCore settings"), fontWeight = FontWeight.Bold) }
+                    Text(tr("Name, frequency and power, position, contacts, telemetry sharing, Bluetooth PIN, clock, Wi-Fi, identity, restart and reset."), fontSize = 12.sp)
+                    TextButton(onClick = { navRadio.navigate("mcsettings") }) { Text(tr("Open settings")) }
+                }
+                if (radios.containsKey(ProtocolType.MESHCORE)) HbCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { ProtocolBadge(ProtocolType.MESHCORE); Text(tr("Announce and share"), fontWeight = FontWeight.Bold) }
                     Text(tr("An advert lets others add you as a contact. Zero-hop reaches radios in direct range only; flood goes across the mesh."), fontSize = 12.sp)
                     var showQr by remember { mutableStateOf(false) }

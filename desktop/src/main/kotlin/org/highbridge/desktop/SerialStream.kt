@@ -3,6 +3,7 @@
 package org.highbridge.desktop
 
 import com.fazecast.jSerialComm.SerialPort
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -100,7 +101,7 @@ object SerialPorts {
         s.open().getOrThrow()
         val seen = ByteArrayOutputStream()
         val lock = Any()
-        val job = CoroutineScope(Dispatchers.IO).launch { s.incoming.collect { synchronized(lock) { seen.write(it) } } }
+        val job = CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) { s.incoming.collect { synchronized(lock) { seen.write(it) } } }
         fun bytes() = synchronized(lock) { seen.toByteArray() }
         fun clear() = synchronized(lock) { seen.reset() }
         try {

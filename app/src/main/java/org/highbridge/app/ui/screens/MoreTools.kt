@@ -115,7 +115,7 @@ fun DiscoverScreen() {
                     Text(c?.name?.ifBlank { null } ?: "Unknown ${d.prefixHex.take(6)}", fontWeight = FontWeight.Bold)
                     val kind = when (c?.type) { 2 -> "Repeater"; 3 -> "Room server"; 4 -> "Sensor"; 1 -> "Companion"; else -> "Advert" }
                     val dist = if (me != null && c != null && (c.lat != 0.0 || c.lon != 0.0)) " · " + Geo.formatDistance(Geo.distanceM(me!!.first, me!!.second, c.lat, c.lon), metric) else ""
-                    val path = c?.directPath?.let { " · ${it.size} hop${if (it.size == 1) "" else "s"}" } ?: ""
+                    val path = c?.hops?.let { " · $it hop${if (it == 1) "" else "s"}" } ?: ""
                     Text("$kind · heard ${timeAgo(d.heardMs)}$dist$path", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (saved) Text(tr("Saved"), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)

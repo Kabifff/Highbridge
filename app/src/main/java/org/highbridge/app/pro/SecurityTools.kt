@@ -79,24 +79,32 @@ class AppSecurityManager(
     private val unlock: PinRecord,
     private val duress: PinRecord? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    failures: Int = 0,
+    lockedUntilMs: Long = 0L,
+    /** Called after every try with the failure count and lockout end, so closing and reopening the app doesn't reset the lockout. */
+    private val onState: (failures: Int, lockedUntilMs: Long) -> Unit = { _, _ -> },
 ) {
     data class PinRecord(val saltB64: String, val hashB64: String, val iterations: Int = 120_000)
 
-    private var failures = 0
-    private var lockedUntilMs = 0L
+    private var failures = failures.coerceAtLeast(0)
+    private var lockedUntilMs = lockedUntilMs
 
     @Synchronized
     fun verify(pin: String): PinResult {
-        if (clock() < lockedUntilMs) return PinResult.LOCKED_OUT
+        val now = clock()
+        // A lockout saved before the clock was moved back can't last longer than the longest real one.
+        if (lockedUntilMs - now > MAX_LOCK_MS) lockedUntilMs = now + MAX_LOCK_MS
+        if (now < lockedUntilMs) return PinResult.LOCKED_OUT
         // Check both records every time so timing doesn't reveal which PIN matched.
         val isUnlock = matches(pin, unlock)
         val isDuress = duress?.let { matches(pin, it) } ?: false
         return when {
             isDuress -> PinResult.DURESS_WIPE   // duress wins if someone set both PINs the same
-            isUnlock -> { failures = 0; PinResult.UNLOCKED }
+            isUnlock -> { failures = 0; lockedUntilMs = 0; onState(0, 0); PinResult.UNLOCKED }
             else -> {
                 failures++
                 if (failures >= 5) lockedUntilMs = clock() + 30_000L * (1L shl minOf(failures - 5, 6))
+                onState(failures, lockedUntilMs)
                 PinResult.INVALID
             }
         }
@@ -105,6 +113,15 @@ class AppSecurityManager(
     companion object {
         private val rng = SecureRandom()
         private val b64e = Base64.getEncoder(); private val b64d = Base64.getDecoder()
+        private const val MAX_LOCK_MS = 30_000L * 64
+
+        /** Reads a stored "salt|hash|iterations" record; null if it's damaged (so a bad record never locks the owner out). */
+        fun parse(stored: String?): PinRecord? {
+            val p = stored?.split('|')?.takeIf { it.size == 3 } ?: return null
+            val iterations = p[2].toIntOrNull()?.takeIf { it in 1..10_000_000 } ?: return null
+            if (runCatching { b64d.decode(p[0]).isNotEmpty() && b64d.decode(p[1]).size == 32 }.getOrNull() != true) return null
+            return PinRecord(p[0], p[1], iterations)
+        }
 
         fun create(pin: String, iterations: Int = 120_000): PinRecord {
             require(pin.length in 4..12 && pin.all { it.isDigit() }) { "PIN must be 4–12 digits" }

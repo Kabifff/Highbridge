@@ -49,6 +49,8 @@ There is also a Windows app with most of these features (everything that doesn't
 | Path reset and path editing, trace path | ✓ | |
 | Telemetry requests | ✓ | Cayenne LPP: battery, temperature, humidity, pressure |
 | Radio presets, power, regions (frequency bands) | ✓ | Region scope (flood scope) too, on firmware 1.10+ |
+| Radio name and every companion setting | ✓ | Custom frequency, bandwidth, spreading factor and coding rate, client repeat, position sharing, auto-add rules, telemetry sharing, extra delivery receipts, path hash size, default region, Bluetooth PIN, clock and time zone, Wi-Fi, tuning, statistics, identity export and import, shut down and factory reset |
+| Per-contact favorites and telemetry permissions | ✓ | |
 | Discover screen (recent adverts) | ✓ | With one-tap Add |
 | @mentions, per-channel notification levels | ✓ | |
 | Import/export radio configuration | ✓ | Name, radio settings, power, channels, region |

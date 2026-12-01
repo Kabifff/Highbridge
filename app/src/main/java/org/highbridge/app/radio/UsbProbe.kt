@@ -4,6 +4,7 @@ package org.highbridge.app.radio
 
 import android.hardware.usb.UsbManager
 import com.hoho.android.usbserial.driver.UsbSerialDriver
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +32,7 @@ object UsbProbe {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val seen = java.io.ByteArrayOutputStream()
-            scope.launch { link.incoming.collect { synchronized(seen) { seen.write(it) } } }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { link.incoming.collect { synchronized(seen) { seen.write(it) } } }
             suspend fun ask(bytes: ByteArray, waitMs: Long, test: (ByteArray) -> Boolean): Boolean {
                 synchronized(seen) { seen.reset() }
                 link.write(bytes)

@@ -184,6 +184,7 @@ fun NodeDetailScreen(key: String) {
                 if (n.lat != null) OutlinedButton(onClick = { nav.navigate("compass/${Uri.encode(key)}") }) { Text(tr("Compass")) }
             }
             if (proto == ProtocolType.MESHCORE) OutlinedButton(onClick = { nav.navigate("repeater/${Uri.encode(n.id)}") }) { Text(tr("Repeater admin & path")) }
+            if (proto == ProtocolType.MESHCORE) app.radios.meshcore?.let { mc -> org.highbridge.app.ui.McContactPermissions(mc, n.id) { t, ok -> ctx.toast(t, long = !ok) } }
             if (telemetry.isNotEmpty()) {
                 SectionLabel(tr("Telemetry"), Modifier.padding(0.dp))
                 TelemetryChart("Battery %", telemetry.mapNotNull { t -> t.battery?.takeIf { it <= 100 }?.let { t.timeMs to it.toFloat() } })

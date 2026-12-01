@@ -185,11 +185,12 @@ private fun MeshCoreContactTools(hub: Hub, mc: MeshCoreRadio, id: String, show: 
     fun run(what: String, block: suspend () -> Result<*>) { scope.launch { show(listOf(block().fold({ true to what }, { false to (it.message ?: "Didn't work") }))) } }
     val kind = when { c.isRepeater -> "Repeater"; c.isRoom -> "Room server"; else -> "Companion" }
     SectionCard("MeshCore contact") {
-        Text("$kind · " + (c.directPath?.let { p -> if (p.isEmpty()) "direct path (no repeaters)" else "path through ${p.size} repeater(s): " + p.joinToString(" › ") { "%02x".format(it) } } ?: "no known path (messages flood)"))
+        Text("$kind · " + (c.pathHops()?.let { p -> if (p.isEmpty()) "direct path (no repeaters)" else "path through ${p.size} repeater(s): " + p.joinToString(" › ") { org.highbridge.protocol.meshcore.MC.hex(it) } } ?: "no known path (messages flood)"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { run("Path reset. The next message finds a new one.") { mc.resetPath(id) } }) { Text("Reset path") }
             OutlinedButton(onClick = { run("Removed from the radio's contacts") { mc.removeContact(id) } }) { Text("Remove contact") }
         }
+        org.highbridge.app.ui.McContactPermissions(mc, id) { text, ok -> show(listOf(ok to text)) }
     }
     if (c.isRepeater || c.isRoom) SectionCard(if (c.isRepeater) "Repeater admin" else "Room server", "Log in with the password its owner set (guests often use a blank or published password).") {
         var pw by remember { mutableStateOf("") }

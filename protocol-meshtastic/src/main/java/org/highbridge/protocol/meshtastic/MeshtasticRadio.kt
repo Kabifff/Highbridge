@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.protocol.meshtastic
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -95,8 +96,8 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     override suspend fun connect(address: String): Result<Unit> = runCatching {
         _state.value = ConnectionState.Connecting(link.name)
         link.open()
-        scope.launch { link.frames.collect { runCatching { handle(FromRadio.ADAPTER.decode(it)) } } }
-        scope.launch { link.logs.collect { _events.emit(RadioEvent.Log(protocol, it)) } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { link.frames.collect { runCatching { handle(FromRadio.ADAPTER.decode(it)) } } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { link.logs.collect { _events.emit(RadioEvent.Log(protocol, it)) } }
         configId = rng.nextInt(Int.MAX_VALUE - 1) + 1
         link.send(ToRadio(want_config_id = configId).encode())
         link.afterWantConfig()

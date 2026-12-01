@@ -15,6 +15,7 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.hoho.android.usbserial.driver.UsbSerialDriver
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -263,7 +264,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     /** A radio on your Wi-Fi network (Meshtastic port 4403, MeshCore Wi-Fi companion port 5000). */
     suspend fun connectTcp(host: String, protocol: ProtocolType): Result<Unit> = runCatching {
         require(protocol != ProtocolType.RETICULUM) { "For Reticulum over the network, add a TCP host in Settings" }
-        val (h, p) = host.trim().let { if (':' in it) it.substringBeforeLast(':') to it.substringAfterLast(':').toInt()
+        val (h, p) = host.trim().let { if (':' in it) it.substringBeforeLast(':') to (it.substringAfterLast(':').toIntOrNull()?.takeIf { p -> p in 1..65535 } ?: error("The port after \":\" must be a number from 1 to 65535"))
             else it to when (protocol) { ProtocolType.MESHCORE -> org.highbridge.core.protocol.link.TcpStreamLink.MESHCORE_PORT; ProtocolType.APRS -> 8001
                 else -> org.highbridge.core.protocol.link.TcpStreamLink.MESHTASTIC_PORT } }
         disconnect(protocol)
@@ -296,14 +297,17 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             }
         }
         _radios.value = _radios.value + (radio.protocol to radio)
+        jobs.remove(radio.protocol)?.forEach { it.cancel() } // collectors of a radio that dropped
         jobs[radio.protocol] = listOf(
-            scope.launch { radio.incomingPackets.collect { runCatching { onPacket(it) } } },
-            scope.launch { radio.events.collect { runCatching { onEvent(it) } } },
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { runCatching { onPacket(it) } } },
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.events.collect { runCatching { onEvent(it) } } },
             scope.launch {
                 radio.connectionState.collect { s ->
                     if (s is ConnectionState.Error || s is ConnectionState.Disconnected) {
                         if (_radios.value[radio.protocol] === radio) {
                             _radios.value = _radios.value - radio.protocol; refreshService()
+                            // Stop the dropped radio's own timers (battery polls, heartbeats); a reconnect makes a new one.
+                            scope.launch { runCatching { radio.disconnect() } }
                             if (s is ConnectionState.Error) {
                                 _toast.emit("${radio.protocol.shortTag}: ${s.message}. Trying to reconnect…")
                                 scheduleReconnect(radio.protocol)

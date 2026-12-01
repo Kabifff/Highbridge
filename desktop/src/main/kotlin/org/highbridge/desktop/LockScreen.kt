@@ -79,7 +79,7 @@ fun PinLockCard(hub: Hub) {
                 val p = pin1
                 scope.launch {
                     val rec = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AppSecurityManager.create(p) }
-                    hub.store.updateSettings { it.copy(pinRecord = hub.encode(rec)) }
+                    hub.store.updateSettings { it.copy(pinRecord = hub.encode(rec), pinFailures = 0, pinLockedUntil = 0L) }
                     pin1 = ""; pin2 = ""; result = true to tr("PIN lock is on. Don't forget the PIN: there's no way to recover it, only to erase Highbridge's data.")
                 }
             }) { Text(tr("Turn on PIN lock")) }
@@ -87,7 +87,7 @@ fun PinLockCard(hub: Hub) {
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = { hub.lock() }) { Text(tr("Lock now")) }
-                OutlinedButton(onClick = { hub.store.updateSettings { it.copy(pinRecord = null, duressRecord = null) }; result = true to tr("PIN lock is off.") }) { Text(tr("Turn off PIN lock")) }
+                OutlinedButton(onClick = { hub.store.updateSettings { it.copy(pinRecord = null, duressRecord = null, pinFailures = 0, pinLockedUntil = 0L) }; result = true to tr("PIN lock is off.") }) { Text(tr("Turn off PIN lock")) }
             }
             Text(tr("Duress PIN"), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             Text(tr("Optional. Typing this PIN instead of your real one erases Highbridge's settings, messages, photos and saved map tiles on this computer, then opens an empty app. Radios aren't changed."),
