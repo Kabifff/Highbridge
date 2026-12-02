@@ -96,13 +96,14 @@ fun RadiosScreen(hub: Hub, nav: Nav) {
             var tab by remember { mutableStateOf(0) }
             SectionCard("Add a radio") {
                 TabRow(tab, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    listOf("USB", "Bluetooth", "Wi-Fi / network", "APRS internet").forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
+                    listOf("USB", "Bluetooth", "Wi-Fi / network", "APRS internet", "Reticulum").forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
                 }
                 when (tab) {
                     0 -> UsbTab(busy == null) { go(it) }
                     1 -> BluetoothTab(busy == null) { go(it) }
                     2 -> NetworkTab(busy == null) { go(it) }
-                    else -> AprsTab(hub, busy == null) { go(it) }
+                    3 -> AprsTab(hub, busy == null) { go(it) }
+                    else -> ReticulumTab(hub, busy == null) { go(it) }
                 }
             }
             LogCard(hub)
@@ -239,5 +240,41 @@ private fun LogCard(hub: Hub) {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun ReticulumTab(hub: Hub, enabled: Boolean, connect: (LinkSpec) -> Unit) {
+    var port by remember { mutableStateOf("47471") }
+    var token by remember { mutableStateOf("") }
+    var dest by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var page by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val radio = hub.radio(ProtocolType.RETICULUM) as? org.highbridge.protocol.reticulum.ReticulumRadio
+    Text("Optional external Reticulum/LXMF service. Highbridge does not bundle or install the separately licensed packages. Start the local service yourself, then enter its access token.")
+    LinkText("Setup and license information", AppInfo.REPO + "/blob/macos-preview/desktop/RETICULUM.md")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, Modifier.width(130.dp), label = { Text("Local port") }, singleLine = true)
+        OutlinedTextField(token, { token = it.take(256) }, Modifier.weight(1f), label = { Text("Access token") }, singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+        Button(enabled = enabled && (port.toIntOrNull() ?: 0) in 1024..65535 && token.length >= 16, onClick = { connect(LinkSpec.Reticulum(port.toInt(), token)); token = "" }) { Text("Connect") }
+    }
+    if (radio != null) {
+        Button(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.IO) { radio.announce().onFailure { hub.log("Reticulum announce failed: " + it.message) } } }) { Text("Announce identity") }
+        val heard by radio.nomadNodes.collectAsState()
+        OutlinedTextField(dest, { dest = it.trim().take(32) }, label = { Text("LXMF / NomadNet destination hash") }, singleLine = true)
+        OutlinedTextField(message, { message = it.take(2000) }, label = { Text("LXMF direct message") })
+        Button(enabled = dest.matches(Regex("[0-9a-fA-F]{32}")) && message.isNotBlank(), onClick = {
+            val address = dest.lowercase(); val body = message
+            scope.launch { hub.send(hub.dmKey(ProtocolType.RETICULUM, address), body)?.let { page = it } ?: run { message = ""; page = "Message queued" } }
+        }) { Text("Send direct message") }
+        heard.forEach { n -> TextButton(onClick = { dest = n.id }) { Text("NomadNet: " + n.longName) } }
+        OutlinedButton(enabled = dest.matches(Regex("[0-9a-fA-F]{32}")), onClick = {
+            val address = dest.lowercase()
+            scope.launch { page = radio.fetchPage(address).fold({ it.take(50_000) }, { "Page error: " + it.message }) }
+        }) { Text("Read NomadNet index (plain text)") }
+        if (page.isNotBlank()) SelectionContainer { Text(page) }
     }
 }

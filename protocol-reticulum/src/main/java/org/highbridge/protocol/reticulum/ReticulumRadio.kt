@@ -47,6 +47,7 @@ interface RnsListener {
     fun onAnnounce(hashHex: String, name: String, aspect: String, hops: Int)
     fun onDelivery(idHex: String, delivered: Boolean)
     fun onLog(line: String)
+    fun onDisconnected(reason: String) {}
 }
 
 class ReticulumRadio(
@@ -127,7 +128,7 @@ class ReticulumRadio(
     }
 
     // ---- RnsListener (called on Python threads) ----
-    override fun onMessage(sourceHex: String, title: String, content: String, timeMs: Long, snr: Float?) {
+    @Synchronized override fun onMessage(sourceHex: String, title: String, content: String, timeMs: Long, snr: Float?) {
         val name = nodes[sourceHex]?.shortName ?: sourceHex.take(6)
         _incoming.tryEmit(MeshPacket("lxm-$sourceHex-$timeMs", protocol, sourceHex, name, _myId.value ?: "me", 0,
             MeshPayload.Text(if (title.isNotBlank()) "$title\n$content" else content), timeMs))
@@ -137,7 +138,7 @@ class ReticulumRadio(
         _incoming.tryEmit(MeshPacket("grp-$index-${System.nanoTime()}", protocol, "name:$sender", sender, null, index, MeshPayload.Text(text)))
     }
 
-    override fun onAnnounce(hashHex: String, name: String, aspect: String, hops: Int) {
+    @Synchronized override fun onAnnounce(hashHex: String, name: String, aspect: String, hops: Int) {
         val n = MeshNode(hashHex, name.ifBlank { hashHex.take(6) }.take(4), name.ifBlank { hashHex.take(12) }, protocol, hopsAway = hops)
         if (aspect == "nomadnetwork.node") {
             _nomadNodes.value = (_nomadNodes.value.filter { it.id != hashHex } + n).sortedBy { it.longName }
@@ -149,5 +150,6 @@ class ReticulumRadio(
     }
 
     override fun onDelivery(idHex: String, delivered: Boolean) { _events.tryEmit(RadioEvent.Ack(protocol, idHex, delivered)) }
+    override fun onDisconnected(reason: String) { _state.value = ConnectionState.Error(reason) }
     override fun onLog(line: String) { _events.tryEmit(RadioEvent.Log(protocol, line)) }
 }

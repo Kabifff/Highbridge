@@ -41,7 +41,7 @@ import kotlin.math.sin
 @Composable
 fun ToolsScreen(hub: Hub) {
     var tab by remember { mutableStateOf(0) }
-    val tabs = listOf("Automations", "Range", "Line of sight", "Network map", "Weather", "Ham tools", "Morse", "Airtime", "GPX tracks")
+    val tabs = listOf("Automations", "Range", "Line of sight", "Network map", "Weather", "Ham tools", "Morse", "Airtime", "GPX tracks", "Geofences")
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Tools", "Automations, coverage planning, a map of your mesh, and a few radio extras.")
         ScrollableTabRow(tab, Modifier.padding(horizontal = 16.dp), edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
@@ -57,7 +57,8 @@ fun ToolsScreen(hub: Hub) {
                 5 -> HamTools(hub)
                 6 -> MorseTool()
                 7 -> AirtimeTool(hub)
-                else -> NodeTrackTool(hub)
+                8 -> NodeTrackTool(hub)
+                else -> GeofenceTool(hub)
             }
         }
     }

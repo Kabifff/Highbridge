@@ -29,6 +29,7 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/protocol/meshtastic/MtSection.kt")
     }
     from("../protocol-meshcore/src/main/java") { include("org/highbridge/protocol/meshcore/*.kt") }
+    from("../protocol-reticulum/src/main/java") { include("org/highbridge/protocol/reticulum/*.kt") }
     from("../feature-bridge/src/main/java") { include("org/highbridge/feature/bridge/BridgeEngine.kt") }
     from("../core-media/src/main/java") { include("org/highbridge/core/media/MediaFraming.kt", "org/highbridge/core/media/MediaTransfer.kt") }
     from("../app/src/main/java") {

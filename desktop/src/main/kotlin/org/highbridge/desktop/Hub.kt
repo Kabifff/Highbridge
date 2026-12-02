@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,6 +50,8 @@ sealed interface LinkSpec {
     data class Usb(val port: String, val protocol: ProtocolType?, override val label: String, val baud: Int = 115_200) : LinkSpec
     data class Tcp(val host: String, val port: Int, val protocol: ProtocolType, override val label: String = "$host:$port") : LinkSpec
     data class Ble(val id: String, val protocol: ProtocolType, override val label: String, val pin: String = "") : LinkSpec
+    /** An explicitly started local external Reticulum service; credentials are never saved. */
+    data class Reticulum(val port: Int, val token: String) : LinkSpec { override val label = "Reticulum (local service)" }
     /** APRS over the internet only (APRS-IS). */
     data object AprsInternet : LinkSpec { override val label = "APRS-IS (internet)" }
 }
@@ -229,6 +232,11 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                         }
                         lastSpecs[spec.protocol] = spec.copy(pin = "")
                         remember(SavedLink("ble", spec.protocol.name, spec.id, spec.label))
+                    }
+                    is LinkSpec.Reticulum -> {
+                        val engine = LocalRnsEngine(spec.port, spec.token)
+                        val options = org.highbridge.protocol.reticulum.RnsEngine.StartOptions("", false, emptyList(), false, 1200, store.settings.value.longName.ifBlank { "Highbridge" })
+                        attach(org.highbridge.protocol.reticulum.ReticulumRadio(engine, options), engine)
                     }
                     LinkSpec.AprsInternet -> {
                         attach(aprsRadio(null, null), null)
@@ -645,6 +653,28 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             if (now - lastStationId >= 10 * 60_000L || now - lastMtActivity >= 3 * 60_000L) {
                 lastStationId = now
                 mt.sendStationId()
+            }
+        }
+    }
+
+    // ---------- Geofences ----------
+    private val fenceMonitor = FenceMonitor()
+    private val _fenceLog = MutableStateFlow<List<String>>(emptyList())
+    val fenceLog = _fenceLog.asStateFlow()
+    fun saveFences(rules: List<DesktopFence>) = store.updateSettings { it.copy(geofences = DesktopFence.save(rules)) }
+    init {
+        scope.launch {
+            combine(store.settings, positions) { s, p -> s.geofences to p }.collect { (raw, p) ->
+                fenceMonitor.update(DesktopFence.load(raw), p, System.currentTimeMillis()).forEach { alert ->
+                    val node = nodes.value[alert.fence.nodeKey]
+                    val name = node?.longName?.ifBlank { alert.fence.nodeKey } ?: alert.fence.nodeKey
+                    val message = name + (if (alert.inside) " entered " else " left ") + alert.fence.name
+                    _fenceLog.update { (listOf(message) + it).take(100) }
+                    notify("Highbridge geofence", if (_locked.value) "Geofence crossing" else message, "")
+                    val due = automationRules().filter { it.enabled && it.trigger == org.highbridge.app.pro.Automations.Trigger.GEOFENCE &&
+                        (it.triggerScope.isBlank() || it.triggerScope == alert.fence.id) && System.currentTimeMillis() - it.lastRunMs >= 60_000 }
+                    fireAutomations(due, org.highbridge.app.pro.Automations.Event(name, message, node?.protocol?.shortTag.orEmpty(), nodeKey = alert.fence.nodeKey))
+                }
             }
         }
     }
