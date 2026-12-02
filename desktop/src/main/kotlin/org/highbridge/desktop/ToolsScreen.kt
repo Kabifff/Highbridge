@@ -41,7 +41,7 @@ import kotlin.math.sin
 @Composable
 fun ToolsScreen(hub: Hub) {
     var tab by remember { mutableStateOf(0) }
-    val tabs = listOf("Automations", "Range", "Line of sight", "Network map", "Weather", "Ham tools", "Morse", "Airtime", "GPX tracks", "Geofences")
+    val tabs = listOf("Automations", "Range", "Line of sight", "Network map", "Weather", "Ham tools", "Morse", "Airtime", "GPX tracks", "Geofences", "RF lab", "QSO log", "Diagnostics")
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Tools", "Automations, coverage planning, a map of your mesh, and a few radio extras.")
         ScrollableTabRow(tab, Modifier.padding(horizontal = 16.dp), edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
@@ -58,7 +58,10 @@ fun ToolsScreen(hub: Hub) {
                 6 -> MorseTool()
                 7 -> AirtimeTool(hub)
                 8 -> NodeTrackTool(hub)
-                else -> GeofenceTool(hub)
+                9 -> GeofenceTool(hub)
+                10 -> RfLab()
+                11 -> QsoLogTool(hub)
+                else -> MeshDiagnosticsTool(hub)
             }
         }
     }
@@ -269,6 +272,7 @@ internal fun WeatherTool(hub: Hub) {
 internal fun HamTools(hub: Hub) {
     val settings by hub.store.settings.collectAsState()
     val scope = rememberCoroutineScope()
+    HamReferenceTools()
     SectionCard("Grid square", "Maidenhead locator, used by hams to say roughly where they are.") {
         var lat by remember { mutableStateOf(settings.homeLat?.toString() ?: "") }
         var lon by remember { mutableStateOf(settings.homeLon?.toString() ?: "") }

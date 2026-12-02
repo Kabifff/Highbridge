@@ -37,3 +37,7 @@ Choose Simulation from the desktop navigation. Six fictional Meshtastic and Mesh
 ## Geofences
 
 Tools > Geofences supports local circle, polygon and trail monitoring for explicitly selected consenting nodes, persistent rules, entry/exit notifications and optional automation triggers. The first fresh fix establishes a baseline; stale or duplicate fixes do not alert. Monitoring only works while the app runs and is not a reliable emergency or safety system.
+
+## Desktop RF lab, logbook and diagnostics
+
+Tools > RF lab includes antenna and feedline dimensions, transmitter power and EIRP/ERP, VSWR, free-space path loss, Fresnel clearance, radio horizon and battery-runtime estimates. Ham tools adds reverse Maidenhead lookup, grid distance and bearing, phonetics and operating references. QSO log stores contacts locally in `qso-log.json` (separate from the existing chat backup; export ADIF to back up your contacts). Diagnostics shows a filterable snapshot of radio-reported node health and recent application events, with pause and CSV export. Coordinates are opt-in for export. These tools do not transmit or upload data. RF estimates do not establish legal compliance or guarantee coverage.
