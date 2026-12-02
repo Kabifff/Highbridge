@@ -163,6 +163,10 @@ The release workflow builds both on GitHub's Windows machines and attaches the i
 
 The app targets arm64 phones (almost every Android phone from the last several years). Native libraries are 16 KB page aligned.
 
+### Desktop simulation lab (preview)
+
+Choose **Simulation** in the desktop navigation to experiment with six virtual Meshtastic and MeshCore nodes, private and public messaging, bridge forwarding, packet loss, disconnections and synthetic telemetry. It uses the real bridge engine with isolated in-memory transports; no radio or internet is required by the simulator. See [desktop/MACOS.md](desktop/MACOS.md).
+
 ### macOS preview
 
 The desktop app can also be built for macOS. See [desktop/MACOS.md](desktop/MACOS.md) for build instructions and limitations. USB, Wi-Fi and native Bluetooth (Meshtastic and MeshCore) are included for testing, as well as experimental Bluetooth firmware updates. Automatic app updates are not available in this preview. The macOS builds are not yet signed, notarized or hardware-tested.
