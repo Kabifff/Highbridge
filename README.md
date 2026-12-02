@@ -122,7 +122,7 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Mesh ⇄ APRS gateway** for registered licensed users, and automatic station ID in Meshtastic licensed mode
 - **Back and forward** like a browser: the arrow at the top of the side bar, Alt+Left and Alt+Right (⌘[ and ⌘] on a Mac), or the mouse's side buttons. Esc closes node details and radio settings
 - **Languages**: English, Spanish and Norwegian (Bokmål)
-- **Notifications** in the Windows notification area, per chat, with quiet hours. Highbridge can keep running in the tray
+- **Notifications** in the Windows notification area, per chat, with quiet hours. Highbridge can keep running in the tray; right-click its tray icon to open it, jump to Chats, Map, Nodes or Radios, see unread messages, send a check-in, pause notifications, lock it, or exit
 - **APRS** over the internet (APRS-IS) or through a KISS TNC on USB or the network (Direwolf), for licensed hams
 - Light and dark themes that follow Windows. Messages and settings stay on your computer (`%APPDATA%\Highbridge`)
 

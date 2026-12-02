@@ -692,6 +692,15 @@ object DesktopText {
         "That device isn't running the OTA loader. It needs Meshtastic 2.7.18 or newer, installed with the web flasher." to "Ese dispositivo no está ejecutando el cargador OTA. Necesita Meshtastic 2.7.18 o posterior, instalado con el flasher web.",
         "Done. The radio restarts on the new firmware." to "Hecho. La radio se reinicia con el firmware nuevo.",
         "yourself" to "ti",
+        "Open Highbridge" to "Abrir Highbridge",
+        "Send check-in" to "Enviar reporte",
+        "Check-in" to "Reporte",
+        "Pause notifications" to "Pausar notificaciones",
+        "Exit Highbridge" to "Salir de Highbridge",
+        "No radios connected" to "Ninguna radio conectada",
+        "1 radio connected" to "1 radio conectada",
+        "%d radios connected" to "%d radios conectadas",
+        "%d unread" to "%d sin leer",
     )
     val nb: Map<String, String> = hashMapOf(
         "Language" to "Språk",
@@ -1378,5 +1387,14 @@ object DesktopText {
         "That device isn't running the OTA loader. It needs Meshtastic 2.7.18 or newer, installed with the web flasher." to "Den enheten kjører ikke OTA-lasteren. Den trenger Meshtastic 2.7.18 eller nyere, installert med nettflasheren.",
         "Done. The radio restarts on the new firmware." to "Ferdig. Radioen starter på nytt med den nye fastvaren.",
         "yourself" to "deg",
+        "Open Highbridge" to "Åpne Highbridge",
+        "Send check-in" to "Send innsjekk",
+        "Check-in" to "Innsjekk",
+        "Pause notifications" to "Sett varsler på pause",
+        "Exit Highbridge" to "Avslutt Highbridge",
+        "No radios connected" to "Ingen radioer tilkoblet",
+        "1 radio connected" to "1 radio tilkoblet",
+        "%d radios connected" to "%d radioer tilkoblet",
+        "%d unread" to "%d uleste",
     )
 }
