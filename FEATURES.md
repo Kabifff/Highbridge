@@ -31,7 +31,7 @@ There is also a Windows app with most of these features (everything that doesn't
 | Licensed (ham) mode | ✓ | |
 | Restart, shut down, node list reset, factory reset | ✓ | |
 | Remote admin of other nodes | ✓ | Every setting, read part by part; needs your key in that node's admin keys |
-| Firmware update | ✓ | USB (UF2, ESP32 serial), nRF52 Bluetooth DFU, ESP32 over Wi-Fi or Bluetooth, release checker; WhisperOS builds too |
+| Firmware update | ✓ | USB (UF2, ESP32 serial), nRF52 Bluetooth DFU, ESP32 over Wi-Fi or Bluetooth, release checker |
 | Export (CSV) | ✓ | Messages |
 | Export and import radio config (.cfg DeviceProfile) | ✓ | Same format as the official apps |
 | TAK integration | ◐ | ATAK position bridge (CoT over UDP) |
@@ -45,7 +45,7 @@ There is also a Windows app with most of these features (everything that doesn't
 | Feature | Highbridge | Notes |
 |---|---|---|
 | Bluetooth and USB connection | ✓ | Wi-Fi companions too |
-| WhisperOS radios (MeshCore-based firmware) | ✓ | Found by their Whisper- Bluetooth name, shown as WhisperOS, WhisperOS updates from whisperos.dev; its own extras (quick messages, screen capture, GPS tracks) stay in its Haikou web tool |
+| WhisperOS radios (MeshCore-based firmware) | ✓ | Read and used like MeshCore companions; found by their Whisper- Bluetooth name and shown as WhisperOS |
 | Contacts, direct messages, channels, delivery receipts | ✓ | Automatic retries, the last one flooding; mark not delivered when none get through |
 | Hashtag (#) channels and private channels, QR sharing | ✓ | Reads MeshCore app channel links |
 | Contact QR codes: share yours, scan others | ✓ | |
