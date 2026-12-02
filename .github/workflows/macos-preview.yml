@@ -53,6 +53,8 @@ jobs:
             sips -z "$double" "$double" desktop/src/main/resources/highbridge.png --out "$iconset/icon_${size}x${size}@2x.png"
           done
           iconutil -c icns "$iconset" -o desktop/src/main/resources/highbridge.icns
+      - name: Compile native Bluetooth helper
+        run: bash desktop/macos-ble/build.sh
       - name: Build and package
         run: |
           chmod +x gradlew
@@ -65,6 +67,16 @@ jobs:
           test "${#files[@]}" -eq 1
           cp "${files[0]}" "out/Highbridge-macOS-${{ matrix.arch }}.dmg"
           hdiutil verify "out/Highbridge-macOS-${{ matrix.arch }}.dmg"
+          mount="$(mktemp -d)"
+          hdiutil attach "out/Highbridge-macOS-${{ matrix.arch }}.dmg" -mountpoint "$mount" -nobrowse -readonly
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/Highbridge.app"
+          /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$app/Contents/Info.plist"
+          helper="$(find "$app" -type f -path '*/HighbridgeBle.app/Contents/MacOS/HighbridgeBle' -print -quit)"
+          test -n "$helper" && test -x "$helper"
+          "$helper" --self-test
+          hdiutil detach "$mount"
+          trap - EXIT
           (cd out && shasum -a 256 *.dmg > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:

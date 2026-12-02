@@ -221,7 +221,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                         remember(SavedLink("tcp", spec.protocol.name, "${spec.host}:${spec.port}", spec.label))
                     }
                     is LinkSpec.Ble -> {
-                        if (!BleHelper.isWindows) error(if (Install.isMacOS) "Bluetooth is not supported in this macOS preview. Use USB or Wi-Fi." else "Bluetooth needs Windows 10 or 11")
+                        if (!BleHelper.isSupported) error("Bluetooth requires Windows or macOS")
                         when (spec.protocol) {
                             ProtocolType.MESHTASTIC -> { val l = MeshtasticWinBleLink(spec.id, spec.label, spec.pin); attachMeshtastic(l, AutoCloseable { l.close() }) }
                             ProtocolType.MESHCORE -> attachMeshCore(NusWinBleStream(spec.id, spec.label, spec.pin), isSerial = false)
@@ -246,7 +246,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         return when (s.kind) {
             "usb" -> LinkSpec.Usb(s.address, p, s.label, s.baud ?: 115_200)
             "tcp" -> s.address.substringBeforeLast(':').let { h -> LinkSpec.Tcp(h, s.address.substringAfterLast(':').toIntOrNull() ?: return null, p, s.label) }
-            "ble" -> LinkSpec.Ble(s.address, p, s.label) // Windows keeps the pairing, so no PIN is needed again
+            "ble" -> LinkSpec.Ble(s.address, p, s.label) // Pairing is managed by the operating system; do not store PINs.
             "aprs-is" -> LinkSpec.AprsInternet
             else -> null
         }

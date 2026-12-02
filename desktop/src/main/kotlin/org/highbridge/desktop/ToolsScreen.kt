@@ -41,7 +41,7 @@ import kotlin.math.sin
 @Composable
 fun ToolsScreen(hub: Hub) {
     var tab by remember { mutableStateOf(0) }
-    val tabs = listOf("Automations", "Range", "Line of sight", "Network map", "Weather", "Ham tools", "Morse", "Airtime")
+    val tabs = listOf("Automations", "Range", "Line of sight", "Network map", "Weather", "Ham tools", "Morse", "Airtime", "GPX tracks")
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Tools", "Automations, coverage planning, a map of your mesh, and a few radio extras.")
         ScrollableTabRow(tab, Modifier.padding(horizontal = 16.dp), edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
@@ -56,7 +56,8 @@ fun ToolsScreen(hub: Hub) {
                 4 -> WeatherTool(hub)
                 5 -> HamTools(hub)
                 6 -> MorseTool()
-                else -> AirtimeTool(hub)
+                7 -> AirtimeTool(hub)
+                else -> NodeTrackTool(hub)
             }
         }
     }
@@ -353,5 +354,53 @@ internal fun AirtimeTool(hub: Hub) {
                 }
             }
         }
+    }
+}
+
+
+// A local, opt-in track of position changes reported by one radio node.
+// Keep this tool open while recording; no system location permissions or uploads.
+@Composable
+private fun NodeTrackTool(hub: Hub) {
+    val nodes by hub.nodes.collectAsState()
+    val available = nodes.filterValues { it.latitude != null && it.longitude != null }
+    var selected by remember { mutableStateOf("") }
+    var recording by remember { mutableStateOf(false) }
+    var count by remember { mutableStateOf(0) }
+    var last by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var result by remember { mutableStateOf("") }
+    val recorder = remember { org.highbridge.app.pro.GpxTrackRecorder() }
+    val node = nodes[selected]
+    LaunchedEffect(recording, selected, node?.latitude, node?.longitude) {
+        if (recording) {
+            val lat = node?.latitude
+            val lon = node?.longitude
+            if (lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0 &&
+                (lat != 0.0 || lon != 0.0) && last != (lat to lon) && count < 100_000) {
+                recorder.record(lat, lon)
+                last = lat to lon
+                count = recorder.count()
+            }
+            if (count >= 100_000) recording = false
+        }
+    }
+    SectionCard("GPX node track", "Record positions reported by one mesh node while this tab is open. Export before leaving the tab; the track stays in memory until you save it. Only record nodes you have permission to track.") {
+        if (!recording && count == 0) Picker("Node", listOf("" to "Choose a node") +
+            available.entries.map { it.key to (it.value.longName + " · " + it.value.protocol.name) }, selected) { selected = it }
+        else Text("Node: " + (node?.longName ?: selected))
+        Text("$count track points")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(enabled = selected in available && !recording, onClick = { recording = true }) { Text("Record") }
+            OutlinedButton(enabled = recording, onClick = { recording = false }) { Text("Stop") }
+            OutlinedButton(enabled = !recording && count > 0, onClick = {
+                val file = saveFile("Save GPX track", "highbridge-track.gpx") ?: return@OutlinedButton
+                result = runCatching { file.writeText(recorder.exportGpx(node?.longName ?: "Highbridge Track")); "Saved " + file.name }
+                    .getOrElse { "Could not save track: " + it.message }
+            }) { Text("Export GPX") }
+            OutlinedButton(enabled = !recording && count > 0, onClick = {
+                recorder.clear(); count = 0; last = null; result = ""
+            }) { Text("Clear") }
+        }
+        if (result.isNotBlank()) Text(result)
     }
 }

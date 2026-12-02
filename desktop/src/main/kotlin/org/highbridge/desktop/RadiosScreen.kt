@@ -143,7 +143,7 @@ private fun UsbTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
 
 @Composable
 private fun BluetoothTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
-    if (!BleHelper.isWindows) { Text(if (Install.isMacOS) "Bluetooth is not supported in this macOS preview. Connect using USB or Wi-Fi." else "Bluetooth works on Windows 10 and 11. On this computer, use USB or Wi-Fi."); return }
+    if (!BleHelper.isSupported) { Text("Bluetooth requires Windows or macOS. On this computer, use USB or Wi-Fi."); return }
     if (BleHelper.helperExe() == null) { Text("The Bluetooth helper is missing from this install. Reinstall Highbridge, or use USB or Wi-Fi."); return }
     val scanner = remember { BleHelper() }
     DisposableEffect(Unit) { onDispose { scanner.close() } }
@@ -157,7 +157,7 @@ private fun BluetoothTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     val shown = devices.values.filter { showAll || it.protocol != null }.sortedByDescending { it.rssi ?: -200 }
 
-    Text("Turn on Bluetooth on the radio and on this PC. Highbridge pairs with the radio itself; you don't need to pair in Windows settings first.",
+    Text(if (Install.isMacOS) "Turn on Bluetooth on the radio and Mac. Allow Bluetooth access when macOS asks; enter the radio PIN in the macOS pairing dialog, not in Highbridge." else "Turn on Bluetooth on the radio and on this PC. Highbridge pairs with the radio itself; you don't need to pair in Windows settings first.",
         style = MaterialTheme.typography.bodyMedium)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Button(onClick = {
@@ -182,13 +182,13 @@ private fun BluetoothTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
     }
     val chosen = devices[pick]
     if (chosen != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(pin, { v -> pin = v.filter { it.isDigit() }.take(6) }, Modifier.width(220.dp), singleLine = true,
+        if (!Install.isMacOS) OutlinedTextField(pin, { v -> pin = v.filter { it.isDigit() }.take(6) }, Modifier.width(220.dp), singleLine = true,
             label = { Text("PIN (if the radio shows one)") })
         Picker("Radio", listOf(ProtocolType.MESHTASTIC to "Meshtastic", ProtocolType.MESHCORE to "MeshCore"), override ?: chosen.protocol ?: ProtocolType.MESHTASTIC) { override = it }
         Spacer(Modifier.weight(1f))
         Button(onClick = {
             val proto = override ?: chosen.protocol ?: ProtocolType.MESHTASTIC
-            connect(LinkSpec.Ble(chosen.id, proto, chosen.name.ifBlank { chosen.id }, pin))
+            connect(LinkSpec.Ble(chosen.id, proto, chosen.name.ifBlank { chosen.id }, if (Install.isMacOS) "" else pin))
         }, enabled = enabled) { Text("Connect") }
     }
 }
