@@ -16,6 +16,8 @@ It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood t
 | Windows, for IT departments | [Highbridge-windows.msi](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows.msi) | The same app as an MSI package |
 | Windows, portable | [HighbridgePortable.paf.exe](https://github.com/Kabifff/Highbridge/releases/latest/download/HighbridgePortable.paf.exe) | For the PortableApps.com Platform or a USB drive; no installing, no administrator permission |
 | Windows, portable (zip) | [Highbridge-portable.zip](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-portable.zip) | The same, as a folder to unzip anywhere |
+| Mac with Apple silicon (M1 and newer) | [Highbridge-macos-apple-silicon.dmg](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-macos-apple-silicon.dmg) | Preview for macOS 12 or newer; not yet signed by Apple |
+| Mac with an Intel processor | [Highbridge-macos-intel.dmg](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-macos-intel.dmg) | The same, for Intel Macs |
 | Checksums | [SHA256SUMS.txt](https://github.com/Kabifff/Highbridge/releases/latest/download/SHA256SUMS.txt) | SHA-256 of every file in the newest release (also listed at the end of each release's notes) |
 
 These links always get the newest release. Older versions are on the [Releases page](https://github.com/Kabifff/Highbridge/releases). You can also download from [stpaulmesh.com/highbridge](https://stpaulmesh.com/highbridge).
@@ -24,13 +26,15 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
 
 **Installing on Android:** open the `.apk` on your phone. If Android asks, allow your browser or file app to install apps. Updates install over the old version and keep your data.
 
-**Checking a download:** compare its SHA-256 with the one in `SHA256SUMS.txt`, the release notes or stpaulmesh.com/highbridge. In PowerShell: `Get-FileHash .\Highbridge-windows-setup.exe`. In a Windows command prompt: `certutil -hashfile Highbridge-windows-setup.exe SHA256`. On Linux or macOS: `sha256sum Highbridge-full.apk`. Highbridge's own updater checks this automatically before it installs anything.
+**Checking a download:** compare its SHA-256 with the one in `SHA256SUMS.txt`, the release notes or stpaulmesh.com/highbridge. In PowerShell: `Get-FileHash .\Highbridge-windows-setup.exe`. In a Windows command prompt: `certutil -hashfile Highbridge-windows-setup.exe SHA256`. In the Mac Terminal: `shasum -a 256 Highbridge-macos-apple-silicon.dmg`. On Linux: `sha256sum Highbridge-full.apk`. Highbridge's own updater checks this automatically before it installs anything.
 
 **Highbridge Portable:** in the PortableApps.com Platform choose Apps › Install a New App and pick `HighbridgePortable.paf.exe`, or run it and choose a folder (a USB drive works). Or unzip `Highbridge-portable.zip` anywhere and run `HighbridgePortable.exe`. It's the complete Windows app; settings, messages and map tiles stay in its `Data` folder, and nothing is written to the PC. The portable files aren't code signed yet, so Windows may show "Windows protected your PC" (click **More info**, then **Run anyway**).
 
 **Updates:** the GitHub builds of Highbridge (the APKs above, the Windows installers and the portable edition) can check for, download and install new versions themselves, with your permission: Settings › Updates. Copies from Google Play or F-Droid are updated by those stores.
 
 **Installing on Windows:** run `Highbridge-windows-setup.exe` and allow it to make changes (it needs administrator permission). If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**; this can happen with releases made before code signing started. Highbridge then appears in the Start menu.
+
+**Installing on a Mac:** open the `.dmg`, agree to the license, and drag Highbridge to Applications. The Mac version is a preview that isn't signed or notarized by Apple yet, so the first time you open it macOS says it can't check it. On macOS 15 and newer, click **Done**, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 and older, Control-click Highbridge in Applications, choose **Open**, then **Open** again. After that it opens normally. Allow Bluetooth when macOS asks.
 
 **What the Windows installer changes:** it installs Highbridge to `C:\Program Files\Highbridge` (or a folder you choose), adds a Start menu folder and a desktop shortcut, and adds Highbridge to **Settings › Apps**. The app saves settings and messages in `%APPDATA%\Highbridge` and map tiles in `%LOCALAPPDATA%\Highbridge`. It adds no background services, drivers or startup entries. A newer installer upgrades the old version in place.
 
@@ -173,7 +177,7 @@ Choose **Simulation** in the desktop navigation to experiment with six virtual M
 
 ### macOS preview
 
-The desktop app can also be built for macOS (Apple Silicon and Intel). [Download the latest successful macOS workflow artifacts](https://github.com/Kabifff/Highbridge/actions/workflows/macos-preview.yml?query=branch%3Amain+is%3Asuccess), or build from source. GitHub may require signing in to download artifacts. See [desktop/MACOS.md](desktop/MACOS.md) for build instructions and limitations. USB, Wi-Fi and native Bluetooth (Meshtastic and MeshCore) are included for testing, as well as experimental Bluetooth firmware updates. Automatic app updates are not available in this preview. The macOS builds are not yet signed, notarized or hardware-tested.
+The desktop app also runs on Macs with Apple silicon or Intel processors (macOS 12 or newer). Download it from the table above or from each release; builds of the newest code are also in the [macOS workflow artifacts](https://github.com/Kabifff/Highbridge/actions/workflows/macos-preview.yml?query=branch%3Amain+is%3Asuccess) (GitHub may require signing in). See [desktop/MACOS.md](desktop/MACOS.md) for build instructions and limitations. USB, Wi-Fi and native Bluetooth (Meshtastic and MeshCore) are included for testing, as well as experimental Bluetooth firmware updates. Automatic app updates are not available in this preview. The macOS builds are not yet signed, notarized or hardware-tested.
 
 ### Release signing
 

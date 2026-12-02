@@ -76,6 +76,8 @@ object I18nButtons {
         "words a minute" to "palabras por minuto",
         "Click the key, or press Space while it has focus: tap for a dot, hold for a dash. Paddles: [ or Left Ctrl for a dot, ] or Right Ctrl for a dash. Enter adds a space and Backspace deletes." to "Haz clic en el manipulador, o pulsa Espacio cuando esté seleccionado: toca para un punto, mantén para una raya. Paletas: [ o Ctrl izquierdo para un punto, ] o Ctrl derecho para una raya. Intro añade un espacio y Retroceso borra.",
         "Space: tap for a dot, hold for a dash" to "Espacio: toca para un punto, mantén para una raya",
+        "Download the newest Mac version" to "Descargar la versión más reciente para Mac",
+        "Automatic installation is not available on macOS yet. Download the newest Mac version from stpaulmesh.com/highbridge." to "La instalación automática aún no está disponible en macOS. Descarga la versión más reciente para Mac en stpaulmesh.com/highbridge.",
         "Click the key, or press Space while it has focus: tap for a dot, hold for a dash. Paddles: [ or Left Option for a dot, ] or Right Option for a dash. Return adds a space and Delete deletes." to "Haz clic en el manipulador, o pulsa Espacio cuando esté seleccionado: toca para un punto, mantén para una raya. Paletas: [ u Opción izquierda para un punto, ] u Opción derecha para una raya. Retorno añade un espacio y Eliminar borra.",
         "Click here, then key with Space or the mouse" to "Haz clic aquí y marca con Espacio o con el ratón",
     )
@@ -152,6 +154,8 @@ object I18nButtons {
         "words a minute" to "ord i minuttet",
         "Click the key, or press Space while it has focus: tap for a dot, hold for a dash. Paddles: [ or Left Ctrl for a dot, ] or Right Ctrl for a dash. Enter adds a space and Backspace deletes." to "Klikk på nøkkelen, eller trykk mellomrom når den er valgt: trykk for prikk, hold for strek. Doble nøkler: [ eller venstre Ctrl for prikk, ] eller høyre Ctrl for strek. Enter legger til et mellomrom og Tilbake sletter.",
         "Space: tap for a dot, hold for a dash" to "Mellomrom: trykk for prikk, hold for strek",
+        "Download the newest Mac version" to "Last ned den nyeste Mac-versjonen",
+        "Automatic installation is not available on macOS yet. Download the newest Mac version from stpaulmesh.com/highbridge." to "Automatisk installasjon er ikke tilgjengelig på macOS ennå. Last ned den nyeste Mac-versjonen fra stpaulmesh.com/highbridge.",
         "Click the key, or press Space while it has focus: tap for a dot, hold for a dash. Paddles: [ or Left Option for a dot, ] or Right Option for a dash. Return adds a space and Delete deletes." to "Klikk på nøkkelen, eller trykk mellomrom når den er valgt: trykk for prikk, hold for strek. Doble nøkler: [ eller venstre Tilvalg for prikk, ] eller høyre Tilvalg for strek. Retur legger til et mellomrom og Slett sletter.",
         "Click here, then key with Space or the mouse" to "Klikk her, og tast med mellomromstasten eller musen",
     )

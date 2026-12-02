@@ -60,7 +60,7 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
     private val assetName = if (Install.portable) "Highbridge-portable.zip" else "Highbridge-windows.msi"
 
     val notHere: String? = when {
-        Install.isMacOS -> "Automatic installation is not available on macOS yet. Download a newer macOS build manually from GitHub."
+        Install.isMacOS -> "Automatic installation is not available on macOS yet. Download the newest Mac version from stpaulmesh.com/highbridge."
         Install.exe == null -> "This copy runs from the source code, so it doesn't update itself. Pull the newest code instead."
         !System.getProperty("os.name", "").startsWith("Windows") -> "Updates install on Windows only."
         else -> null

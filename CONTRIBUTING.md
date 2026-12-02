@@ -31,10 +31,10 @@ Highbridge ships on three platforms from this one repository. **Every change tha
 
 ## Releases
 
-Publishing a GitHub release starts the Release workflow, which builds the Android and Windows files and adds SHA-256 checksums:
+Publishing a GitHub release starts the Release workflow, which builds the Android, Windows and Mac files and adds SHA-256 checksums:
 
 ```
 gh release create v0.13.0 --target main --title v0.13.0 --generate-notes
 ```
 
-macOS builds aren't part of releases yet. They come from the macOS preview workflow on `main` until the app is signed and notarized.
+The Mac disk images aren't signed or notarized yet, so they're marked as a preview on stpaulmesh.com. The macOS workflow also builds them from every push to `main` for testing.
