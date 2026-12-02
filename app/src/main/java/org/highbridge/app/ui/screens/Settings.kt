@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import org.highbridge.app.ui.tr
+import org.highbridge.app.ui.durationLabel
 
 import org.highbridge.app.ui.toast
 import android.content.Intent
@@ -133,6 +134,11 @@ fun SettingsScreen() {
                 Text(tr("Chats"), fontWeight = FontWeight.Bold)
                 val co by p.chatOptions.collectAsState()
                 org.highbridge.app.ui.ChatOptionsPanel(co, { p.setChatOptions(it) }, phone = true)
+                val suggest by p.suggestWords.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(tr("Word suggestions")); Text(tr("Suggests the next word above the message box, learned from your chats on this phone"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Switch(suggest, { p.setSuggestWords(it) })
+                }
             }
             HbCard {
                 Text(tr("Your name on the mesh"), fontWeight = FontWeight.Bold)
@@ -174,10 +180,26 @@ fun SettingsScreen() {
                 }
                 Text(tr("Rounds your position before it leaves this phone: mesh positions, APRS beacons, check-ins and SOS. Highbridge still uses your exact location for maps and tools on this phone."),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val suggest by p.suggestWords.collectAsState()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(tr("Word suggestions")); Text(tr("Suggests the next word above the message box, learned from your chats on this phone"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Switch(suggest, { p.setSuggestWords(it) })
+            }
+            HbCard {
+                Text(tr("Nodes"), fontWeight = FontWeight.Bold)
+                Text(tr("Hide nodes not heard from in") + " " + durationLabel(stale), fontSize = 13.sp)
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(60, 120, 720, 1440, 10080).forEach { m -> FilterChip(stale == m, { p.setStaleMinutes(m) }, { Text(if (m < 1440) "${m / 60} h" else "${m / 1440} d") }) }
+                }
+                Text(tr("Applies to the node list, map and network graph. Search still finds them, and they show up again as soon as they're heard."),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            HbCard {
+                Text(tr("General"), fontWeight = FontWeight.Bold)
+                var lang by remember { mutableStateOf(org.highbridge.app.ui.AppLanguage.current(ctx, p)) }
+                Text(tr("Language"))
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    org.highbridge.app.ui.AppLanguage.CHOICES.forEach { (code, label) ->
+                        FilterChip(lang == code, { lang = code; org.highbridge.app.ui.AppLanguage.set(ctx, p, code) }, { Text(if (code.isEmpty()) tr(label) else label) })
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(tr("Metric units"), Modifier.weight(1f)); Switch(metric, { p.setMetric(it) }) }
                 val haptic by p.haptics.collectAsState()
@@ -188,13 +210,6 @@ fun SettingsScreen() {
                         androidx.compose.material3.FilterChip(haptic == k, { p.setHaptics(k); org.highbridge.app.ui.Haptics.confirm(ctx, k) }, { Text(tr(label)) })
                     }
                 }
-                if (android.os.Build.VERSION.SDK_INT >= 33) Row(Modifier.fillMaxWidth().clickable {
-                    runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_LOCALE_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))) }
-                }, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(tr("Language")); Text(tr("Choose English, Spanish or Norwegian for Highbridge"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                Text("Hide nodes not heard for ${stale / 60} h", fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(60, 120, 720, 1440, 10080).forEach { m -> FilterChip(stale == m, { p.setStaleMinutes(m) }, { Text(if (m < 1440) "${m / 60} h" else "${m / 1440} d") }) } }
             }
             HbCard {
                 Text(tr("Power"), fontWeight = FontWeight.Bold)

@@ -104,6 +104,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
 
+    /** A new phone or per-app language: redraw the text in place instead of restarting (which would ask for the PIN again). */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        org.highbridge.app.ui.I18n.refreshSystem(newConfig.locales.get(0))
+    }
+
     private fun handleIntent(i: Intent?) {
         i ?: return
         i.getStringExtra("conversation")?.let { pendingRoute.value = "chat/${Uri.encode(it)}" }

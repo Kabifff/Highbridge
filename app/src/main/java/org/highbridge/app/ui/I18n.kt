@@ -6,12 +6,23 @@ import java.util.Locale
 
 /**
  * Spanish and Norwegian (Bokmål) text for the app, keyed by the English text. Anything missing falls back to English.
- * The language follows the phone, or the per-app language picker on Android 13 and newer.
+ * The language follows the phone, the per-app language on Android 13 and newer, or the app's own Language setting.
+ * Both values are snapshot state, so every screen that called tr() redraws itself when the language changes.
  */
 object I18n {
-    /** Set by the Windows app's language setting; null follows the system. */
-    @Volatile var override: String? = null
-    fun lang(): String = override ?: when (Locale.getDefault().language) { "es" -> "es"; "nb", "no", "nn" -> "nb"; else -> "en" }
+    private val overrideState = androidx.compose.runtime.mutableStateOf<String?>(null)
+    private val systemState = androidx.compose.runtime.mutableStateOf(fromLocale(Locale.getDefault()))
+
+    /** Set by the app's Language setting ("en", "es" or "nb"); null follows the system. */
+    var override: String?
+        get() = overrideState.value
+        set(v) { overrideState.value = v?.ifBlank { null } }
+
+    /** Call after the system or per-app language changes, so the app picks it up without restarting. */
+    fun refreshSystem(l: Locale? = Locale.getDefault()) { systemState.value = fromLocale(l) }
+
+    fun fromLocale(l: Locale?): String = when (l?.language) { "es" -> "es"; "nb", "no", "nn" -> "nb"; else -> "en" }
+    fun lang(): String = override ?: systemState.value
     val es: Map<String, String> = hashMapOf(
         "Grid" to "Cuadrícula",
         "Finding your grid square…" to "Buscando tu cuadrícula…",
@@ -698,6 +709,14 @@ object I18n {
         "Tap for a dot, hold for a dash" to "Toca para un punto, mantén para una raya",
         "While recording, the GPS checks every 10 seconds and saves a point each time you've moved 10 m (33 ft), so standing still doesn't fill the track. Restarting the app ends the recording." to "Mientras graba, el GPS comprueba cada 10 segundos y guarda un punto cada vez que te mueves 10 m, así que estar quieto no llena la ruta. Reiniciar la app termina la grabación.",
         "Word suggestions" to "Sugerencias de palabras",
+        "General" to "General",
+        "Match phone" to "Igual que el teléfono",
+        "Hide nodes not heard from in" to "Ocultar nodos no escuchados en",
+        "Applies to the node list, map and network graph. Search still finds them, and they show up again as soon as they're heard." to "Se aplica a la lista de nodos, el mapa y el gráfico de la red. La búsqueda los sigue encontrando, y vuelven a aparecer en cuanto se escuchan de nuevo.",
+        "heard in the last" to "escuchados en",
+        "hour" to "hora",
+        "day" to "día",
+        "days" to "días",
         "ago" to "atrás",
         "last fix" to "última posición hace",
         "no fix yet" to "sin posición todavía",
@@ -1392,6 +1411,14 @@ object I18n {
         "Tap for a dot, hold for a dash" to "Trykk for prikk, hold for strek",
         "While recording, the GPS checks every 10 seconds and saves a point each time you've moved 10 m (33 ft), so standing still doesn't fill the track. Restarting the app ends the recording." to "Under opptak sjekker GPS-en hvert 10. sekund og lagrer et punkt hver gang du har flyttet deg 10 m, så det å stå stille fyller ikke sporet. Omstart av appen avslutter opptaket.",
         "Word suggestions" to "Ordforslag",
+        "General" to "Generelt",
+        "Match phone" to "Som telefonen",
+        "Hide nodes not heard from in" to "Skjul noder som ikke er hørt på",
+        "Applies to the node list, map and network graph. Search still finds them, and they show up again as soon as they're heard." to "Gjelder nodelisten, kartet og nettverksgrafen. Søk finner dem fortsatt, og de dukker opp igjen så snart de høres.",
+        "heard in the last" to "hørt de siste",
+        "hour" to "time",
+        "day" to "dag",
+        "days" to "dager",
         "ago" to "siden",
         "last fix" to "siste posisjon for",
         "no fix yet" to "ingen posisjon ennå",
@@ -1400,6 +1427,12 @@ object I18n {
         "satellites" to "satellitter",
         "wpm" to "o/min",
     ).apply { putAll(I18nMeshCore.nb); putAll(I18nMore.nb); putAll(I18nAdmin.nb); putAll(I18nMt.nb) }
+}
+
+/** A length of time for labels: "1 hour", "12 hours", "1 day", "7 days". */
+fun durationLabel(minutes: Int): String = when {
+    minutes % 1440 == 0 -> (minutes / 1440).let { "$it " + tr(if (it == 1) "day" else "days") }
+    else -> (minutes / 60).let { "$it " + tr(if (it == 1) "hour" else "hours") }
 }
 
 /** The current language's text for [english], or [english] itself. */
