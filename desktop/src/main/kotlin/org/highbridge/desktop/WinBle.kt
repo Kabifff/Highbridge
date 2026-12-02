@@ -66,6 +66,7 @@ class BleHelper {
     private var process: Process? = null
     private var writer: BufferedWriter? = null
     private val writeLock = Any()
+    private val commandLock = Mutex()
     private val nextReq = AtomicInteger(1)
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
     private val _notifications = MutableSharedFlow<Pair<String, ByteArray>>(extraBufferCapacity = 1024, onBufferOverflow = BufferOverflow.SUSPEND)
@@ -138,7 +139,11 @@ class BleHelper {
         pending.remove(req)?.complete(o)
     }
 
-    private suspend fun call(cmd: JSONObject, timeoutMs: Long = 20_000): JSONObject {
+    // CoreBluetooth callbacks have no request ID; keep one operation in flight per helper.
+    private suspend fun call(cmd: JSONObject, timeoutMs: Long = 20_000): JSONObject =
+        if (Install.isMacOS) commandLock.withLock { callImpl(cmd, timeoutMs) } else callImpl(cmd, timeoutMs)
+
+    private suspend fun callImpl(cmd: JSONObject, timeoutMs: Long): JSONObject {
         start()
         val req = nextReq.getAndIncrement()
         val done = CompletableDeferred<JSONObject>()

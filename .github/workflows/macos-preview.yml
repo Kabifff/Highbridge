@@ -68,7 +68,8 @@ jobs:
           cp "${files[0]}" "out/Highbridge-macOS-${{ matrix.arch }}.dmg"
           hdiutil verify "out/Highbridge-macOS-${{ matrix.arch }}.dmg"
           mount="$(mktemp -d)"
-          hdiutil attach "out/Highbridge-macOS-${{ matrix.arch }}.dmg" -mountpoint "$mount" -nobrowse -readonly
+          # jpackage embeds our GPL license; accept it noninteractively on this CI runner only.
+          (set +o pipefail; yes Y | hdiutil attach "out/Highbridge-macOS-${{ matrix.arch }}.dmg" -mountpoint "$mount" -nobrowse -readonly)
           trap 'hdiutil detach "$mount"' EXIT
           app="$mount/Highbridge.app"
           /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$app/Contents/Info.plist"
