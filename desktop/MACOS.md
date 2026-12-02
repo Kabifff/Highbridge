@@ -22,7 +22,7 @@ The DMG is under `desktop/build/compose/binaries/main/dmg/`. Build on each archi
 - Check battery-power changes, tray behavior, application shutdown, backups, dark mode and persistent settings. Low Power Mode detection is not implemented.
 - Bluetooth: grant permission in System Settings > Privacy & Security > Bluetooth, scan for each radio, select the protocol, and use the system pairing prompt if a PIN is requested. macOS uses opaque peripheral UUIDs instead of MAC addresses. Check both radio types, reconnect after a restart, and test two radios simultaneously. Bluetooth firmware updates are experimental; test on a spare device with verified firmware and USB recovery available. Pairing, firmware updates and reconnect behavior still require real hardware testing.
 - GPX: open Tools > GPX tracks, choose a consenting node, record while the tab is open, stop and export to a local file. No upload or background tracking.
-- Automatic app updates are not available on macOS; Settings links to the preview builds. Reticulum and Android voice notes remain Android-only.
+- Automatic app updates are not available on macOS; Settings links to the preview builds. An optional external Reticulum/LXMF service is available for desktop testing; see [RETICULUM.md](RETICULUM.md). Android voice notes remain Android-only.
 
 Settings and messages: `~/Library/Application Support/Highbridge`. Map tiles and downloads: `~/Library/Caches/Highbridge`. Remove these separately only if you want to erase your data. Existing macOS development builds that used `~/.highbridge` will not be migrated automatically; back up or copy their data manually while Highbridge is closed.
 
@@ -33,3 +33,7 @@ Map > Open MBTiles opens a local raster PNG/JPEG/WebP MBTiles database read-only
 ## Simulation mode
 
 Choose Simulation from the desktop navigation. Six fictional Meshtastic and MeshCore nodes use isolated in-memory transports and the production bridge engine. Send public/private messages, toggle the bridge and its direction, repeat packets to demonstrate deduplication, simulate packet loss, disconnect/reconnect networks and advance synthetic node telemetry. No actual RF, internet requests, live settings or real message history are used. Leaving the screen resets the lab. This is a protocol-behavior sandbox, not a hardware/RF emulator.
+
+## Geofences
+
+Tools > Geofences supports local circle, polygon and trail monitoring for explicitly selected consenting nodes, persistent rules, entry/exit notifications and optional automation triggers. The first fresh fix establishes a baseline; stale or duplicate fixes do not alert. Monitoring only works while the app runs and is not a reliable emergency or safety system.

@@ -15,8 +15,6 @@ import sys
 import time
 import threading
 
-from java import jclass
-
 RNS = None
 LXMF = None
 
@@ -86,8 +84,15 @@ interface_class = HighbridgeRNodeInterface
 def _b():
     global _bridge
     if _bridge is None:
+        from java import jclass
         _bridge = jclass("org.highbridge.rns.RnsBridge")
     return _bridge
+
+
+def set_bridge(bridge):
+    """Allow a separately launched service to supply callbacks instead of Chaquopy."""
+    global _bridge
+    _bridge = bridge
 
 
 def _log(line):
@@ -168,14 +173,18 @@ def _on_group_packet(index):
 
 # ---------------- called from Kotlin ----------------
 
-def start(configdir, enable_auto, tcp_hosts, use_rnode, rnode_bitrate, display_name):
+def start(configdir, enable_auto, tcp_hosts, use_rnode, rnode_bitrate, display_name, use_existing_config=False):
     global _reticulum, _router, _identity, _lxmf_dest
     _ensure()
     with _lock:
         if _reticulum is not None:
             _set_rnode(use_rnode, rnode_bitrate)
             return RNS.hexrep(_lxmf_dest.hash, delimit=False)
-        _write_config(configdir, bool(enable_auto), str(tcp_hosts), bool(use_rnode), int(rnode_bitrate))
+        if use_existing_config:
+            if not os.path.isfile(os.path.join(configdir, "config")):
+                raise ValueError("Create the external service config first")
+        else:
+            _write_config(configdir, bool(enable_auto), str(tcp_hosts), bool(use_rnode), int(rnode_bitrate))
         RNS.logdest = RNS.LOG_CALLBACK
         RNS.logcall = _log
         _reticulum = RNS.Reticulum(configdir=configdir, loglevel=RNS.LOG_NOTICE, logdest=RNS.LOG_CALLBACK)

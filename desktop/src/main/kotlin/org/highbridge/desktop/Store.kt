@@ -114,6 +114,7 @@ data class Settings(
     val recentEmoji: List<String> = emptyList(),
     /** Automations, in the Android app's JSON format. */
     val automations: String = "[]",
+    val geofences: String = "[]",
     /** Send node positions to ATAK/WinTAK on this network. */
     val atak: Boolean = false,
     /** Map tile style key (see TileStyles). */
@@ -150,7 +151,7 @@ data class Settings(
         .put("homeLat", homeLat ?: JSONObject.NULL).put("homeLon", homeLon ?: JSONObject.NULL).put("sharePrecisionM", sharePrecisionM)
         .put("recent", JSONArray(recent.map { it.toJson() })).put("bridgeChannelMt", bridgeChannelMt).put("bridgeChannelMc", bridgeChannelMc)
         .put("mapLat", mapLat).put("mapLon", mapLon).put("mapZoom", mapZoom).put("lastRead", JSONObject(lastRead))
-        .put("mcRegion", mcRegion).put("quickReplies", JSONArray(quickReplies)).put("recentEmoji", JSONArray(recentEmoji)).put("automations", automations).put("atak", atak)
+        .put("mcRegion", mcRegion).put("quickReplies", JSONArray(quickReplies)).put("recentEmoji", JSONArray(recentEmoji)).put("automations", automations).put("geofences", geofences).put("atak", atak)
         .put("mapStyle", mapStyle).put("favorites", JSONArray(favorites.toList()))
         .put("aprsGateway", aprsGateway).put("aprsGatewayRegs", aprsGatewayRegs).put("autoStationId", autoStationId)
         .put("pinRecord", pinRecord ?: JSONObject.NULL).put("duressRecord", duressRecord ?: JSONObject.NULL).put("language", language)
@@ -184,7 +185,7 @@ data class Settings(
                 mcRegion = o.optString("mcRegion", ""),
                 quickReplies = o.optJSONArray("quickReplies")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: d.quickReplies,
                 recentEmoji = o.optJSONArray("recentEmoji")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: d.recentEmoji,
-                automations = o.optString("automations", "[]"), atak = o.optBoolean("atak", false), mapStyle = o.optString("mapStyle", "osm"),
+                automations = o.optString("automations", "[]"), geofences = o.optString("geofences", "[]"), atak = o.optBoolean("atak", false), mapStyle = o.optString("mapStyle", "osm"),
                 favorites = o.optJSONArray("favorites")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet(),
                 aprsGateway = o.optBoolean("aprsGateway", false), aprsGatewayRegs = o.optString("aprsGatewayRegs", ""),
                 autoStationId = o.optBoolean("autoStationId", true),
