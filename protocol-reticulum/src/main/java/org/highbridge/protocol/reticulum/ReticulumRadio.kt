@@ -117,8 +117,11 @@ class ReticulumRadio(
 
     override suspend fun applyChannel(channel: EncryptedChannel): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            require(channel.protocol == ProtocolType.RETICULUM)
-            engine.joinGroup(channel.slotIndex, channel.name, channel.rawKeyBytes())
+            require(channel.protocol == ProtocolType.RETICULUM && channel.slotIndex >= 0)
+            EncryptedChannel.validate(channel.protocol, channel.slotIndex, channel.name)?.let { error(it) }
+            val key = channel.rawKeyBytes()
+            require(key.size == EncryptedChannel.keyLengthBytes(channel.protocol)) { "Invalid Reticulum group key length" }
+            engine.joinGroup(channel.slotIndex, channel.name, key)
             _channels.value = (_channels.value.filter { it.index != channel.slotIndex } + MeshChannel(channel.slotIndex, channel.name, protocol)).sortedBy { it.index }
         }
     }

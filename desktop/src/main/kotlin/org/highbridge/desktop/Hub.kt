@@ -128,6 +128,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     val predictor = WordPredictor.seeded()
 
     private var bridge: MeshBridgeEngine? = null
+    private var activeBridgeMode = BridgeMode.MESHTASTIC_MESHCORE
     /** The bridge was running when a radio dropped, so it restarts when the radio is back. */
     @Volatile private var resumeBridge = false
     private var bridgeJob: Job? = null
@@ -353,9 +354,11 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             reconnectJobs.remove(p)?.takeIf { it != kotlinx.coroutines.currentCoroutineContext()[Job] }?.cancel()
             _reconnecting.update { it - p }
         }
-        if (p in setOf(ProtocolType.MESHTASTIC, ProtocolType.MESHCORE)) {
-            // A dropped radio pauses the bridge; it starts again once both radios are back. A user disconnect stops it for good.
-            if (byUser) resumeBridge = false else if (bridge != null) resumeBridge = true
+        if (p in activeBridgeMode.activeProtocols) {
+            // Only the original MT/MC bridge may automatically resume. External groups are
+            // session-scoped; reconnecting must never silently bridge a different group.
+            if (byUser || activeBridgeMode != BridgeMode.MESHTASTIC_MESHCORE) resumeBridge = false
+            else if (bridge != null) resumeBridge = true
             if (bridge != null) stopBridge()
         }
         val r = _radios.value[p]
@@ -894,18 +897,32 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     // ---------- Bridge ----------
 
-    fun startBridge(): String? {
-        val mt = radio(ProtocolType.MESHTASTIC) ?: return "Connect a Meshtastic radio first"
-        val mc = radio(ProtocolType.MESHCORE) ?: return "Connect a MeshCore radio first"
-        stopBridge()
+    fun startBridge(mode: BridgeMode = BridgeMode.MESHTASTIC_MESHCORE, rnsChannel: Int? = null): String? {
+        if (mode == BridgeMode.ALL_THREE) return "Choose two networks for this preview"
+        val selected = mode.activeProtocols.associateWith { radio(it) ?: return "Connect a ${label(it)} radio first" }
         val s = store.settings.value
-        val engine = MeshBridgeEngine(mapOf(ProtocolType.MESHTASTIC to mt, ProtocolType.MESHCORE to mc), scope)
-        engine.setBridgeMode(BridgeMode.MESHTASTIC_MESHCORE)
-        engine.updateRules(listOf(BridgeRule("mt-mc", ProtocolType.MESHTASTIC, s.bridgeChannelMt, ProtocolType.MESHCORE, s.bridgeChannelMc)))
+        val indices = mapOf(ProtocolType.MESHTASTIC to s.bridgeChannelMt, ProtocolType.MESHCORE to s.bridgeChannelMc,
+            ProtocolType.RETICULUM to (rnsChannel ?: -1))
+        val (a,b) = when (mode) {
+            BridgeMode.MESHTASTIC_MESHCORE -> ProtocolType.MESHTASTIC to ProtocolType.MESHCORE
+            BridgeMode.MESHTASTIC_RETICULUM -> ProtocolType.MESHTASTIC to ProtocolType.RETICULUM
+            BridgeMode.MESHCORE_RETICULUM -> ProtocolType.MESHCORE to ProtocolType.RETICULUM
+            else -> return "Choose two networks"
+        }
+        if (mode != BridgeMode.MESHTASTIC_MESHCORE && selected.any { (p,r) ->
+                r.connectionState.value !is ConnectionState.Connected || r.channels.value.none { it.index == indices.getValue(p) } })
+            return "Connect both networks and select an existing channel/group on each"
+        stopBridge()
+        resumeBridge = false
+        activeBridgeMode = mode
+        val engine = MeshBridgeEngine(selected, scope)
+        engine.setBridgeMode(mode)
+        engine.updateRules(listOf(BridgeRule("desktop-pair", a, indices.getValue(a), b, indices.getValue(b),
+            forwardMedia = mode == BridgeMode.MESHTASTIC_MESHCORE)))
         engine.start()
         bridge = engine
         bridgeJob = scope.launch { engine.stats.collect { _bridgeStats.value = it } }
-        log("Bridge on: Meshtastic ${chatTitle("MESHTASTIC:ch:${s.bridgeChannelMt}")} ↔ MeshCore ${chatTitle("MESHCORE:ch:${s.bridgeChannelMc}")}")
+        log("Bridge on: " + mode.label)
         return null
     }
 
