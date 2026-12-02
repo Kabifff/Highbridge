@@ -25,6 +25,17 @@ func characteristicKey(_ c: CBCharacteristic) -> String {
     return key(s.uuid, c.uuid)
 }
 
+// Stable machine-readable adapter errors; do not include peripheral identifiers or PINs.
+func adapterProblem(_ state: CBManagerState) -> (message: String, code: String) {
+    switch state {
+    case .unauthorized: return ("Bluetooth permission denied. Enable Highbridge in System Settings > Privacy & Security > Bluetooth.", "permission")
+    case .poweredOff: return ("Turn on Bluetooth in macOS System Settings.", "powered_off")
+    case .unsupported: return ("This Mac does not support Bluetooth LE.", "unsupported")
+    case .resetting: return ("Bluetooth is resetting. Reconnect when the adapter is ready.", "resetting")
+    default: return ("Bluetooth adapter is not ready.", "not_ready")
+    }
+}
+
 final class Helper: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -65,7 +76,7 @@ final class Helper: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         let seconds: Double = name == "connect" ? 53 : 17
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
             guard let self = self, self.serial == token, self.pending != nil else { return }
-            self.fail("Bluetooth operation timed out. Check the radio and macOS pairing prompt.")
+            self.fail("Bluetooth operation timed out. Check the radio and macOS pairing prompt.", code: "timeout")
             // Late CoreBluetooth callbacks cannot be matched safely after timeout.
             self.shutdown()
         }
@@ -112,24 +123,23 @@ final class Helper: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
              code: auth ? "auth" : "")
     }
 
-    private func adapterMessage() -> String {
-        switch central.state {
-        case .unauthorized: return "Bluetooth permission denied. Enable Highbridge in System Settings > Privacy & Security > Bluetooth."
-        case .poweredOff: return "Turn on Bluetooth in macOS System Settings."
-        case .unsupported: return "This Mac does not support Bluetooth LE."
-        default: return "Bluetooth adapter is not ready."
-        }
-    }
-
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state == .poweredOn {
             if waitingForAdapter { waitingForAdapter = false; execute() }
-        } else if central.state != .unknown && central.state != .resetting {
-            let message = adapterMessage()
-            emit(["ev": "noadapter", "message": message])
-            stopScan()
-            if pending != nil { fail(message) }
-            if peripheral != nil { clearConnection(); emit(["ev": "disconnected"]) }
+            return
+        }
+        // Unknown/resetting is normal during initial adapter startup. During a
+        // connection or scan it invalidates outstanding CoreBluetooth callbacks.
+        let active = peripheral != nil || scanning || connectingID != nil
+        if !active && (central.state == .unknown || central.state == .resetting) { return }
+        let problem = adapterProblem(central.state)
+        emit(["ev": "noadapter", "message": problem.message, "code": problem.code])
+        stopScan()
+        if pending != nil { fail(problem.message, code: problem.code) }
+        if active {
+            // End this session rather than match late callbacks to new requests.
+            emit(["ev": "disconnected"])
+            shutdown()
         }
     }
 
@@ -144,7 +154,11 @@ final class Helper: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     private func execute() {
         guard let c = pending else { return }
-        guard central.state == .poweredOn else { fail(adapterMessage()); return }
+        guard central.state == .poweredOn else {
+            let problem = adapterProblem(central.state)
+            fail(problem.message, code: problem.code)
+            return
+        }
         switch command {
         case "scan":
             stopScan()
@@ -281,6 +295,11 @@ final class Helper: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         }
         discoveryRemaining.remove(uuidString(service.uuid))
         if discoveryRemaining.isEmpty {
+            guard !characteristics.isEmpty else {
+                fail("No accessible Bluetooth characteristics. Check pairing and radio firmware.", code: "missing")
+                central.cancelPeripheralConnection(p)
+                return
+            }
             let payload = max(20, min(512, p.maximumWriteValueLength(for: .withoutResponse)))
             connectingID = nil
             finish(["ev": "connected", "id": p.identifier.uuidString, "name": p.name ?? "",
@@ -322,6 +341,11 @@ if CommandLine.arguments.contains("--self-test") {
     precondition(uuidString(CBUUID(string: "FE59")) == "0000fe59-0000-1000-8000-00805f9b34fb")
     precondition(uuidString(CBUUID(string: "12345678")) == "12345678-0000-1000-8000-00805f9b34fb")
     precondition(uuidString(CBUUID(string: "6ba1b218-15a8-461f-9fa8-5dcae273eafd")) == "6ba1b218-15a8-461f-9fa8-5dcae273eafd")
+    precondition(adapterProblem(.unauthorized).code == "permission")
+    precondition(adapterProblem(.poweredOff).code == "powered_off")
+    precondition(adapterProblem(.unsupported).code == "unsupported")
+    precondition(adapterProblem(.resetting).code == "resetting")
+    precondition(adapterProblem(.unknown).code == "not_ready")
     emit(["ev": "selftest", "ok": true])
     exit(0)
 }
