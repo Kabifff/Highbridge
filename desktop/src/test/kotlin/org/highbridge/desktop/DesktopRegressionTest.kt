@@ -20,6 +20,12 @@ class DesktopRegressionTest {
         assertEquals(ProtocolType.MESHCORE, BleDevice("id", "Whisper-ab12", null, emptySet(), false).protocol)
     }
 
+    @Test fun trayStatusLine() {
+        assertEquals("No radios connected", trayStatus(0, 0))
+        assertEquals("1 radio connected · 3 unread", trayStatus(1, 3))
+        assertEquals("2 radios connected", trayStatus(2, 0))
+    }
+
     @Test fun whisperOsRadiosAndFirmware() {
         val mc = org.highbridge.protocol.meshcore.MC
         val stock = org.highbridge.protocol.meshcore.MC.DeviceInfo(8, "13 Apr 2026", "Heltec V4", "v1.11.0")

@@ -111,10 +111,21 @@ class MeshBridgeService : Service() {
     }
 
     private fun goForeground(text: String) {
+        // Tapping the notification brings Highbridge back (or starts it), on the Bridge screen while bridging.
+        // This module can't see the app's activity, so it asks Android for the app's launcher entry.
+        val open = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            // Same as the message notifications: reuse the open window (onNewIntent) instead of starting another.
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (BridgePrefs.isEnabled(this@MeshBridgeService)) putExtra("route", "bridge")
+        }?.let { android.app.PendingIntent.getActivity(this, NOTIF_ID, it,
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT) }
+        val icon = resources.getIdentifier("ic_stat_highbridge", "drawable", packageName).takeIf { it != 0 }
+            ?: android.R.drawable.stat_sys_data_bluetooth
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(if (wardriving) "Highbridge: wardriving" else if (BridgePrefs.isEnabled(this)) "Highbridge: bridge on" else "Highbridge")
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth) // replace with the app's own icon
+            .setSmallIcon(icon)
+            .setContentIntent(open)
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
