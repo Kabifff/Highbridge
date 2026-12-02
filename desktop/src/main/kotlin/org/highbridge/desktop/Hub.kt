@@ -114,6 +114,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     }
     private val _log = MutableStateFlow<List<String>>(emptyList())
     val log: StateFlow<List<String>> = _log.asStateFlow()
+    val packetMonitor = PacketMonitor()
     private val _busy = MutableStateFlow<String?>(null)
     /** What the app is connecting to right now, if anything. */
     val busy: StateFlow<String?> = _busy.asStateFlow()
@@ -421,6 +422,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     // ---------- Messages ----------
 
     private suspend fun onPacket(radio: MeshRadio, pk: MeshPacket) {
+        if (!_locked.value) packetMonitor.observe(pk)
         if (pk.payload is MeshPayload.Binary) { runCatching { media.onPacket(pk) }; return }
         val tp = pk.payload as? MeshPayload.Text ?: return
         val text = tp.body
@@ -469,6 +471,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     }
 
     private fun onEvent(e: RadioEvent) {
+        if (!_locked.value && e is RadioEvent.RxLog) packetMonitor.observe(e)
         if (e is RadioEvent.Ack && e.protocol == ProtocolType.APRS) gatewayPending.remove(e.packetId)?.let { key ->
             val proto = runCatching { ProtocolType.valueOf(key.substringBefore(':')) }.getOrNull()
             if (proto != null) scope.launch { radio(proto)?.sendText(0, if (e.delivered) "APRS: delivered ✓" else "APRS: not acknowledged (${e.reason ?: "no reply"})", key.substringAfter(':')) }
@@ -606,6 +609,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             org.highbridge.app.pro.PinResult.DURESS_WIPE -> {
                 stopBridge(); disconnectAll()
                 store.wipe()
+                packetMonitor.reset()
                 _log.value = emptyList(); _nodes.value = emptyMap(); _positions.value = emptyMap(); _telemetry.value = emptyMap(); _waypoints.value = emptyMap(); _routes.value = emptyMap()
                 _locked.value = false
             }
