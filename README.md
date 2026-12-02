@@ -70,11 +70,12 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
   - Geofences: circle, area and trail drift
   - One-tap check-in and SOS
   - Offline Zambretti barometer forecast
-  - Morse encoder/decoder and a 700 Hz CW straight key
+  - Morse code: translate both ways, play it as sound, flashlight or vibration, and key it on screen or with the phone's buttons
   - Range test logger with CSV export
   - GPX 1.1 tracks
   - ATAK Cursor-on-Target bridge
   - Airtime (duty-cycle) meter
+- **Phone buttons.** Give the volume, headset and camera buttons new jobs while Highbridge is open: a Morse key (tap for a dot, hold for a dash), dot and dash paddles, back, open the map or Morse code, or a check-in or SOS that needs a deliberate hold.
 - **MeshCore settings.** Name your radio and change every companion setting: frequency and power, client repeat, position sharing, auto-add rules, telemetry sharing, Bluetooth PIN, clock, Wi-Fi, tuning, identity backup and factory reset.
 - **MeshCore admin.** Repeater login, status and remote commands, plus a visual path editor (1-, 2- and 3-byte paths).
 - **NomadNet browser.** Reads Micron (`.mu`) pages over Reticulum.
@@ -110,10 +111,11 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Node details**: signal, battery, telemetry graphs, grid square, distance and bearing, traceroute, favorites and ignore, remote admin, MeshCore paths, repeater login, status and remote commands, and finding contacts from adverts or links
 - **Chats**: replies, emoji reactions, photos over LoRa (WebP), search, resend, quick replies, CSV export, one-click check-in and SOS
 - **Map**: street, topographic, USGS topo, satellite, hybrid and terrain maps, and shared map pins (Meshtastic waypoints)
-- **Tools**: automations and scheduled broadcasts with webhooks and IFTTT, a range estimate, line of sight over real terrain, a network map by hops, a weather forecast from a node's pressure sensor, grid squares, call sign lookup, a Morse converter with sound, an airtime meter, and node positions for ATAK and WinTAK
+- **Tools**: automations and scheduled broadcasts with webhooks and IFTTT, a range estimate, line of sight over real terrain, a network map by hops, a weather forecast from a node's pressure sensor, grid squares, call sign lookup, Morse code (translate, play as sound or a light on screen, and key with the keyboard or mouse), an airtime meter, and node positions for ATAK and WinTAK
 - **Backup**: settings and messages in one password-protected file
 - **PIN lock** with lockout after wrong guesses and an optional duress PIN that erases Highbridge's data on the computer
 - **Mesh ⇄ APRS gateway** for registered licensed users, and automatic station ID in Meshtastic licensed mode
+- **Back and forward** like a browser: the arrow at the top of the side bar, Alt+Left and Alt+Right, or the mouse's side buttons. Esc closes node details and radio settings
 - **Languages**: English, Spanish and Norwegian (Bokmål)
 - **Notifications** in the Windows notification area, per chat, with quiet hours. Highbridge can keep running in the tray
 - **APRS** over the internet (APRS-IS) or through a KISS TNC on USB or the network (Direwolf), for licensed hams

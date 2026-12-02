@@ -41,7 +41,7 @@ import kotlin.math.sin
 @Composable
 fun ToolsScreen(hub: Hub) {
     var tab by remember { mutableStateOf(0) }
-    val tabs = listOf("Automations", "Range", "Line of sight", "Network map", "Weather", "Ham tools", "Morse", "Airtime", "GPX tracks", "Geofences", "RF lab", "QSO log", "Diagnostics", "Packet monitor")
+    val tabs = listOf("Automations", "Range", "Line of sight", "Network map", "Weather", "Ham tools", "Morse code", "Airtime", "GPX tracks", "Geofences", "RF lab", "QSO log", "Diagnostics", "Packet monitor")
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Tools", "Automations, coverage planning, a map of your mesh, and a few radio extras.")
         ScrollableTabRow(tab, Modifier.padding(horizontal = 16.dp), edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
@@ -299,47 +299,6 @@ internal fun HamTools(hub: Hub) {
 }
 
 // ---------- Morse ----------
-
-@Composable
-internal fun MorseTool() {
-    var text by remember { mutableStateOf("") }
-    var morse by remember { mutableStateOf("") }
-    var wpm by remember { mutableStateOf(15) }
-    val scope = rememberCoroutineScope()
-    SectionCard("Morse code", "Type text to see it in Morse, or Morse (dots, dashes, spaces between letters, / between words) to read it.") {
-        OutlinedTextField(text, { text = it.take(200); morse = MorseCodec.encode(text) }, Modifier.fillMaxWidth(), label = { Text("Text") })
-        OutlinedTextField(morse, { morse = it.filter { c -> c in ".-/ " }.take(800); text = MorseCodec.decode(morse) }, Modifier.fillMaxWidth(), label = { Text("Morse") },
-            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picker("Speed", listOf(5, 10, 15, 20, 25).map { it to "$it words a minute" }, wpm) { wpm = it }
-            OutlinedButton(enabled = morse.isNotBlank(), onClick = { val m = morse; scope.launch { withContext(Dispatchers.IO) { Tone.playMorse(m, wpm) } } }) { Text("Play at 700 Hz") }
-        }
-    }
-}
-
-/** A 700 Hz sidetone through the speakers. */
-object Tone {
-    fun playMorse(morse: String, wpm: Int, hz: Double = 700.0) = runCatching {
-        val rate = 22_050f
-        val unit = 1.2 / wpm
-        val pcm = java.io.ByteArrayOutputStream()
-        fun tone(units: Int, on: Boolean) {
-            val n = (rate * unit * units).toInt()
-            for (i in 0 until n) {
-                val ramp = minOf(1.0, i / 60.0, (n - i) / 60.0)
-                val v = if (on) (sin(2 * PI * hz * i / rate) * 9000 * ramp).toInt() else 0
-                pcm.write(v and 0xFF); pcm.write((v shr 8) and 0xFF)
-            }
-        }
-        morse.trim().forEach { ch ->
-            when (ch) { '.' -> { tone(1, true); tone(1, false) }; '-' -> { tone(3, true); tone(1, false) }; ' ' -> tone(2, false); '/' -> tone(4, false) }
-        }
-        val fmt = javax.sound.sampled.AudioFormat(rate, 16, 1, true, false)
-        javax.sound.sampled.AudioSystem.getSourceDataLine(fmt).use { line ->
-            line.open(fmt); line.start(); val b = pcm.toByteArray(); line.write(b, 0, b.size); line.drain()
-        }
-    }
-}
 
 // ---------- Airtime ----------
 
