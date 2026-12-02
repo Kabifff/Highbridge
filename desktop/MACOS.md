@@ -21,6 +21,8 @@ The DMG is under `desktop/build/compose/binaries/main/dmg/`. Build on each archi
 - Verify UF2 bootloader detection under `/Volumes`; only flash firmware appropriate for the board. Check ESP32 USB and Wi-Fi flashing separately with a spare radio.
 - Check battery-power changes, tray behavior, application shutdown, backups, dark mode and persistent settings. Low Power Mode detection is not implemented.
 - Bluetooth: grant permission in System Settings > Privacy & Security > Bluetooth, scan for each radio, select the protocol, and use the system pairing prompt if a PIN is requested. macOS uses opaque peripheral UUIDs instead of MAC addresses. Check both radio types, reconnect after a restart, and test two radios simultaneously. Bluetooth firmware updates are experimental; test on a spare device with verified firmware and USB recovery available. Pairing, firmware updates and reconnect behavior still require real hardware testing.
+- Back and forward: the arrow at the top of the side bar, ⌘[ and ⌘] (or ⌘← and ⌘→), and a mouse's side buttons. Esc closes node details and radio settings.
+- Morse code (Tools > Morse code): playback through the speakers, and keying with the mouse, Space, and [ ] or Left and Right Option as paddles.
 - GPX: open Tools > GPX tracks, choose a consenting node, record while the tab is open, stop and export to a local file. No upload or background tracking.
 - Automatic app updates are not available on macOS; Settings links to the preview builds. An optional external Reticulum/LXMF service is available for desktop testing; see [RETICULUM.md](RETICULUM.md). Android voice notes remain Android-only.
 
