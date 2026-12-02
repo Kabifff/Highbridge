@@ -177,7 +177,7 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
                 presetForAirtime = LoRaAirtime.Params(s.sf, s.bwHz.toDouble(), s.cr, preambleSymbols = 8)
             }
             MC.RESP_DEVICE_INFO -> MC.parseDeviceInfo(f)?.let {
-                _device.value = "MeshCore ${it.version} · ${it.manufacturer}".trim(); maxChannels = it.maxChannels.coerceIn(1, 64)
+                _device.value = "${it.firmwareName} · ${it.manufacturer}".trim(); maxChannels = it.maxChannels.coerceIn(1, 64)
                 _settings.update { st -> st.copy(device = it) }
             }
             MC.RESP_CONTACTS_START -> contactBuffer = mutableMapOf()

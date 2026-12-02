@@ -18,7 +18,7 @@ import org.highbridge.protocol.meshtastic.MeshtasticBleLink
 
 data class FoundRadio(val device: BluetoothDevice, val name: String, val rssi: Int, val guess: ProtocolType?)
 
-/** Finds nearby Meshtastic, MeshCore and RNode radios by their advertised services and names. */
+/** Finds nearby Meshtastic, MeshCore (and WhisperOS) and RNode radios by their advertised services and names. */
 @SuppressLint("MissingPermission")
 class BleScanner(ctx: Context) {
     private val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
@@ -34,7 +34,8 @@ class BleScanner(ctx: Context) {
                 ParcelUuid(MeshtasticBleLink.SERVICE) in uuids -> ProtocolType.MESHTASTIC
                 ParcelUuid(org.highbridge.core.protocol.link.BleKissStream.SERVICE) in uuids -> ProtocolType.APRS
                 name.contains("rnode", true) -> ProtocolType.RETICULUM
-                ParcelUuid(BleNusStream.SERVICE) in uuids || name.startsWith("MeshCore", true) -> ProtocolType.MESHCORE
+                ParcelUuid(BleNusStream.SERVICE) in uuids || name.startsWith("MeshCore", true) ||
+                    org.highbridge.protocol.meshcore.MC.isWhisperOSName(name) -> ProtocolType.MESHCORE
                 else -> null
             }
             if (guess == null && !name.contains("mesh", true)) return

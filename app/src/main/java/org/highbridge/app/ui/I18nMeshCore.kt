@@ -163,6 +163,15 @@ internal object I18nMeshCore {
         "Dismiss" to "Cerrar",
         "Custom" to "Personalizado",
         "Names can't contain" to "Los nombres no pueden contener",
+        "This radio runs WhisperOS. Installing MeshCore replaces it, with its settings, contacts and channels. To update WhisperOS, choose WhisperOS above." to "Esta radio usa WhisperOS. Instalar MeshCore lo reemplaza, junto con sus ajustes, contactos y canales. Para actualizar WhisperOS, elige WhisperOS arriba.",
+        "This radio runs MeshCore. WhisperOS replaces it. Save your MeshCore settings to a file first. A first install, or moving up to WhisperOS 1.5.1, needs the -merged file or a full erase in the WhisperOS web flasher." to "Esta radio usa MeshCore. WhisperOS lo reemplaza. Guarda primero tus ajustes de MeshCore en un archivo. Una primera instalación, o pasar a WhisperOS 1.5.1, necesita el archivo -merged o un borrado completo en el instalador web de WhisperOS.",
+        "WhisperOS is free with optional paid Pro features, from whisperos.dev. Use the -merged file for a first install; the other file updates a radio already on WhisperOS 1.5.1 or later." to "WhisperOS es gratuito, con funciones Pro de pago opcionales, desde whisperos.dev. Usa el archivo -merged para una primera instalación; el otro archivo actualiza una radio que ya tiene WhisperOS 1.5.1 o posterior.",
+        "Haikou: WhisperOS quick messages, screen capture and GPS tracks" to "Haikou: mensajes rápidos, capturas de pantalla y rutas GPS de WhisperOS",
+        "WhisperOS builds come from whisperos.dev. Pick your board's file: .bin for Heltec and other ESP32 radios, .zip for nRF52 radios (RAK4631, T114, Wio Tracker L1). -kb builds add the on-screen keyboard." to "Las versiones de WhisperOS vienen de whisperos.dev. Elige el archivo de tu placa: .bin para Heltec y otras radios ESP32, .zip para radios nRF52 (RAK4631, T114, Wio Tracker L1). Las versiones -kb añaden el teclado en pantalla.",
+        "WhisperOS radios: wake the radio, then enter the 6-digit PIN on its screen. If it won't pair, rename it with lowercase letters and numbers only." to "Radios con WhisperOS: activa la radio y escribe el PIN de 6 dígitos que aparece en su pantalla. Si no se empareja, cámbiale el nombre usando solo minúsculas y números.",
+        "This radio runs WhisperOS, which is built on MeshCore. Highbridge handles its messages, contacts, channels and radio settings. WhisperOS's own extras (quick messages, screen capture, GPS tracks and its Pro key) are in Haikou, its web tool." to "Esta radio usa WhisperOS, que está basado en MeshCore. Highbridge gestiona sus mensajes, contactos, canales y ajustes de radio. Los extras propios de WhisperOS (mensajes rápidos, capturas de pantalla, rutas GPS y su clave Pro) están en Haikou, su herramienta web.",
+        "Open Haikou" to "Abrir Haikou",
+        "WhisperOS manual" to "Manual de WhisperOS",
     )
 
     val nb: Map<String, String> = hashMapOf(
@@ -321,5 +330,14 @@ internal object I18nMeshCore {
         "Dismiss" to "Lukk",
         "Custom" to "Egendefinert",
         "Names can't contain" to "Navn kan ikke inneholde",
+        "This radio runs WhisperOS. Installing MeshCore replaces it, with its settings, contacts and channels. To update WhisperOS, choose WhisperOS above." to "Denne radioen kjører WhisperOS. Å installere MeshCore erstatter det, sammen med innstillinger, kontakter og kanaler. For å oppdatere WhisperOS, velg WhisperOS ovenfor.",
+        "This radio runs MeshCore. WhisperOS replaces it. Save your MeshCore settings to a file first. A first install, or moving up to WhisperOS 1.5.1, needs the -merged file or a full erase in the WhisperOS web flasher." to "Denne radioen kjører MeshCore. WhisperOS erstatter det. Lagre MeshCore-innstillingene i en fil først. En første installasjon, eller oppgradering til WhisperOS 1.5.1, trenger -merged-filen eller full sletting i WhisperOS sin nettflasher.",
+        "WhisperOS is free with optional paid Pro features, from whisperos.dev. Use the -merged file for a first install; the other file updates a radio already on WhisperOS 1.5.1 or later." to "WhisperOS er gratis, med valgfrie betalte Pro-funksjoner, fra whisperos.dev. Bruk -merged-filen for første installasjon; den andre filen oppdaterer en radio som allerede har WhisperOS 1.5.1 eller nyere.",
+        "Haikou: WhisperOS quick messages, screen capture and GPS tracks" to "Haikou: hurtigmeldinger, skjermopptak og GPS-spor for WhisperOS",
+        "WhisperOS builds come from whisperos.dev. Pick your board's file: .bin for Heltec and other ESP32 radios, .zip for nRF52 radios (RAK4631, T114, Wio Tracker L1). -kb builds add the on-screen keyboard." to "WhisperOS-versjoner kommer fra whisperos.dev. Velg filen for kortet ditt: .bin for Heltec og andre ESP32-radioer, .zip for nRF52-radioer (RAK4631, T114, Wio Tracker L1). -kb-versjoner legger til skjermtastaturet.",
+        "WhisperOS radios: wake the radio, then enter the 6-digit PIN on its screen. If it won't pair, rename it with lowercase letters and numbers only." to "WhisperOS-radioer: vekk radioen, og skriv inn den 6-sifrede PIN-koden på skjermen. Hvis den ikke vil pare, gi den et navn med bare små bokstaver og tall.",
+        "This radio runs WhisperOS, which is built on MeshCore. Highbridge handles its messages, contacts, channels and radio settings. WhisperOS's own extras (quick messages, screen capture, GPS tracks and its Pro key) are in Haikou, its web tool." to "Denne radioen kjører WhisperOS, som bygger på MeshCore. Highbridge håndterer meldinger, kontakter, kanaler og radioinnstillinger. WhisperOS sine egne ekstrafunksjoner (hurtigmeldinger, skjermopptak, GPS-spor og Pro-nøkkelen) finnes i Haikou, nettverktøyet deres.",
+        "Open Haikou" to "Åpne Haikou",
+        "WhisperOS manual" to "WhisperOS-håndbok",
     )
 }

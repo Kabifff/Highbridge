@@ -434,7 +434,30 @@ object MC {
      * picks one. [clientRepeat] (firmware 9+) and [pathHashMode] (10+) are null on older firmware.
      */
     data class DeviceInfo(val firmwareCode: Int, val buildDate: String, val manufacturer: String, val version: String, val maxChannels: Int = 8,
-                          val maxContacts: Int = 0, val blePin: Int = 0, val clientRepeat: Boolean? = null, val pathHashMode: Int? = null)
+                          val maxContacts: Int = 0, val blePin: Int = 0, val clientRepeat: Boolean? = null, val pathHashMode: Int? = null) {
+        /** True for WhisperOS (whisperos.dev), a firmware built on MeshCore that speaks the same companion protocol. */
+        val isWhisperOS: Boolean get() = isWhisperOS(this)
+        /** "MeshCore v1.11.0" or "WhisperOS 1.5.1". */
+        val firmwareName: String get() = (if (isWhisperOS) "WhisperOS " + version.removePrefix("WhisperOS").trim().removePrefix("v") else "MeshCore $version").trim()
+    }
+
+    const val WHISPEROS_FLASHER = "https://whisperos.dev/flasher"
+    const val WHISPEROS_HAIKOU = "https://whisperos.dev/haikou"
+    const val WHISPEROS_MANUAL = "https://whisperos.dev/manual"
+
+    /** WhisperOS radios advertise as "Whisper-…" over Bluetooth until their owner renames them. */
+    fun isWhisperOSName(bleName: String?): Boolean = bleName?.trim()?.startsWith("Whisper", ignoreCase = true) == true
+
+    /**
+     * WhisperOS reports a bare version ("1.5.1") and a build date like "08-Nov-2026"; stock MeshCore reports "v1.11.0"
+     * and "13 Apr 2026". Either firmware naming itself settles it.
+     */
+    fun isWhisperOS(d: DeviceInfo): Boolean {
+        if (listOf(d.version, d.manufacturer, d.buildDate).any { it.contains("whisper", ignoreCase = true) }) return true
+        return Regex("""\d+\.\d+(\.\d+)?(-[0-9a-f]+)?""").matches(d.version.trim()) &&
+            Regex("""\d{2}-[A-Za-z]{3}-\d{4}""").matches(d.buildDate.trim())
+    }
+
     fun parseDeviceInfo(f: ByteArray): DeviceInfo? {
         val code = f.getOrNull(1)?.toInt()?.and(0xFF) ?: 0
         val maxCh = if (code >= 3 && f.size > 3) (f[3].toInt() and 0xFF).takeIf { it > 0 } ?: 8 else 8

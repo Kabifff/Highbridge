@@ -17,6 +17,33 @@ class DesktopRegressionTest {
         assertEquals(ProtocolType.MESHCORE, BleDevice("id", "", -50, setOf(NusUuids.SERVICE), false).protocol)
         assertEquals(ProtocolType.MESHCORE, BleDevice("id", "MeshCore test", null, emptySet(), false).protocol)
         assertNull(BleDevice("id", "Headphones", null, emptySet(), false).protocol)
+        assertEquals(ProtocolType.MESHCORE, BleDevice("id", "Whisper-ab12", null, emptySet(), false).protocol)
+    }
+
+    @Test fun whisperOsRadiosAndFirmware() {
+        val mc = org.highbridge.protocol.meshcore.MC
+        val stock = org.highbridge.protocol.meshcore.MC.DeviceInfo(8, "13 Apr 2026", "Heltec V4", "v1.11.0")
+        val whisper = org.highbridge.protocol.meshcore.MC.DeviceInfo(8, "08-Nov-2026", "Heltec V4 OLED", "1.5.1")
+        assertEquals("MeshCore v1.11.0", stock.firmwareName)
+        assertEquals("WhisperOS 1.5.1", whisper.firmwareName)
+        assertTrue(org.highbridge.protocol.meshcore.MC.DeviceInfo(8, "", "", "WhisperOS v1.6").isWhisperOS)
+        assertTrue(mc.isWhisperOSName("Whisper-ab12"))
+        val uc = org.highbridge.app.flasher.UpdateChecker
+        val installed = "WhisperOS 1.5.1 · Heltec V4 OLED"
+        assertTrue(!uc.isUpdateFor("MeshCore", "v1.11.0", installed))
+        assertTrue(uc.isUpdateFor("WhisperOS", "1.6", installed))
+        assertTrue(!uc.isUpdateFor("WhisperOS", "1.6", "MeshCore v1.11.0 · Heltec V4"))
+        assertTrue(uc.replaceWarning("MeshCore", installed) != null)
+        assertEquals("heltec_v4", uc.boardHint("WhisperOS 1.5.1 · Heltec V4.3 OLED"))
+        val releases = uc.whisperReleases("""[
+            {"version": "1.4.4-5aa1331", "files": [{"url": "https://whisperos.dev/artifacts/1.4.4-5aa1331/heltec_v4-whisper-1.4.4-5aa1331.bin", "md5": "ABCDEF0123456789abcdef0123456789"}]},
+            {"version": "1.5.1-5ba1cba", "files": [{"url": "https://whisperos.dev/artifacts/1.5.1-5ba1cba/heltec_v4-whisper-1.5.1-5ba1cba-merged.bin", "md5": ""},
+                                                   {"url": "https://elsewhere.example/x.bin"}]},
+            {"version": "FLASH_ERASE", "files": []}]""")
+        assertEquals(listOf("1.5.1", "1.4.4"), releases.map { it.tag })
+        assertEquals(listOf("heltec_v4-whisper-1.5.1-5ba1cba-merged.bin"), releases[0].assets.map { it.name })
+        assertNull(releases[0].assets[0].md5)
+        assertEquals("abcdef0123456789abcdef0123456789", releases[1].assets[0].md5)
     }
 
     @Test fun recognizesNordicUpdateAdvertisements() {

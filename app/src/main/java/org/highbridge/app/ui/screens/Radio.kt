@@ -375,7 +375,11 @@ fun ConnectScreen() {
             var pick by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth().clickable { pick = true }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 f.guess?.let { ProtocolBadge(it) }
-                Column(Modifier.weight(1f)) { Text(f.name, fontWeight = FontWeight.Bold); Text("${f.device.address} · ${f.rssi} dBm", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Column(Modifier.weight(1f)) {
+                    Text(f.name, fontWeight = FontWeight.Bold)
+                    Text(listOfNotNull("WhisperOS".takeIf { org.highbridge.protocol.meshcore.MC.isWhisperOSName(f.name) }, f.device.address, "${f.rssi} dBm").joinToString(" · "),
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (busy == f.device.address) Text(tr("Connecting…"), fontSize = 12.sp)
                 org.highbridge.app.ui.HbDropdownMenu(pick, { pick = false }) {
                     (supportedProtocols + ProtocolType.APRS).forEach { p ->
@@ -393,6 +397,10 @@ fun ConnectScreen() {
                     }
                 }
             }
+        }
+        if (found.any { it.guess == ProtocolType.MESHCORE }) item {
+            Text(tr("WhisperOS radios: wake the radio, then enter the 6-digit PIN on its screen. If it won't pair, rename it with lowercase letters and numbers only."),
+                Modifier.padding(horizontal = 20.dp, vertical = 4.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
