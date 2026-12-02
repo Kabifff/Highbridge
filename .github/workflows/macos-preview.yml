@@ -85,6 +85,15 @@ jobs:
           helper="$app/Contents/Helpers/HighbridgeBle.app/Contents/MacOS/HighbridgeBle"
           ls -l "$helper"
           test -x "$helper"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          test -x "$app/Contents/MacOS/$executable"
+          case "${{ matrix.arch }}" in
+            arm64) native_arch=arm64 ;;
+            x64) native_arch=x86_64 ;;
+            *) exit 1 ;;
+          esac
+          lipo -verify_arch "$native_arch" "$app/Contents/MacOS/$executable"
+          lipo -verify_arch "$native_arch" "$helper"
           /usr/bin/codesign --verify "$app/Contents/Helpers/HighbridgeBle.app"
           "$helper" --self-test
           hdiutil detach "$mount"
