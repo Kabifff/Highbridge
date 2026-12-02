@@ -120,6 +120,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     private val connectLock = Mutex()
     private var connectToken = 0
     private val packetLock = Mutex()
+    private val rnsChannelLock = Mutex()
 
     /** The chat currently open in the window, so it doesn't notify. */
     @Volatile var openChat: String? = null
@@ -305,7 +306,11 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             radio.connectionState.collect { st ->
                 _states.update { it + (p to st) }
                 if (st is ConnectionState.Connected) wasConnected = true
-                else if (st is ConnectionState.Error && wasConnected) { wasConnected = false; scheduleReconnect(p) }
+                else if (st is ConnectionState.Error && wasConnected) {
+                    wasConnected = false
+                    if (p == ProtocolType.RETICULUM && p in activeBridgeMode.activeProtocols) { resumeBridge = false; stopBridge() }
+                    scheduleReconnect(p)
+                }
             }
         }
         jobs += scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { runCatching { onPacket(radio, it) } } }
@@ -871,6 +876,20 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         val radio = radio(p) ?: error("Connect a ${label(p)} radio first")
         val shown = c.name.ifBlank { if (p == ProtocolType.MESHTASTIC) "Default" else "Channel" }
         val key = c.rawKeyBytes()
+        if (p == ProtocolType.RETICULUM) return@runCatching rnsChannelLock.withLock {
+            require(key.size == EncryptedChannel.keyLengthBytes(p)) { "Invalid Reticulum group key" }
+            val fingerprint = RnsGroupSlots.fingerprint(c.name, key)
+            val known = store.settings.value.rnsGroupSlots
+            val slot = RnsGroupSlots.choose(fingerprint, known, radio.channels.value.map { it.index }.toSet())
+            if (radio.channels.value.any { it.index == slot }) {
+                return@withLock "Reticulum: $shown is already joined"
+            }
+            require(radio.channels.value.none { it.name == c.name }) { "A group with this name is already joined. Disconnect before changing its key." }
+            // Reserve the identity before opening it; incoming packets may arrive immediately.
+            store.updateSettings { it.copy(rnsGroupSlots = it.rnsGroupSlots + (fingerprint to slot.toLong())) }
+            radio.applyChannel(c.copy(slotIndex = slot)).getOrThrow()
+            "Reticulum: $shown joined in slot $slot"
+        }
         radio.channels.value.firstOrNull { it.name == c.name && channelKey(p, it.index)?.contentEquals(key) == true }?.let {
             return@runCatching "${label(p)}: $shown is already on the radio (slot ${it.index})"
         }
