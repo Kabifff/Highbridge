@@ -1,6 +1,6 @@
 # Highbridge
 
-**One bridge for every mesh.** Highbridge is an app for off-grid LoRa mesh radios, for Android phones and Windows computers. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge public channels between them.
+**One bridge for every mesh.** Highbridge is an app for off-grid LoRa mesh radios, for Android phones and Windows computers, with an experimental macOS desktop build. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge public channels between them.
 
 It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood to the West Side bluffs. It's made in Saint Paul and works with any LoRa band in the world.
 
@@ -169,7 +169,7 @@ Choose **Simulation** in the desktop navigation to experiment with six virtual M
 
 ### macOS preview
 
-The desktop app can also be built for macOS. See [desktop/MACOS.md](desktop/MACOS.md) for build instructions and limitations. USB, Wi-Fi and native Bluetooth (Meshtastic and MeshCore) are included for testing, as well as experimental Bluetooth firmware updates. Automatic app updates are not available in this preview. The macOS builds are not yet signed, notarized or hardware-tested.
+The desktop app can also be built for macOS (Apple Silicon and Intel). [Download the latest successful macOS workflow artifacts](https://github.com/Kabifff/Highbridge/actions/workflows/macos-preview.yml?query=branch%3Amain+is%3Asuccess), or build from source. GitHub may require signing in to download artifacts. See [desktop/MACOS.md](desktop/MACOS.md) for build instructions and limitations. USB, Wi-Fi and native Bluetooth (Meshtastic and MeshCore) are included for testing, as well as experimental Bluetooth firmware updates. Automatic app updates are not available in this preview. The macOS builds are not yet signed, notarized or hardware-tested.
 
 ### Release signing
 
@@ -190,7 +190,7 @@ that file is ever committed. Without them, release builds are unsigned.
 | `rns-python` | Python runtime and Reticulum engine glue (full edition only) |
 | `app` | Screens, database, radio manager, field tools, flashers; `src/full` and `src/lite` hold the edition switches |
 | `wear` | Wear OS watch app |
-| `desktop` | Windows app (Compose Desktop): screens, USB serial, network links and the installer settings |
+| `desktop` | Windows and macOS app (Compose Desktop): screens, USB serial, network links and the installer settings |
 | `desktop/ble-helper` | Small Windows program (C#, .NET 8) that gives the Windows app Bluetooth LE |
 
 ## Privacy
