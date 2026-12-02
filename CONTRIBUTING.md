@@ -1,0 +1,40 @@
+# Working on Highbridge
+
+Highbridge ships on three platforms from this one repository. **Every change that people can see or use goes into all three** unless the hardware makes it impossible, in which case the change notes say so.
+
+| Platform | Where it lives | Notes |
+|---|---|---|
+| Android | `app` (editions `full` and `lite`), `wear` | Google Play builds use `-Phb.play`; F-Droid builds use `-Phb.liteOnly` |
+| Windows | `desktop` | Installer, MSI and portable edition; Bluetooth through `desktop/ble-helper` (C#) |
+| macOS | `desktop` (the same code as Windows) | DMG for Apple Silicon and Intel; Bluetooth through `desktop/macos-ble` (Swift). See [desktop/MACOS.md](desktop/MACOS.md) |
+
+## Shared code
+
+- The Windows and macOS app is one Compose Desktop app. Platform differences go through `Install.isMacOS` (in `DesktopUpdater.kt`): wording ("Match Windows" or "Match macOS"), key names (Alt or ⌘ and Option, Ctrl or Option, Enter or Return, Backspace or Delete), serial ports (`COM3` or `/dev/cu.*`), Bluetooth pairing and updates.
+- The desktop app compiles some of the Android app's files directly. They're listed in `sharedSources` in `desktop/build.gradle.kts`. A shared file must be plain Kotlin (Compose runtime and coroutines are fine, Android APIs aren't). When you add one, add it to that list.
+- Text goes through `tr()`, keyed by the English. Every new string needs Spanish and Norwegian (Bokmål): `app/src/main/java/org/highbridge/app/ui/I18n*.kt` for both apps, `desktop/.../DesktopText.kt` for desktop-only text. On the desktop, `Text` translates by itself; use `RawText` for names and messages.
+
+## Checklist for a change
+
+1. Android: the feature, its Settings entry and Spanish and Norwegian text.
+2. Desktop: the same feature for Windows and macOS, with platform wording and keys through `Install.isMacOS`.
+3. Docs: `README.md` (Android and desktop lists), `FEATURES.md`, and `desktop/MACOS.md` under "What to test" for anything macOS should check on real hardware.
+4. Tests, each run on its own:
+   ```
+   ./gradlew :app:testFullDebugUnitTest
+   ./gradlew :app:compileLiteDebugKotlin
+   ./gradlew :app:lintFullDebug
+   ./gradlew -Phb.desktopOnly=true :desktop:test
+   ```
+   The macOS workflow also runs the desktop tests and builds both DMGs on every push to `main`.
+5. A new version: `versionCode` and `versionName` in `app/build.gradle.kts`, the same in `wear/build.gradle.kts` (code + 1,000,000), `appVersion` in `desktop/build.gradle.kts`, the version line in `FEATURES.md`, a new build entry and `CurrentVersion` in `store/fdroid/com.stpaulmesh.highbridge.yml`, and `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (500 characters at most).
+
+## Releases
+
+Publishing a GitHub release starts the Release workflow, which builds the Android and Windows files and adds SHA-256 checksums:
+
+```
+gh release create v0.13.0 --target main --title v0.13.0 --generate-notes
+```
+
+macOS builds aren't part of releases yet. They come from the macOS preview workflow on `main` until the app is signed and notarized.

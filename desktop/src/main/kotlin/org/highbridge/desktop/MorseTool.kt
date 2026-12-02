@@ -150,7 +150,8 @@ internal fun MorseTool() {
                 .background(if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant))
         }
 
-        SectionCard("Key it", "Click the key, or press Space while it has focus: tap for a dot, hold for a dash. Paddles: [ or Left Ctrl for a dot, ] or Right Ctrl for a dash. Enter adds a space and Backspace deletes.") {
+        SectionCard("Key it", if (Install.isMacOS) "Click the key, or press Space while it has focus: tap for a dot, hold for a dash. Paddles: [ or Left Option for a dot, ] or Right Option for a dash. Return adds a space and Delete deletes."
+            else "Click the key, or press Space while it has focus: tap for a dot, hold for a dash. Paddles: [ or Left Ctrl for a dot, ] or Right Ctrl for a dash. Enter adds a space and Backspace deletes.") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RawText((typer.pattern.ifEmpty { " " }).replace('.', '·').replace('-', '–') + if (typer.last.isNotEmpty() && typer.pattern.isEmpty()) "   → ${typer.last}" else "",
                     Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 20.sp)
@@ -165,10 +166,13 @@ internal fun MorseTool() {
                     .focusRequester(keyFocus).onFocusChanged { focused = it.isFocused }.focusable()
                     .onKeyEvent { e ->
                         val isDown = e.type == KeyEventType.KeyDown
+                        // Macs have Option on both sides but usually only a left Control, so the paddles use Option there.
+                        val dotKey = if (Install.isMacOS) Key.AltLeft else Key.CtrlLeft
+                        val dashKey = if (Install.isMacOS) Key.AltRight else Key.CtrlRight
                         when (e.key) {
                             Key.Spacebar -> { if (isDown) keyDown() else keyUp(); true }
-                            Key.LeftBracket, Key.CtrlLeft, Key.Period -> { if (isDown) element(MorseElement.Dot, 1); true }
-                            Key.RightBracket, Key.CtrlRight, Key.Minus -> { if (isDown) element(MorseElement.Dash, 3); true }
+                            Key.LeftBracket, Key.Period, dotKey -> { if (isDown) element(MorseElement.Dot, 1); true }
+                            Key.RightBracket, Key.Minus, dashKey -> { if (isDown) element(MorseElement.Dash, 3); true }
                             Key.Enter -> { if (isDown) element(MorseElement.Space); true }
                             Key.Backspace -> { if (isDown) element(MorseElement.Backspace); true }
                             else -> false

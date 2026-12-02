@@ -115,7 +115,7 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Backup**: settings and messages in one password-protected file
 - **PIN lock** with lockout after wrong guesses and an optional duress PIN that erases Highbridge's data on the computer
 - **Mesh ⇄ APRS gateway** for registered licensed users, and automatic station ID in Meshtastic licensed mode
-- **Back and forward** like a browser: the arrow at the top of the side bar, Alt+Left and Alt+Right, or the mouse's side buttons. Esc closes node details and radio settings
+- **Back and forward** like a browser: the arrow at the top of the side bar, Alt+Left and Alt+Right (⌘[ and ⌘] on a Mac), or the mouse's side buttons. Esc closes node details and radio settings
 - **Languages**: English, Spanish and Norwegian (Bokmål)
 - **Notifications** in the Windows notification area, per chat, with quiet hours. Highbridge can keep running in the tray
 - **APRS** over the internet (APRS-IS) or through a KISS TNC on USB or the network (Direwolf), for licensed hams
@@ -134,6 +134,8 @@ Lite leaves out the Python runtime and never downloads code, which app stores re
 editions share the app ID `com.stpaulmesh.highbridge`.
 
 ## Build
+
+Making a change? [CONTRIBUTING.md](CONTRIBUTING.md) explains how one change reaches Android, Windows and macOS.
 
 Requires JDK 17+, the Android SDK (platform 36, build-tools 36, NDK 28.2.13676358, CMake 3.22.1). The full edition also needs Python 3.12 on the build machine for Chaquopy.
 

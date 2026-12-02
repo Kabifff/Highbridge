@@ -144,7 +144,7 @@ private fun SideRail(hub: Hub, nav: Nav) {
         Spacer(Modifier.height(4.dp))
         TooltipArea(tooltip = {
             Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.inverseSurface) {
-                RawText(tr("Back") + " (Alt+Left)", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.inverseOnSurface, fontSize = 12.sp)
+                RawText(tr("Back") + if (Install.isMacOS) " (⌘[)" else " (Alt+Left)", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.inverseOnSurface, fontSize = 12.sp)
             }
         }) {
             IconButton(onClick = { nav.back() }, enabled = nav.canGoBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
@@ -91,13 +92,16 @@ fun main() {
             onCloseRequest = { if (store.settings.value.keepInTray && isTraySupported) { visible = false; hub.lock() } else quit() },
             visible = visible, title = "Highbridge", icon = icon,
             state = rememberWindowState(size = DpSize(1180.dp, 780.dp)),
-            // Back and forward, like a browser: Alt+Left / Alt+Right. Esc closes a page open inside a screen
-            // (node details, a radio's settings). Text boxes don't use these keys, so they reach the window.
+            // Back and forward, like a browser: Alt+Left / Alt+Right on Windows, ⌘[ / ⌘] (or ⌘← / ⌘→) on a Mac.
+            // Esc closes a page open inside a screen (node details, a radio's settings). These reach the window only
+            // when a text box hasn't used them (on a Mac, Option+arrows move by word inside text boxes).
             onKeyEvent = { e ->
                 if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || hub.locked.value) false
                 else when {
                     e.isAltPressed && e.key == androidx.compose.ui.input.key.Key.DirectionLeft -> nav.back()
                     e.isAltPressed && e.key == androidx.compose.ui.input.key.Key.DirectionRight -> nav.forward()
+                    e.isMetaPressed && (e.key == androidx.compose.ui.input.key.Key.LeftBracket || e.key == androidx.compose.ui.input.key.Key.DirectionLeft) -> nav.back()
+                    e.isMetaPressed && (e.key == androidx.compose.ui.input.key.Key.RightBracket || e.key == androidx.compose.ui.input.key.Key.DirectionRight) -> nav.forward()
                     e.key == androidx.compose.ui.input.key.Key.Escape -> nav.closeSubPage()
                     e.key == androidx.compose.ui.input.key.Key.Back -> nav.back()
                     else -> false
