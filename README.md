@@ -47,7 +47,7 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
 
 - **Three protocols in one app**
   - Meshtastic over Bluetooth LE and USB-C (official protobufs)
-  - MeshCore companion radios over Bluetooth LE and USB-C, including radios running [WhisperOS](https://whisperos.dev) (MeshCore-based firmware): Highbridge finds them by their Whisper- Bluetooth name, labels them, and keeps MeshCore updates from being offered over WhisperOS
+  - MeshCore companion radios over Bluetooth LE and USB-C, including radios running WhisperOS (MeshCore-based firmware): Highbridge finds them by their Whisper- Bluetooth name, labels them, and doesn't offer MeshCore releases as updates for them
   - Reticulum and LXMF (full edition), running the official RNS and LXMF Python packages inside the app (Chaquopy). These are a one-time download (see License)
   - Reticulum can use an RNode over USB-C or Bluetooth, Wi-Fi (AutoInterface) or TCP
 - **USB-C auto-detect.** Plug a radio in and Highbridge works out whether it runs Meshtastic, MeshCore or RNode firmware.
@@ -88,7 +88,7 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
   - nRF52 UF2 flasher
   - ESP32 ROM-bootloader flasher with MD5 verification
   - Nordic Bluetooth DFU
-  - Firmware update checker using GitHub Releases, plus WhisperOS builds from whisperos.dev (MD5-checked)
+  - Firmware update checker using GitHub Releases
 - **Privacy**
   - PIN lock with lockout after wrong guesses
   - Optional duress PIN that wipes the app
@@ -110,8 +110,8 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Bridge** a Meshtastic channel to a MeshCore channel
 - **Join Saint Paul Mesh** in one click: adds the local channels and radio settings
 - **Channels**: join a channel from a Meshtastic or MeshCore link, or by name and key, create a private channel with a random key, and share any channel as a link or QR code
-- **WhisperOS**: radios running WhisperOS connect like MeshCore companions over USB or Bluetooth, show as WhisperOS with links to its Haikou web tool, and get WhisperOS updates instead of MeshCore ones
-- **Firmware**: download Meshtastic, MeshCore or the nRF52 bootloader from GitHub, or WhisperOS from whisperos.dev, and install it over USB (ESP32 boards directly, nRF52 boards through their bootloader drive), or without a cable: ESP32 over Wi-Fi or Bluetooth (Meshtastic's OTA loader) and nRF52 over Bluetooth (Nordic DFU)
+- **WhisperOS**: radios running WhisperOS connect like MeshCore companions over USB or Bluetooth and show as WhisperOS; MeshCore releases aren't offered as updates for them
+- **Firmware**: download Meshtastic, MeshCore or the nRF52 bootloader from GitHub and install it over USB (ESP32 boards directly, nRF52 boards through their bootloader drive), or without a cable: ESP32 over Wi-Fi or Bluetooth (Meshtastic's OTA loader) and nRF52 over Bluetooth (Nordic DFU)
 - **Radio settings**: LoRa region, preset, hops and power, device role, position, power, Wi-Fi, screen, Bluetooth, MQTT (with this computer as the radio's internet), telemetry and the other modules, licensed (ham) mode, .cfg profile export and import, restart and reset. Every MeshCore companion setting: the radio's name, frequency, bandwidth, spreading factor, coding rate and power, client repeat, position and adverts, auto-add rules, telemetry sharing, delivery receipts, path hash size, region, Bluetooth PIN, clock and time zone, Wi-Fi, listen-before-talk and other tuning, statistics, identity export and import, restart, shut down and factory reset, plus settings backup and the radio's command line. Highbridge reconnects by itself after the radio restarts
 - **Node details**: signal, battery, telemetry graphs, grid square, distance and bearing, traceroute, favorites and ignore, remote admin, MeshCore paths, repeater login, status and remote commands, and finding contacts from adverts or links
 - **Chats**: replies, emoji reactions, photos over LoRa (WebP), search, resend, quick replies, CSV export, one-click check-in and SOS

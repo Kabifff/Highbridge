@@ -120,15 +120,6 @@ fun MeshCoreSettingsPanel(
             mc.myContactUri()?.let { u -> OutlinedButton(onClick = { clip.setText(AnnotatedString(u)); notify(tr("Copied. Others paste it to add you."), true) }) { Text(tr("Copy my contact link")) } }
             OutlinedButton(onClick = { scope.launch { loading = true; runCatching { mc.loadSettings() }; loading = false } }) { Text(if (loading) tr("Reading…") else tr("Read again")) }
         }
-        if (d?.isWhisperOS == true) {
-            val uri = androidx.compose.ui.platform.LocalUriHandler.current
-            Text(tr("This radio runs WhisperOS, which is built on MeshCore. Highbridge handles its messages, contacts, channels and radio settings. WhisperOS's own extras (quick messages, screen capture, GPS tracks and its Pro key) are in Haikou, its web tool."),
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Line {
-                OutlinedButton(onClick = { runCatching { uri.openUri(MC.WHISPEROS_HAIKOU) } }) { Text(tr("Open Haikou")) }
-                OutlinedButton(onClick = { runCatching { uri.openUri(MC.WHISPEROS_MANUAL) } }) { Text(tr("WhisperOS manual")) }
-            }
-        }
         st.stats?.let { s ->
             Text(tr("Since it started"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Facts(listOfNotNull(

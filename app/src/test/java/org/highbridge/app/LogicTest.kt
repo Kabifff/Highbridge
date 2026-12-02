@@ -118,15 +118,14 @@ fun everything() = runBlocking {
     val di = ByteArray(80).also { it[0] = 13; it[1] = 8; it[3] = 40 }
     check("MeshCore device info reads 40 channels", org.highbridge.protocol.meshcore.MC.parseDeviceInfo(di)?.maxChannels == 40)
     check("Old MeshCore firmware: 8 channels", org.highbridge.protocol.meshcore.MC.parseDeviceInfo(ByteArray(80).also { it[1] = 2; it[3] = 40 })?.maxChannels == 8)
-    // WhisperOS (MeshCore-based firmware): its device info, Bluetooth name and firmware lists
+    // WhisperOS (MeshCore-based firmware): its device info, Bluetooth name and update checks
     val mcDi = org.highbridge.protocol.meshcore.MC.DeviceInfo(8, "13 Apr 2026", "Heltec V4", "v1.11.0")
     val wosDi = org.highbridge.protocol.meshcore.MC.DeviceInfo(8, "08-Nov-2026", "Heltec V4 OLED", "1.5.1")
     check("Stock MeshCore isn't WhisperOS", !mcDi.isWhisperOS && mcDi.firmwareName == "MeshCore v1.11.0")
     check("WhisperOS recognized from its device info", wosDi.isWhisperOS && wosDi.firmwareName == "WhisperOS 1.5.1")
     check("WhisperOS Bluetooth name", org.highbridge.protocol.meshcore.MC.isWhisperOSName("Whisper-ab12") && !org.highbridge.protocol.meshcore.MC.isWhisperOSName("MeshCore-ab12"))
     check("MeshCore release isn't an update for WhisperOS", !org.highbridge.app.flasher.UpdateChecker.isUpdateFor("MeshCore", "v1.11.0", "WhisperOS 1.5.1 · Heltec V4 OLED"))
-    check("Newer WhisperOS is an update", org.highbridge.app.flasher.UpdateChecker.isUpdateFor("WhisperOS", "1.6", "WhisperOS 1.5.1 · Heltec V4 OLED"))
-    check("Board hint from WhisperOS", org.highbridge.app.flasher.UpdateChecker.boardHint("WhisperOS 1.5.1 · Heltec V4.3 OLED") == "heltec_v4")
+    check("Newer MeshCore is still an update for MeshCore", org.highbridge.app.flasher.UpdateChecker.isUpdateFor("MeshCore", "v1.12.0", "MeshCore v1.11.0 · Heltec V4"))
     // Firmware lists
     check("Board hint from Meshtastic", org.highbridge.app.flasher.UpdateChecker.boardHint("Meshtastic 2.7.15 · HELTEC_V4") == "heltec-v4")
     check("Flashable filter", org.highbridge.app.flasher.UpdateChecker.isFlashable("firmware-heltec-v4-2.7.15.abc.bin") &&

@@ -12,7 +12,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -274,7 +273,7 @@ fun UpdatesScreen() {
     var openRelease by remember { mutableStateOf<Long?>(null) }
     var files by remember { mutableStateOf<List<UpdateChecker.Asset>?>(null) }
     val radios by app.radios.radios.collectAsState()
-    val radio = radios[when (project) { "Meshtastic" -> ProtocolType.MESHTASTIC; "MeshCore", "WhisperOS" -> ProtocolType.MESHCORE; else -> ProtocolType.RETICULUM }]
+    val radio = radios[when (project) { "Meshtastic" -> ProtocolType.MESHTASTIC; "MeshCore" -> ProtocolType.MESHCORE; else -> ProtocolType.RETICULUM }]
     val installed = radio?.deviceInfo?.collectAsState()?.value
     var filter by remember(project, installed) { mutableStateOf(UpdateChecker.boardHint(installed)) }
     LaunchedEffect(project, includePre) {
@@ -286,7 +285,7 @@ fun UpdatesScreen() {
     LazyColumn(Modifier.fillMaxSize()) {
         item { HbHeader(tr("Firmware updates"), tr("From each project's GitHub releases"), onBack = { nav.popBackStack() }) }
         item {
-            Row(Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { UpdateChecker.PROJECTS.keys.forEach { p -> FilterChip(project == p, { project = p }, { Text(p) }) } }
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { UpdateChecker.PROJECTS.keys.forEach { p -> FilterChip(project == p, { project = p }, { Text(p) }) } }
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Include alpha / pre-releases"), Modifier.weight(1f)); Switch(includePre, { includePre = it })
             }
@@ -295,9 +294,6 @@ fun UpdatesScreen() {
                 label = { Text(tr("Board (filters the file list)")) }, placeholder = { Text(tr("e.g. heltec-v3, rak4631, t-echo")) })
             UpdateChecker.replaceWarning(project, installed)?.let { Text(tr(it), Modifier.padding(16.dp, 4.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.tertiary) }
             UpdateChecker.WEB_FLASHERS[project]?.let { url -> TextButton(onClick = { openUrl(url) }, Modifier.padding(horizontal = 8.dp)) { Text("Open the $project web flasher") } }
-            if (UpdateChecker.isWhisperOS(installed)) TextButton(onClick = { openUrl(org.highbridge.protocol.meshcore.MC.WHISPEROS_HAIKOU) }, Modifier.padding(horizontal = 8.dp)) {
-                Text(tr("Haikou: WhisperOS quick messages, screen capture and GPS tracks"))
-            }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
             error?.let { Text("Couldn't check: $it", Modifier.padding(16.dp), color = StPaulMeshPalette.Danger) }
             if (!loading && error == null && releases.isEmpty())
@@ -343,7 +339,7 @@ fun UpdatesScreen() {
                                             .onSuccess { ctx.toast("Saved ${it.name}. Open USB-C & flashing to install it.", long = true); dl = 0f }
                                             .onFailure { ctx.toast(it.message, long = true); dl = 0f }
                                     }
-                                }) { Text(if (a.sizeBytes > 0) "${a.name} · ${a.sizeBytes / 1024} KB" else a.name, fontSize = 12.sp) }
+                                }) { Text("${a.name} · ${a.sizeBytes / 1024} KB", fontSize = 12.sp) }
                             }
                             if (shown.size > 60) Text(tr("Type more of your board's name to narrow the list."), fontSize = 12.sp)
                         }

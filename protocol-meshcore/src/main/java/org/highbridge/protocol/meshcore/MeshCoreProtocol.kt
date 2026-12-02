@@ -435,15 +435,11 @@ object MC {
      */
     data class DeviceInfo(val firmwareCode: Int, val buildDate: String, val manufacturer: String, val version: String, val maxChannels: Int = 8,
                           val maxContacts: Int = 0, val blePin: Int = 0, val clientRepeat: Boolean? = null, val pathHashMode: Int? = null) {
-        /** True for WhisperOS (whisperos.dev), a firmware built on MeshCore that speaks the same companion protocol. */
+        /** True for WhisperOS, a firmware built on MeshCore that speaks the same companion protocol. */
         val isWhisperOS: Boolean get() = isWhisperOS(this)
         /** "MeshCore v1.11.0" or "WhisperOS 1.5.1". */
         val firmwareName: String get() = (if (isWhisperOS) "WhisperOS " + version.removePrefix("WhisperOS").trim().removePrefix("v") else "MeshCore $version").trim()
     }
-
-    const val WHISPEROS_FLASHER = "https://whisperos.dev/flasher"
-    const val WHISPEROS_HAIKOU = "https://whisperos.dev/haikou"
-    const val WHISPEROS_MANUAL = "https://whisperos.dev/manual"
 
     /** WhisperOS radios advertise as "Whisper-…" over Bluetooth until their owner renames them. */
     fun isWhisperOSName(bleName: String?): Boolean = bleName?.trim()?.startsWith("Whisper", ignoreCase = true) == true
