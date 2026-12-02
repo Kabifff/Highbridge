@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -104,6 +105,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
 
+    /** Phone buttons with a job from Settings › Phone buttons go to Highbridge first; the rest work as usual. */
+    private val buttonHost = object : org.highbridge.app.ui.PhoneButtons.Host {
+        override fun back() = onBackPressedDispatcher.onBackPressed()
+        override fun open(route: String) { pendingRoute.value = route }
+        override fun say(message: String) = toast(message)
+        override fun send(sos: Boolean) {
+            val app = application as HighbridgeApp
+            if (app.radios.radios.value.isEmpty()) { toast(tr("Connect a radio first.")); return }
+            kotlinx.coroutines.MainScope().launch {
+                val sent = app.radios.broadcastStatus(sos)
+                toast(if (sent.isEmpty()) tr("Nothing sent") else (if (sos) tr("SOS sent on") else tr("Check-in sent on")) + " " + sent.joinToString(), long = true)
+            }
+        }
+    }
+
+    // Android changes the volume (or plays music) only if these return false, so a button with a job doesn't also do its usual one.
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
+        org.highbridge.app.ui.PhoneButtons.onKey(this, (application as HighbridgeApp).prefs, event, buttonHost) || super.onKeyDown(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean =
+        org.highbridge.app.ui.PhoneButtons.onKey(this, (application as HighbridgeApp).prefs, event, buttonHost) || super.onKeyUp(keyCode, event)
+
     /** A new phone or per-app language: redraw the text in place instead of restarting (which would ask for the PIN again). */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -127,6 +149,8 @@ private val tabs = listOf(
     Tab("chats", "Chats", Icons.AutoMirrored.Filled.Chat), Tab("map", "Map", Icons.Filled.Map), Tab("nodes", "Nodes", Icons.Filled.Hub),
     Tab("bridge", "Bridge", Icons.Filled.Link), Tab("radio", "Radio", Icons.Filled.Tune),
 )
+/** Screens with an entry in the menu, so the menu can show where you are. */
+private val menuRoutes = listOf("tools", "settings", "channels", "aprs", "usb", "updates", "connect", "bugreport", "about", "help") + tabs.map { it.route }.reversed()
 
 @Composable
 fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
@@ -152,31 +176,56 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
     }
     LaunchedEffect(onboarded) { if (onboarded) runCatching { app.radios.reconnectRemembered() } }
 
+    // Where you are, for the menu: this screen if it has a menu entry, otherwise the screen it was opened from
+    // (Morse code lights up Field tools), otherwise the nearest menu screen still open underneath.
+    val current by nav.currentBackStackEntryAsState()
+    val here = run {
+        fun menu(r: String?) = r?.substringBefore('?')?.takeIf { it in menuRoutes }
+        menu(current?.destination?.route) ?: menu(nav.previousBackStackEntry?.destination?.route)
+            ?: menuRoutes.firstOrNull { r -> runCatching { nav.getBackStackEntry(r) }.isSuccess }
+    }
+
     CompositionLocalProvider(LocalNav provides nav) {
         ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = onboarded, modifier = Modifier.hapticTaps(), drawerContent = {
             ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.background) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Skyline(Modifier.statusBarsPadding().fillMaxWidth().height(40.dp))
+                    Box(Modifier.fillMaxWidth()) {
+                        Skyline(Modifier.statusBarsPadding().fillMaxWidth().height(40.dp))
+                        androidx.compose.material3.IconButton(onClick = { scope.launch { drawer.close() } }, Modifier.align(androidx.compose.ui.Alignment.TopEnd).statusBarsPadding()) {
+                            Icon(Icons.Filled.Close, tr("Close menu"))
+                        }
+                    }
                     Text("Highbridge", Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                     Text("West 7th · Saint Paul", Modifier.padding(horizontal = 20.dp), color = StPaulMeshPalette.SchmidtBrick, style = MaterialTheme.typography.labelMedium)
                     Gap(12)
-                    fun go(r: String) { scope.launch { drawer.close() }; nav.navigate(r) }
-                    NavigationDrawerItem(label = { Text(tr("Connect a radio")) }, icon = { Icon(Icons.Filled.Bluetooth, null) }, selected = false, onClick = { go("connect") })
-                    NavigationDrawerItem(label = { Text(tr("Channels & QR codes")) }, icon = { Icon(Icons.Filled.Key, null) }, selected = false, onClick = { go("channels") })
-                    NavigationDrawerItem(label = { Text(tr("Field tools")) }, icon = { Icon(Icons.Filled.Build, null) }, selected = false, onClick = { go("tools") })
-                    NavigationDrawerItem(label = { Text("APRS") }, icon = { Icon(Icons.Filled.CellTower, null) }, selected = false, onClick = { go("aprs") })
-                    NavigationDrawerItem(label = { Text(tr("USB terminal & flashing")) }, icon = { Icon(Icons.Filled.Usb, null) }, selected = false, onClick = { go("usb") })
-                    NavigationDrawerItem(label = { Text(tr("Firmware updates")) }, icon = { Icon(Icons.Filled.SettingsInputAntenna, null) }, selected = false, onClick = { go("updates") })
-                    NavigationDrawerItem(label = { Text(tr("Settings")) }, icon = { Icon(Icons.Filled.Settings, null) }, selected = false, onClick = { go("settings") })
-                    NavigationDrawerItem(label = { Text(tr("Report a bug")) }, icon = { Icon(Icons.Filled.BugReport, null) }, selected = false, onClick = { go("bugreport") })
-                    NavigationDrawerItem(label = { Text(tr("About us")) }, icon = { Icon(Icons.Filled.Info, null) }, selected = false, onClick = { go("about") })
-                    NavigationDrawerItem(label = { Text(tr("How to help")) }, icon = { Icon(Icons.Filled.Favorite, null) }, selected = false, onClick = { go("help") })
+                    fun go(r: String) {
+                        scope.launch { drawer.close() }
+                        if (nav.currentDestination?.route == r) return
+                        if (here == r) { nav.popBackStack(r, inclusive = false); return }   // back up to it from one of its own pages
+                        if (tabs.any { it.route == r }) nav.navigate(r) { popUpTo("chats"); launchSingleTop = true } else nav.navigate(r) { launchSingleTop = true }
+                    }
+                    @Composable fun item(r: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector) =
+                        NavigationDrawerItem(label = { Text(label) }, icon = { Icon(icon, null) }, selected = here == r, onClick = { go(r) },
+                            modifier = Modifier.padding(horizontal = 12.dp))
+                    tabs.forEach { t -> item(t.route, tr(t.label), t.icon) }
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    item("connect", tr("Connect a radio"), Icons.Filled.Bluetooth)
+                    item("channels", tr("Channels & QR codes"), Icons.Filled.Key)
+                    item("tools", tr("Field tools"), Icons.Filled.Build)
+                    item("aprs", "APRS", Icons.Filled.CellTower)
+                    item("usb", tr("USB terminal & flashing"), Icons.Filled.Usb)
+                    item("updates", tr("Firmware updates"), Icons.Filled.SettingsInputAntenna)
+                    item("settings", tr("Settings"), Icons.Filled.Settings)
+                    item("bugreport", tr("Report a bug"), Icons.Filled.BugReport)
+                    item("about", tr("About us"), Icons.Filled.Info)
+                    item("help", tr("How to help"), Icons.Filled.Favorite)
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     fun open(url: String) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                    NavigationDrawerItem(label = { Text("stpaulmesh.com") }, selected = false, onClick = { open("https://stpaulmesh.com") })
-                    NavigationDrawerItem(label = { Text(tr("Meshtastic docs")) }, selected = false, onClick = { open("https://meshtastic.org/docs/") })
-                    NavigationDrawerItem(label = { Text("MeshCore") }, selected = false, onClick = { open("https://meshcore.io") })
-                    if (org.highbridge.app.rns.ReticulumSupport.AVAILABLE) NavigationDrawerItem(label = { Text(tr("Reticulum manual")) }, selected = false, onClick = { open("https://reticulum.network/manual/") })
+                    val pad = Modifier.padding(horizontal = 12.dp)
+                    NavigationDrawerItem(label = { Text("stpaulmesh.com") }, selected = false, onClick = { open("https://stpaulmesh.com") }, modifier = pad)
+                    NavigationDrawerItem(label = { Text(tr("Meshtastic docs")) }, selected = false, onClick = { open("https://meshtastic.org/docs/") }, modifier = pad)
+                    NavigationDrawerItem(label = { Text("MeshCore") }, selected = false, onClick = { open("https://meshcore.io") }, modifier = pad)
+                    if (org.highbridge.app.rns.ReticulumSupport.AVAILABLE) NavigationDrawerItem(label = { Text(tr("Reticulum manual")) }, selected = false, onClick = { open("https://reticulum.network/manual/") }, modifier = pad)
                 }
             }
         }) {
@@ -223,6 +272,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         composable("usb") { UsbScreen() }
                         composable("updates") { UpdatesScreen() }
                         composable("settings") { SettingsScreen() }
+                        composable("buttons") { org.highbridge.app.ui.screens.PhoneButtonsScreen() }
                         composable("licenses") { LicensesScreen() }
                         composable("mtsettings") { org.highbridge.app.ui.screens.MeshtasticSettingsScreen() }
                         composable("mcsettings") { org.highbridge.app.ui.screens.MeshCoreSettingsScreen() }
@@ -246,7 +296,12 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         composable("callsign/{c}") { b -> org.highbridge.app.ui.screens.CallsignScreen(Uri.decode(b.arguments?.getString("c") ?: "")) }
                     }
                     // After NavHost, so a notification or link that opens the app never navigates before the graph exists.
-                    LaunchedEffect(pendingRoute) { pendingRoute?.let { runCatching { nav.navigate(it) }; consumed() } }
+                    LaunchedEffect(pendingRoute) {
+                        pendingRoute?.let { r -> runCatching { nav.navigate(r) { launchSingleTop = true } }; consumed() }
+                    }
+                    // Also after NavHost, so it's asked first: with the menu open, back closes the menu instead of
+                    // changing the screen hidden behind it.
+                    androidx.activity.compose.BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
                 }
             }
             }

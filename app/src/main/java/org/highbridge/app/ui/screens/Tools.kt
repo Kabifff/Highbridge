@@ -113,7 +113,7 @@ fun ToolsScreen() {
         "topology" to ("Topology graph" to "Who hears whom, by hops and signal, without GPS"),
         "geofences" to ("Geofences" to "Alerts when a node leaves an area or drifts off a trail"),
         "weather" to ("Barometer forecast" to "Offline Zambretti forecast from pressure"),
-        "morse" to ("Morse & CW key" to "Encode, decode and key Morse at 700 Hz"),
+        "morse" to ("Morse code" to "Translate, play as sound, light or vibration, and key Morse"),
         "rangetest" to ("Range test" to "Ping, log signal by location, see a heatmap"),
         "tracks" to ("GPX tracks" to "Record where you went and export GPX 1.1"),
         "atak" to ("ATAK bridge" to "Send node positions to ATAK as Cursor on Target"),
@@ -327,41 +327,6 @@ fun WeatherScreen() {
             }
             OutlinedTextField(altitude, { altitude = it }, Modifier.fillMaxWidth(), label = { Text(tr("Your altitude (m)")) }, singleLine = true)
             Text(tr("Zambretti is a rule of thumb from 1915, right roughly three times in four. Check an official forecast when you can."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-fun MorseScreen() {
-    val nav = LocalNav.current
-    val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
-    var morse by remember { mutableStateOf("") }
-    val keyer = remember { CwKeyer() }
-    val decoder = remember { CwTimingDecoder() }
-    var keyed by remember { mutableStateOf("") }
-    var downAt by remember { mutableLongStateOf(0L) }
-    var upAt by remember { mutableLongStateOf(0L) }
-    DisposableEffect(Unit) { onDispose { keyer.release() } }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        HbHeader(tr("Morse & CW"), tr("International Morse, 700 Hz sidetone"), onBack = { nav.popBackStack() })
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(text, { text = it; morse = MorseCodec.encode(it) }, Modifier.fillMaxWidth(), label = { Text(tr("Text")) })
-            OutlinedTextField(morse, { morse = it; text = MorseCodec.decode(it) }, Modifier.fillMaxWidth(), label = { Text(tr("Morse (. - and / between words)")) }, textStyle = TextStyle(fontFamily = FontFamily.Monospace))
-            OutlinedButton(onClick = { scope.launch { keyer.playText(text) } }, enabled = text.isNotBlank()) { Text(tr("Play it")) }
-            SectionLabel(tr("Straight key"), Modifier.padding(0.dp))
-            Box(Modifier.fillMaxWidth().height(120.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)).pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    val now = System.currentTimeMillis()
-                    if (upAt > 0) decoder.onGap(now - upAt)
-                    downAt = now; keyer.keyDown()
-                    tryAwaitRelease()
-                    keyer.keyUp(); upAt = System.currentTimeMillis(); decoder.onTone(upAt - downAt); keyed = decoder.morse
-                })
-            }, contentAlignment = Alignment.Center) { Text(tr("Press and hold to key"), color = MaterialTheme.colorScheme.onPrimary) }
-            Text(keyed, fontFamily = FontFamily.Monospace)
-            Text(MorseCodec.decode(keyed), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = { decoder.clear(); keyed = ""; upAt = 0 }) { Text(tr("Clear")) }
         }
     }
 }

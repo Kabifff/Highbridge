@@ -212,6 +212,11 @@ fun SettingsScreen() {
                 }
             }
             HbCard {
+                Text(tr("Phone buttons"), fontWeight = FontWeight.Bold)
+                Text(tr("Use the volume buttons as a Morse key, a back button, a check-in or SOS, and more."), fontSize = 13.sp)
+                Button(onClick = { nav.navigate("buttons") }) { Text(tr("Customize phone buttons")) }
+            }
+            HbCard {
                 Text(tr("Power"), fontWeight = FontWeight.Bold)
                 battery?.let { Text("Phone battery $it%", fontSize = 12.sp) }
                 PowerProfile.entries.forEach { pr ->

@@ -58,7 +58,7 @@ fun WelcomeScreen() {
             Text("${if (org.highbridge.app.rns.ReticulumSupport.AVAILABLE) "Meshtastic, MeshCore and Reticulum" else "Meshtastic and MeshCore"} in one app. Made on Fort Road in Saint Paul, and it works on any LoRa band in the world.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(8.dp))
-            Button(onClick = { app.prefs.setOnboarded(true); nav.navigate("radio") { popUpTo("welcome") { inclusive = true } } },
+            Button(onClick = { app.prefs.setOnboarded(true); nav.navigate("chats") { popUpTo("welcome") { inclusive = true } }; nav.navigate("radio") },
                 Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) { Text(tr("Get started"), fontWeight = FontWeight.Bold) }
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -69,7 +69,7 @@ fun WelcomeScreen() {
                     org.highbridge.app.ui.Haptics.confirm(ctx)
                     ctx.toast(long = true, message = "Saint Paul Mesh settings saved. Connect a radio and they'll be applied, with the local channel added.")
                     app.prefs.setOnboarded(true)
-                    nav.navigate("connect") { popUpTo("welcome") { inclusive = true } }
+                    nav.navigate("chats") { popUpTo("welcome") { inclusive = true } }; nav.navigate("connect")
                 }
             }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) { Text(tr("Join Saint Paul Mesh"), fontWeight = FontWeight.Bold) }
             Text(tr("No internet, cell service or account needed."), Modifier.fillMaxWidth(), textAlign = TextAlign.Center,

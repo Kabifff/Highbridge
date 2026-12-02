@@ -1,0 +1,1 @@
+The back button now closes the menu first, and the menu has a close button and shows where you are. Phone buttons: make volume up, volume down, a wired headset button or the camera button a Morse key, dot and dash paddles, back, or a check-in or SOS you hold to send (Settings > Phone buttons). Morse code is now a full translator that plays as sound, flashlight or vibration.

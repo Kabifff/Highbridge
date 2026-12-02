@@ -12,6 +12,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.TooltipArea
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -44,9 +46,22 @@ enum class Screen(val title: String, val icon: ImageVector) {
     ABOUT("About", Icons.Default.Info),
 }
 
-/** Which screen is showing, and which chat or map pin is open. */
+/**
+ * Which screen is showing, and which chat or map pin is open. Remembers where you've been, so Back
+ * (the arrow at the top of the side bar, Alt+Left or the mouse's back button) works like a browser's.
+ */
 class Nav {
-    var screen by mutableStateOf(Screen.CHATS)
+    private var current by mutableStateOf(Screen.CHATS)
+    private val past = mutableStateListOf<Screen>()
+    private val ahead = mutableStateListOf<Screen>()
+    var screen: Screen
+        get() = current
+        set(v) {
+            if (v == current) return
+            past += current; if (past.size > 50) past.removeAt(0)
+            ahead.clear()
+            current = v
+        }
     var chat by mutableStateOf<String?>(null)
     var mapFocus by mutableStateOf<String?>(null)
     /** Radio settings page open on the Radios screen: which radio, and a node for remote admin (or null for your own). */
@@ -55,6 +70,33 @@ class Nav {
     var node by mutableStateOf<String?>(null)
     fun openChat(conv: String) { chat = conv; screen = Screen.CHATS }
     fun showOnMap(nodeKey: String) { mapFocus = nodeKey; screen = Screen.MAP }
+
+    /** A page open inside the current screen (node details, a radio's settings), which Back closes first. */
+    val hasSubPage: Boolean get() = (current == Screen.RADIOS && radioSettings != null) || (current == Screen.NODES && node != null)
+    val canGoBack: Boolean get() = hasSubPage || past.isNotEmpty() || current != Screen.CHATS
+    val canGoForward: Boolean get() = ahead.isNotEmpty()
+
+    /** Closes the page open inside this screen. Returns false if there wasn't one (Esc uses this). */
+    fun closeSubPage(): Boolean = when {
+        current == Screen.RADIOS && radioSettings != null -> { radioSettings = null; true }
+        current == Screen.NODES && node != null -> { node = null; true }
+        else -> false
+    }
+
+    fun back(): Boolean {
+        if (closeSubPage()) return true
+        val to = past.removeLastOrNull() ?: Screen.CHATS.takeIf { current != it } ?: return false
+        ahead += current
+        current = to
+        return true
+    }
+
+    fun forward(): Boolean {
+        val to = ahead.removeLastOrNull() ?: return false
+        past += current
+        current = to
+        return true
+    }
 }
 
 @Composable
@@ -91,6 +133,7 @@ fun App(hub: Hub, nav: Nav, onQuit: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SideRail(hub: Hub, nav: Nav) {
     val states by hub.states.collectAsState()
@@ -98,7 +141,14 @@ private fun SideRail(hub: Hub, nav: Nav) {
     val settings by hub.store.settings.collectAsState()
     val unread = remember(messages, settings.lastRead) { messages.keys.sumOf { hub.unread(it) } }
     NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
+        TooltipArea(tooltip = {
+            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.inverseSurface) {
+                RawText(tr("Back") + " (Alt+Left)", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.inverseOnSurface, fontSize = 12.sp)
+            }
+        }) {
+            IconButton(onClick = { nav.back() }, enabled = nav.canGoBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
+        }
         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource("highbridge.png"), "Highbridge",
             Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
         Spacer(Modifier.height(12.dp))

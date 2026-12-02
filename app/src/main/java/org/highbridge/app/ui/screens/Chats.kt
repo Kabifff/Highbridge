@@ -233,6 +233,14 @@ fun ChatScreen(conversation: String) {
     val byPacket = remember(msgs) { msgs.associateBy { it.packetId } }
     var recording by remember { mutableStateOf(false) }
     var morseOn by remember { mutableStateOf(false) }
+    // Morse from the phone's buttons (Settings › Phone buttons) opens the Morse key and types into this chat.
+    val buttonMorse = remember { kotlinx.coroutines.channels.Channel<org.highbridge.app.ui.MorseElement>(kotlinx.coroutines.channels.Channel.UNLIMITED) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        org.highbridge.app.ui.PhoneButtons.listeners.incrementAndGet()
+        onDispose { org.highbridge.app.ui.PhoneButtons.listeners.decrementAndGet() }
+    }
+    LaunchedEffect(Unit) { for (e in org.highbridge.app.ui.PhoneButtons.elements) { morseOn = true; buttonMorse.send(e) } }
+    androidx.activity.compose.BackHandler(enabled = morseOn) { morseOn = false }
     val suggestOn by app.prefs.suggestWords.collectAsState()
     var predictor by remember { mutableStateOf<org.highbridge.app.pro.WordPredictor?>(null) }
     var learned by remember { mutableStateOf(0) }
@@ -338,7 +346,7 @@ fun ChatScreen(conversation: String) {
         if (morseOn) org.highbridge.app.ui.MorseKeyPanel(
             onText = { add -> val next = if (add == " " && (text.isEmpty() || text.endsWith(" "))) text else text + add; if (next.toByteArray().size <= maxBytes) text = next },
             onBackspace = { text = text.dropLast(1) },
-            onClose = { morseOn = false })
+            onClose = { morseOn = false }, incoming = buttonMorse)
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             var more by remember { mutableStateOf(false) }
             Box {

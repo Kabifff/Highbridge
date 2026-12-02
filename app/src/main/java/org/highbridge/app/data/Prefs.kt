@@ -79,6 +79,14 @@ class Prefs(ctx: Context) {
     fun setStPaulPending(v: Set<String>) { stPaulPending.value = v; save { putStringSet("stPaulPending", v) } }
     /** Vibration on taps: OFF, LIGHT, MEDIUM or STRONG. */
     val haptics = state(sp.getString("haptics", "LIGHT") ?: "LIGHT")
+    /** What each phone button does, as "VOLUME_UP:MORSE_KEY,VOLUME_DOWN:BACK". Missing buttons keep their normal job. */
+    val phoneButtons = state(sp.getString("phoneButtons", "") ?: "")
+    fun setPhoneButtons(v: String) { phoneButtons.value = v; save { putString("phoneButtons", v) } }
+    /** Feedback while keying Morse with the phone's buttons. */
+    val buttonMorseSound = state(sp.getBoolean("btnMorseSound", true))
+    val buttonMorseVibrate = state(sp.getBoolean("btnMorseVibrate", true))
+    fun setButtonMorseSound(v: Boolean) { buttonMorseSound.value = v; save { putBoolean("btnMorseSound", v) } }
+    fun setButtonMorseVibrate(v: Boolean) { buttonMorseVibrate.value = v; save { putBoolean("btnMorseVibrate", v) } }
     fun setHaptics(v: String) { haptics.value = v; save { putString("haptics", v) } }
 
     val accent = state(sp.getString("accent", "COMO") ?: "COMO")

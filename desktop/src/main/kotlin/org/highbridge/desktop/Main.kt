@@ -8,6 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Notification
@@ -88,6 +91,18 @@ fun main() {
             onCloseRequest = { if (store.settings.value.keepInTray && isTraySupported) { visible = false; hub.lock() } else quit() },
             visible = visible, title = "Highbridge", icon = icon,
             state = rememberWindowState(size = DpSize(1180.dp, 780.dp)),
+            // Back and forward, like a browser: Alt+Left / Alt+Right. Esc closes a page open inside a screen
+            // (node details, a radio's settings). Text boxes don't use these keys, so they reach the window.
+            onKeyEvent = { e ->
+                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || hub.locked.value) false
+                else when {
+                    e.isAltPressed && e.key == androidx.compose.ui.input.key.Key.DirectionLeft -> nav.back()
+                    e.isAltPressed && e.key == androidx.compose.ui.input.key.Key.DirectionRight -> nav.forward()
+                    e.key == androidx.compose.ui.input.key.Key.Escape -> nav.closeSubPage()
+                    e.key == androidx.compose.ui.input.key.Key.Back -> nav.back()
+                    else -> false
+                }
+            },
         ) {
             LaunchedEffect(window) {
                 window.minimumSize = Dimension(880, 580)
@@ -97,6 +112,13 @@ fun main() {
                 })
                 // With a PIN set, minimizing locks the window, like leaving the app on a phone.
                 window.addWindowStateListener { e -> if (e.newState and java.awt.Frame.ICONIFIED != 0) hub.lock() }
+                // The mouse's side buttons (back is button 4, forward is 5) work too.
+                java.awt.Toolkit.getDefaultToolkit().addAWTEventListener({ ev ->
+                    val me = ev as? java.awt.event.MouseEvent ?: return@addAWTEventListener
+                    if (me.id != java.awt.event.MouseEvent.MOUSE_RELEASED || hub.locked.value) return@addAWTEventListener
+                    if (javax.swing.SwingUtilities.getWindowAncestor(me.component) != window && me.component != window) return@addAWTEventListener
+                    when (me.button) { 4 -> nav.back(); 5 -> nav.forward() }
+                }, java.awt.AWTEvent.MOUSE_EVENT_MASK)
             }
             App(hub, nav, onQuit = { quit() })
         }

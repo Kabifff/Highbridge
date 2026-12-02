@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.12.1 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.13.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README.
 
@@ -114,7 +114,8 @@ There is also a Windows app with most of these features (everything that doesn't
 | Watch app | ✓ Wear OS (Google Play edition) |
 | Line of sight over terrain, with Fresnel zone | ✓ |
 | Word suggestions, learned from your own chats on the phone | ✓ |
-| Morse code input with sidetone | ✓ |
+| Morse code: translator, playback as sound, flashlight or vibration, on-screen key with sidetone | ✓ Windows too, keyed with the keyboard or mouse |
+| Phone buttons with new jobs: Morse key or paddles, back, open a screen, check-in or SOS on a hold | ✓ |
 | Five GPS modes, from Fast to Ultra Eco | ✓ Follows the phone's battery saver |
 | Battery gauge per radio: power source, charging, corrected level, time to full | ✓ |
 | One-tap power plans for Meshtastic and MeshCore radios, automatic low-battery switch | ✓ |

@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,52 +35,38 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.highbridge.app.pro.CwKeyer
-import org.highbridge.app.pro.MorseKeying
 
 /**
  * A Morse key for writing messages: tap or hold the big key (short is a dot, long is a dash),
  * or use the dot and dash buttons. Letters appear in the message box as you pause.
+ * [incoming] carries presses from the phone's own buttons (Settings › Phone buttons).
  */
 @Composable
-fun MorseKeyPanel(onText: (String) -> Unit, onBackspace: () -> Unit, onClose: () -> Unit) {
+fun MorseKeyPanel(onText: (String) -> Unit, onBackspace: () -> Unit, onClose: () -> Unit,
+                  incoming: kotlinx.coroutines.channels.ReceiveChannel<MorseElement>? = null) {
     val scope = rememberCoroutineScope()
-    val keying = remember { MorseKeying() }
+    val typer = remember { MorseTyper(scope, onText, onBackspace) }
     val tone = remember { CwKeyer(650.0) }
     var sound by remember { mutableStateOf(true) }
-    var pattern by remember { mutableStateOf("") }
-    var last by remember { mutableStateOf("") }
     var down by remember { mutableStateOf(false) }
-    var gapJob by remember { mutableStateOf<Job?>(null) }
-    DisposableEffect(Unit) { onDispose { gapJob?.cancel(); tone.release() } }
-
-    // After each element, wait: a short pause ends the letter, a longer one adds a space.
-    fun afterElement() {
-        pattern = keying.pattern
-        gapJob?.cancel()
-        gapJob = scope.launch {
-            delay(keying.letterGapMs)
-            keying.finishLetter()?.let { onText(it); last = it }
-            pattern = ""
-            delay(keying.wordGapMs - keying.letterGapMs)
-            onText(" ")
-        }
-    }
+    DisposableEffect(Unit) { onDispose { typer.cancel(); tone.release() } }
+    // Phone buttons play their own sidetone, so these go straight to the typer.
+    if (incoming != null) LaunchedEffect(incoming) { for (e in incoming) typer.handle(e) }
 
     suspend fun beep(ms: Long) { if (sound) { tone.keyDown(); delay(ms); tone.keyUp() } }
 
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Morse key"), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("${keying.wpm} " + tr("wpm"), fontSize = 12.sp)
+            Text("${typer.keying.wpm} " + tr("wpm"), fontSize = 12.sp)
             Text("  " + tr("Sound"), fontSize = 12.sp)
             Switch(sound, { sound = it }, Modifier.padding(start = 4.dp))
-            TextButton(onClick = { gapJob?.cancel(); keying.finishLetter()?.let(onText); onClose() }) { Text(tr("Done")) }
+            TextButton(onClick = { typer.finishLetter(); onClose() }) { Text(tr("Done")) }
         }
-        Text((pattern.ifEmpty { " " }).replace('.', '·').replace('-', '–') + if (last.isNotEmpty() && pattern.isEmpty()) "   → $last" else "",
+        Text((typer.pattern.ifEmpty { " " }).replace('.', '·').replace('-', '–') + if (typer.last.isNotEmpty() && typer.pattern.isEmpty()) "   → ${typer.last}" else "",
             fontFamily = FontFamily.Monospace, fontSize = 20.sp)
         Box(
             Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(14.dp))
@@ -87,15 +74,14 @@ fun MorseKeyPanel(onText: (String) -> Unit, onBackspace: () -> Unit, onClose: ()
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown()
-                        gapJob?.cancel()
+                        typer.handle(MorseElement.KeyDown)
                         val t0 = System.currentTimeMillis()
                         down = true
                         if (sound) tone.keyDown()
                         waitForUpOrCancellation()
                         tone.keyUp()
                         down = false
-                        keying.press(System.currentTimeMillis() - t0)
-                        afterElement()
+                        typer.handle(MorseElement.Press(System.currentTimeMillis() - t0))
                     }
                 },
             contentAlignment = Alignment.Center,
@@ -103,10 +89,10 @@ fun MorseKeyPanel(onText: (String) -> Unit, onBackspace: () -> Unit, onClose: ()
             Text(tr("Tap for a dot, hold for a dash"), color = if (down) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = { gapJob?.cancel(); keying.add('.'); scope.launch { beep(keying.dotMs.toLong()) }; afterElement() }, Modifier.weight(1f)) { Text("•", fontSize = 22.sp) }
-            OutlinedButton(onClick = { gapJob?.cancel(); keying.add('-'); scope.launch { beep((keying.dotMs * 3).toLong()) }; afterElement() }, Modifier.weight(1f)) { Text("–", fontSize = 22.sp) }
-            OutlinedButton(onClick = { gapJob?.cancel(); keying.finishLetter()?.let(onText); pattern = ""; onText(" ") }) { Text(tr("Space")) }
-            OutlinedButton(onClick = { gapJob?.cancel(); if (keying.pattern.isNotEmpty()) { keying.clearLetter(); pattern = "" } else onBackspace() }) { Text("⌫") }
+            OutlinedButton(onClick = { typer.handle(MorseElement.Dot); scope.launch { beep(typer.keying.dotMs.toLong()) } }, Modifier.weight(1f)) { Text("•", fontSize = 22.sp) }
+            OutlinedButton(onClick = { typer.handle(MorseElement.Dash); scope.launch { beep((typer.keying.dotMs * 3).toLong()) } }, Modifier.weight(1f)) { Text("–", fontSize = 22.sp) }
+            OutlinedButton(onClick = { typer.handle(MorseElement.Space) }) { Text(tr("Space")) }
+            OutlinedButton(onClick = { typer.handle(MorseElement.Backspace) }) { Text("⌫") }
         }
     }
 }
