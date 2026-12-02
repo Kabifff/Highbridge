@@ -7,6 +7,10 @@ object I18nButtons {
     val es: Map<String, String> = mapOf(
         "Close menu" to "Cerrar el menú",
         "Nothing sent" to "No se envió nada",
+        "Bridge is off" to "El puente está apagado",
+        "Disconnected" to "Desconectada",
+        "Mesh bridge" to "Puente de malla",
+        "No radios connected" to "Ninguna radio conectada",
         "SOS sent on" to "SOS enviado por",
         "Check-in sent on" to "Reporte enviado por",
         "Volume up" to "Subir volumen",
@@ -85,6 +89,10 @@ object I18nButtons {
     val nb: Map<String, String> = mapOf(
         "Close menu" to "Lukk menyen",
         "Nothing sent" to "Ingenting ble sendt",
+        "Bridge is off" to "Broen er av",
+        "Disconnected" to "Frakoblet",
+        "Mesh bridge" to "Mesh-bro",
+        "No radios connected" to "Ingen radioer tilkoblet",
         "SOS sent on" to "SOS sendt på",
         "Check-in sent on" to "Innsjekking sendt på",
         "Volume up" to "Volum opp",

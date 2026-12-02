@@ -61,6 +61,18 @@
         </activity>
 
         <receiver android:name=".radio.NotificationActionReceiver" android:exported="false" />
+        <receiver android:name=".radio.ServiceActionReceiver" android:exported="false" />
+
+        <service
+            android:name=".tile.BridgeTileService"
+            android:exported="true"
+            android:label="Mesh bridge"
+            android:icon="@drawable/ic_stat_highbridge"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <receiver android:name=".widget.StatusWidget" android:exported="false" android:label="Highbridge status">
             <intent-filter>

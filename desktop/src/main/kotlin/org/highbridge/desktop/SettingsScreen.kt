@@ -109,6 +109,13 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
 
             SectionCard("Notifications", if (Install.isMacOS) "Shown while Highbridge is running, when system notifications are supported." else "Shown in the Windows notification area while Highbridge is running.") {
                 SwitchRow("Keep running in the tray when I close the window", "So messages still arrive and notify. Quit from the tray icon.", s.keepInTray) { v -> set { it.copy(keepInTray = v) } }
+                if (WinShell.canStartWithWindows) {
+                    // Windows keeps this setting (its list of startup apps), so it's read from there, not from Highbridge's settings.
+                    var startup by remember { mutableStateOf(WinShell.startsWithWindows()) }
+                    SwitchRow("Start Highbridge when I sign in to Windows", "It waits in the tray, so messages arrive without opening the window. Windows lists it under Settings › Apps › Startup.", startup) { v ->
+                        if (WinShell.setStartWithWindows(v)) startup = v
+                    }
+                }
                 listOf(NotifyKind.DM, NotifyKind.CHANNEL, NotifyKind.MENTION, NotifyKind.ROOM, NotifyKind.SOS, NotifyKind.NEW_CONTACT, NotifyKind.RADIO).forEach { k ->
                     SwitchRow(k.label, k.about, s.notify.on(k)) { v -> set { it.copy(notify = it.notify.with(k, v)) } }
                 }

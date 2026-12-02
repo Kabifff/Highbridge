@@ -51,8 +51,15 @@ internal fun trayStatus(radios: Int, unread: Int): String = listOfNotNull(
     if (unread > 0) tr("%d unread").format(unread) else null,
 ).joinToString(" · ")
 
-fun main() {
+fun main(args: Array<String>) {
     Install.preparePortable()
+    val launch = LaunchCommand.parse(args)
+    // One copy per data folder: a second launch passes its command (open, check in, exit) to the running one.
+    val dataDir = Install.dataDir().apply { mkdirs() }
+    if (SingleInstance.forward(dataDir, launch)) return
+    if (launch == LaunchCommand.EXIT) return
+    val commands = MutableSharedFlow<LaunchCommand>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    SingleInstance.listen(dataDir) { commands.tryEmit(it) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val store = Store(scope)
     Tiles.cacheDir = File(store.cacheDir, "tiles")
@@ -66,8 +73,28 @@ fun main() {
     hub.updater.start()
     val nav = Nav()
 
+    // Windows: Open, Send check-in and Exit when you right-click the taskbar button or Highbridge on the Start menu.
+    Install.exe?.let { exe ->
+        WinShell.setJumpList(exe, listOf(
+            WinShell.JumpTask(tr("Open Highbridge"), LaunchCommand.SHOW.arg),
+            WinShell.JumpTask(tr("Send check-in"), LaunchCommand.CHECKIN.arg),
+            WinShell.JumpTask(tr("Exit Highbridge"), LaunchCommand.EXIT.arg),
+        ))
+    }
+    WinShell.refreshStartWithWindows()
+
+    // Windows notifications with a reply box, through the Bluetooth helper. Clicks and replies come back here.
+    val activations = MutableSharedFlow<Pair<String, String?>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val toastIcon = runCatching {
+        File(store.cacheDir, "highbridge-notification.png").apply {
+            AppInfo::class.java.getResourceAsStream("/highbridge.png")?.use { input -> outputStream().use { input.copyTo(it) } }
+        }.takeIf { it.isFile && it.length() > 0 }
+    }.getOrNull()
+    val toasts = WinToasts(toastIcon) { conv, reply -> activations.tryEmit(conv to reply) }.takeIf { it.start() }
+
     application {
-        var visible by remember { mutableStateOf(true) }
+        // Started by Start with Windows (--tray): wait in the tray instead of opening the window.
+        var visible by remember { mutableStateOf(launch != LaunchCommand.TRAY || !isTraySupported) }
         var lastNoteConv by remember { mutableStateOf<String?>(null) }
         // Pause notifications from the tray menu, until you turn them back on or quit.
         var notesPaused by remember { mutableStateOf(false) }
@@ -81,8 +108,19 @@ fun main() {
             notes.collect { n ->
                 if (notesPaused) return@collect
                 lastNoteConv = n.conv
-                trayState.sendNotification(Notification(n.title, n.text.take(240), Notification.Type.Info))
+                val canReply = n.conv.isNotEmpty() && !hub.locked.value
+                if (toasts?.show(n.title, n.text.take(240), n.conv, canReply) != true)
+                    trayState.sendNotification(Notification(n.title, n.text.take(240), Notification.Type.Info))
             }
+        }
+
+        fun tell(title: String, text: String) {
+            if (toasts?.show(title, text, "", false) != true) trayState.sendNotification(Notification(title, text, Notification.Type.Info))
+        }
+
+        fun checkIn() = menuScope.launch {
+            val sent = hub.broadcastStatus(false)
+            tell(tr("Check-in"), sent.joinToString("\n") { it.second })
         }
 
         /** Shows the window and brings it to the front, even if it was minimized or behind other windows. */
@@ -104,7 +142,31 @@ fun main() {
         fun quit() {
             runBlocking { withTimeoutOrNull(3_000) { hub.disconnectAll() } }
             store.flush()
+            toasts?.close()
+            SingleInstance.close(dataDir)
             exitApplication()
+        }
+
+        // Commands from a second launch: the jump list, the Start menu, or the shortcut opened again.
+        LaunchedEffect(Unit) {
+            commands.collect { c ->
+                when (c) {
+                    LaunchCommand.SHOW -> show()
+                    LaunchCommand.TRAY -> {}
+                    LaunchCommand.CHECKIN -> if (hub.locked.value) show() else checkIn()
+                    LaunchCommand.EXIT -> quit()
+                }
+            }
+        }
+        // A click on a notification opens its chat; a reply is sent from there.
+        LaunchedEffect(Unit) {
+            activations.collect { (conv, reply) ->
+                if (reply == null || hub.locked.value || conv.isEmpty()) { if (conv.isNotEmpty()) lastNoteConv = conv; show() }
+                else menuScope.launch {
+                    val err = hub.send(conv, reply)
+                    if (err != null) tell(tr("Not sent"), err) else hub.markRead(conv)
+                }
+            }
         }
 
         // The tray icon's menu (right-click it). A left click or double-click opens Highbridge.
@@ -115,6 +177,17 @@ fun main() {
         val unread = if (locked) 0 else messages.keys.sumOf { hub.unread(it) }
         val connected = radios.keys.filter { it == org.highbridge.core.protocol.ProtocolType.MESHTASTIC || it == org.highbridge.core.protocol.ProtocolType.MESHCORE }
         val tooltip = "Highbridge · " + trayStatus(radios.size, unread)
+        // The unread count on the taskbar button (Windows) or the Dock icon (macOS).
+        LaunchedEffect(unread, awtWindow) { UnreadBadge.set(awtWindow, unread) }
+        // macOS: the same shortcuts when you right-click the Dock icon.
+        LaunchedEffect(Unit) {
+            if (Install.isMacOS) runCatching {
+                val tb = java.awt.Taskbar.getTaskbar()
+                if (tb.isSupported(java.awt.Taskbar.Feature.MENU)) tb.menu = java.awt.PopupMenu().apply {
+                    add(java.awt.MenuItem(tr("Send check-in")).apply { addActionListener { commands.tryEmit(LaunchCommand.CHECKIN) } })
+                }
+            }
+        }
         if (isTraySupported) Tray(icon = icon, state = trayState, tooltip = tooltip, onAction = { show() }, menu = {
             Item(tr("Open Highbridge"), onClick = { show() })
             Item(trayStatus(radios.size, unread), enabled = false, onClick = {})
@@ -124,12 +197,7 @@ fun main() {
             Item(tr("Nodes"), onClick = { show(Screen.NODES) })
             Item(tr("Radios"), onClick = { show(Screen.RADIOS) })
             Separator()
-            Item(tr("Send check-in"), enabled = connected.isNotEmpty() && !locked, onClick = {
-                menuScope.launch {
-                    val sent = hub.broadcastStatus(false)
-                    trayState.sendNotification(Notification(tr("Check-in"), sent.joinToString("\n") { it.second }, Notification.Type.Info))
-                }
-            })
+            Item(tr("Send check-in"), enabled = connected.isNotEmpty() && !locked, onClick = { checkIn() })
             CheckboxItem(tr("Pause notifications"), checked = notesPaused, onCheckedChange = { notesPaused = it })
             if (settings.pinRecord != null) Item(tr("Lock now"), enabled = !locked, onClick = { hub.lock() })
             Separator()

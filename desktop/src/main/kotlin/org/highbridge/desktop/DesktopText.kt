@@ -701,6 +701,9 @@ object DesktopText {
         "1 radio connected" to "1 radio conectada",
         "%d radios connected" to "%d radios conectadas",
         "%d unread" to "%d sin leer",
+        "Not sent" to "No enviado",
+        "Start Highbridge when I sign in to Windows" to "Iniciar Highbridge al iniciar sesión en Windows",
+        "It waits in the tray, so messages arrive without opening the window. Windows lists it under Settings › Apps › Startup." to "Espera en la bandeja, así los mensajes llegan sin abrir la ventana. Windows lo muestra en Configuración › Aplicaciones › Inicio.",
     )
     val nb: Map<String, String> = hashMapOf(
         "Language" to "Språk",
@@ -1396,5 +1399,8 @@ object DesktopText {
         "1 radio connected" to "1 radio tilkoblet",
         "%d radios connected" to "%d radioer tilkoblet",
         "%d unread" to "%d uleste",
+        "Not sent" to "Ikke sendt",
+        "Start Highbridge when I sign in to Windows" to "Start Highbridge når jeg logger på Windows",
+        "It waits in the tray, so messages arrive without opening the window. Windows lists it under Settings › Apps › Startup." to "Den venter i systemstatusfeltet, så meldinger kommer uten at vinduet åpnes. Windows viser den under Innstillinger › Apper › Oppstart.",
     )
 }
