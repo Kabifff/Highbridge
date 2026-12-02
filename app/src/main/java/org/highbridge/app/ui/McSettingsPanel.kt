@@ -107,7 +107,7 @@ fun MeshCoreSettingsPanel(
         Facts(listOfNotNull(
             tr("Connected by") to mc.connectedBy,
             d?.manufacturer?.takeIf { it.isNotBlank() }?.let { tr("Board") to it },
-            d?.let { tr("Firmware") to listOf(it.version, it.buildDate).filter { s -> s.isNotBlank() }.joinToString(" · ").ifBlank { "code ${it.firmwareCode}" } },
+            d?.let { tr("Firmware") to listOf(if (it.isWhisperOS) it.firmwareName else it.version, it.buildDate).filter { s -> s.isNotBlank() }.joinToString(" · ").ifBlank { "code ${it.firmwareCode}" } },
             st.battery?.let { b -> tr("Battery") to "%.2f V".format(b.battMv / 1000.0) },
             st.battery?.takeIf { it.totalKb != null && it.totalKb!! > 0 }?.let { b -> tr("Storage") to "${b.usedKb} / ${b.totalKb} KB" },
             d?.takeIf { it.maxContacts > 0 }?.let { tr("Contacts") to "${contacts.size} / ${it.maxContacts}" },
@@ -119,6 +119,15 @@ fun MeshCoreSettingsPanel(
             OutlinedButton(onClick = { clip.setText(AnnotatedString(MC.hex(self.publicKey))); notify(tr("Copied"), true) }) { Text(tr("Copy public key")) }
             mc.myContactUri()?.let { u -> OutlinedButton(onClick = { clip.setText(AnnotatedString(u)); notify(tr("Copied. Others paste it to add you."), true) }) { Text(tr("Copy my contact link")) } }
             OutlinedButton(onClick = { scope.launch { loading = true; runCatching { mc.loadSettings() }; loading = false } }) { Text(if (loading) tr("Reading…") else tr("Read again")) }
+        }
+        if (d?.isWhisperOS == true) {
+            val uri = androidx.compose.ui.platform.LocalUriHandler.current
+            Text(tr("This radio runs WhisperOS, which is built on MeshCore. Highbridge handles its messages, contacts, channels and radio settings. WhisperOS's own extras (quick messages, screen capture, GPS tracks and its Pro key) are in Haikou, its web tool."),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Line {
+                OutlinedButton(onClick = { runCatching { uri.openUri(MC.WHISPEROS_HAIKOU) } }) { Text(tr("Open Haikou")) }
+                OutlinedButton(onClick = { runCatching { uri.openUri(MC.WHISPEROS_MANUAL) } }) { Text(tr("WhisperOS manual")) }
+            }
         }
         st.stats?.let { s ->
             Text(tr("Since it started"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)

@@ -29,7 +29,7 @@ import java.awt.Frame
 import java.io.File
 
 private const val BOOTLOADER = "nRF52 bootloader"
-private val PROJECTS = listOf("Meshtastic", "MeshCore", BOOTLOADER)
+private val PROJECTS = listOf("Meshtastic", "MeshCore", "WhisperOS", BOOTLOADER)
 
 /** Which files in a release this screen can install. */
 private fun installable(project: String, name: String): Boolean {
@@ -37,7 +37,7 @@ private fun installable(project: String, name: String): Boolean {
     if (!UpdateChecker.isFlashable(name) || n.endsWith(".hex")) return false
     return when (project) {
         "Meshtastic" -> n.endsWith(".zip") || n.endsWith(".bin") || n.endsWith(".uf2")
-        "MeshCore" -> n.endsWith(".bin") || n.endsWith(".uf2") || n.endsWith(".zip") // its .zip files are Bluetooth update packages
+        "MeshCore", "WhisperOS" -> n.endsWith(".bin") || n.endsWith(".uf2") || n.endsWith(".zip") // their .zip files are Bluetooth update packages
         else -> n.endsWith(".uf2")
     }
 }
@@ -80,7 +80,7 @@ fun FirmwareScreen(hub: Hub) {
     var openRelease by remember { mutableStateOf<Long?>(null) }
     var files by remember { mutableStateOf<List<UpdateChecker.Asset>?>(null) }
     var dl by remember { mutableStateOf(0f) }
-    val proto = when (project) { "Meshtastic" -> ProtocolType.MESHTASTIC; "MeshCore" -> ProtocolType.MESHCORE; else -> null }
+    val proto = when (project) { "Meshtastic" -> ProtocolType.MESHTASTIC; "MeshCore", "WhisperOS" -> ProtocolType.MESHCORE; else -> null }
     val infoRadio = proto?.let { radios[it] } ?: radios[ProtocolType.MESHTASTIC] ?: radios[ProtocolType.MESHCORE]
     val installed = infoRadio?.deviceInfo?.collectAsState()?.value
     var filter by remember(project, installed) { mutableStateOf(UpdateChecker.boardHint(installed)) }
@@ -129,7 +129,7 @@ fun FirmwareScreen(hub: Hub) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle("Firmware", "Update Meshtastic, MeshCore and the nRF52 bootloader over USB.")
+        ScreenTitle("Firmware", "Update Meshtastic, MeshCore, WhisperOS and the nRF52 bootloader over USB.")
         ScrollPage {
             // ---------- Connected radios ----------
             val mesh = listOf(ProtocolType.MESHTASTIC, ProtocolType.MESHCORE).mapNotNull { p -> radios[p]?.let { p to it } }
@@ -140,6 +140,7 @@ fun FirmwareScreen(hub: Hub) {
                         ProtocolTag(p); Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(info ?: Hub.label(p), fontWeight = FontWeight.Medium)
+                            if (UpdateChecker.isWhisperOS(info)) LinkText("Haikou: WhisperOS quick messages, screen capture and GPS tracks", org.highbridge.protocol.meshcore.MC.WHISPEROS_HAIKOU)
                             ports.firstOrNull { hub.radioOnPort(it.name) == p }?.let {
                                 Text("On ${it.name}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -176,11 +177,14 @@ fun FirmwareScreen(hub: Hub) {
                 when (project) {
                     "Meshtastic" -> Text("Meshtastic puts every board for one chip in a zip. Heltec V3/V4, T-Beam Supreme, T-Deck and Station G2 are esp32s3; RAK4631, T-Echo and Heltec T114 are nrf52840; the original T-Beam and Heltec V2 are esp32.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    "WhisperOS" -> Text("WhisperOS builds come from whisperos.dev. Pick your board's file: .bin for Heltec and other ESP32 radios, .zip for nRF52 radios (RAK4631, T114, Wio Tracker L1). -kb builds add the on-screen keyboard.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     "MeshCore" -> Text("Pick a companion_radio build to use the radio with Highbridge or the MeshCore app (ble for Bluetooth, usb for a cable).",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else -> Text("Only for nRF52 radios with the Adafruit bootloader (RAK4631, T-Echo, Heltec T114 and similar). Pick the update-… file for your board.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                UpdateChecker.replaceWarning(project, installed)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
                 UpdateChecker.WEB_FLASHERS[project]?.let { LinkText("Or use the $project web flasher in your browser", it) }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 checkError?.let { Text("Couldn't check GitHub: $it", color = MaterialTheme.colorScheme.error) }
@@ -192,8 +196,8 @@ fun FirmwareScreen(hub: Hub) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(r.tag + if (r.prerelease) " · pre-release" else "", fontWeight = FontWeight.SemiBold)
-                            val newer = proto != null && radios[proto] != null && UpdateChecker.isNewer(r.tag, installed?.substringAfter(' ')?.substringBefore(' '))
-                            Text(r.publishedAt.take(10) + if (newer) " · newer than yours" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val newer = proto != null && radios[proto] != null && UpdateChecker.isUpdateFor(project, r.tag, installed)
+                            Text(listOfNotNull(r.publishedAt.take(10).ifBlank { null }, if (newer) "newer than yours" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         TextButton(onClick = {
                             if (openRelease == r.id) { openRelease = null; files = null } else {
@@ -233,7 +237,7 @@ fun FirmwareScreen(hub: Hub) {
                                         Icon(Icons.Default.Download, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                                         Spacer(Modifier.width(8.dp))
                                         Text(a.name, Modifier.weight(1f), fontSize = 13.sp)
-                                        Text("%.1f MB".format(a.sizeBytes / 1_048_576.0), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (a.sizeBytes > 0) Text("%.1f MB".format(a.sizeBytes / 1_048_576.0), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 if (shown.size > 60) Text("Type more of your board's name to narrow the list.", style = MaterialTheme.typography.bodySmall)

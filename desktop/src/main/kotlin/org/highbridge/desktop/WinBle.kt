@@ -38,6 +38,7 @@ data class BleDevice(val id: String, val name: String, val rssi: Int?, val servi
     val protocol: ProtocolType? get() = when {
         services.any { it.equals(MeshtasticUuids.SERVICE, true) } -> ProtocolType.MESHTASTIC
         name.startsWith("MeshCore", true) -> ProtocolType.MESHCORE
+        org.highbridge.protocol.meshcore.MC.isWhisperOSName(name) -> ProtocolType.MESHCORE // WhisperOS speaks MeshCore's companion protocol
         services.any { it.equals(NusUuids.SERVICE, true) } -> ProtocolType.MESHCORE
         Regex("_[0-9a-fA-F]{4}$").containsMatchIn(name) -> ProtocolType.MESHTASTIC
         else -> null

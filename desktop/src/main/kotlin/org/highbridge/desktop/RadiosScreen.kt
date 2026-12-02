@@ -176,16 +176,19 @@ private fun BluetoothTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
             RadioButton(pick == d.id, { pick = d.id; override = null })
             Column(Modifier.weight(1f)) {
                 Text(d.name.ifBlank { "(no name)" }, fontWeight = FontWeight.Medium)
-                Text(listOfNotNull(d.protocol?.let { Hub.label(it) } ?: "Unknown device", d.id, d.rssi?.let { "$it dBm" }, if (d.paired) "paired" else null).joinToString(" · "),
+                Text(listOfNotNull((if (org.highbridge.protocol.meshcore.MC.isWhisperOSName(d.name)) "WhisperOS" else null) ?: d.protocol?.let { Hub.label(it) } ?: "Unknown device", d.id, d.rssi?.let { "$it dBm" }, if (d.paired) "paired" else null).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall)
             }
         }
     }
+    if (shown.any { it.protocol == ProtocolType.MESHCORE })
+        Text("WhisperOS radios: wake the radio, then enter the 6-digit PIN on its screen. If it won't pair, rename it with lowercase letters and numbers only.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val chosen = devices[pick]
     if (chosen != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!Install.isMacOS) OutlinedTextField(pin, { v -> pin = v.filter { it.isDigit() }.take(6) }, Modifier.width(220.dp), singleLine = true,
             label = { Text("PIN (if the radio shows one)") })
-        Picker("Radio", listOf(ProtocolType.MESHTASTIC to "Meshtastic", ProtocolType.MESHCORE to "MeshCore"), override ?: chosen.protocol ?: ProtocolType.MESHTASTIC) { override = it }
+        Picker("Radio", listOf(ProtocolType.MESHTASTIC to "Meshtastic", ProtocolType.MESHCORE to "MeshCore / WhisperOS"), override ?: chosen.protocol ?: ProtocolType.MESHTASTIC) { override = it }
         Spacer(Modifier.weight(1f))
         Button(onClick = {
             val proto = override ?: chosen.protocol ?: ProtocolType.MESHTASTIC
