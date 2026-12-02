@@ -88,7 +88,11 @@ object FirmwareFiles {
 
 /** Copies UF2 files to an nRF52 / RP2040 bootloader drive. */
 object Uf2Drive {
-    fun drives(): List<File> = File.listRoots().filter { root -> runCatching { File(root, "INFO_UF2.TXT").isFile }.getOrDefault(false) }
+    fun drives(): List<File> {
+        val roots = if (Install.isMacOS) File("/Volumes").listFiles()?.filter { it.isDirectory } ?: emptyList()
+            else File.listRoots().toList()
+        return roots.filter { root -> runCatching { File(root, "INFO_UF2.TXT").isFile }.getOrDefault(false) }
+    }
 
     /** The board name the bootloader reports, e.g. "RAK4631" or "Heltec T114". */
     fun describe(drive: File): String {

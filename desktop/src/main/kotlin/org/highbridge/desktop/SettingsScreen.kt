@@ -66,9 +66,9 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
 
             SectionCard("Look") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Picker("Theme", listOf("system" to "Match Windows", "light" to "Light", "dark" to "Dark"), s.theme) { v -> set { it.copy(theme = v) } }
+                    Picker("Theme", listOf("system" to (if (Install.isMacOS) "Match macOS" else "Match Windows"), "light" to "Light", "dark" to "Dark"), s.theme) { v -> set { it.copy(theme = v) } }
                     Picker("Color", Accent.entries.map { it.name to it.label }, s.accent) { v -> set { it.copy(accent = v) } }
-                    Picker("Language", listOf("" to "Same as Windows", "en" to "English", "es" to "Español", "nb" to "Norsk (bokmål)"), s.language) { v ->
+                    Picker("Language", listOf("" to (if (Install.isMacOS) "Same as macOS" else "Same as Windows"), "en" to "English", "es" to "Español", "nb" to "Norsk (bokmål)"), s.language) { v ->
                         applyLanguage(v); set { it.copy(language = v) }
                     }
                 }
@@ -81,8 +81,13 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                     onInstall = { remember -> ((ust as? org.highbridge.app.update.UpdateState.Available)?.release ?: (ust as? org.highbridge.app.update.UpdateState.Ready)?.release)?.let { hub.updater.install(it, remember) } },
                     onSkip = { hub.updater.skip(it) },
                     anyNetworkLabel = tr("Also download on metered connections (phone hotspots, capped plans)"),
-                    installNote = tr(if (Install.portable) "Highbridge closes, replaces its program files and starts again. No administrator permission is needed."
+                    installNote = tr(if (Install.isMacOS) "Install newer macOS builds manually. Your settings and messages are kept separately from the app." else if (Install.portable) "Highbridge closes, replaces its program files and starts again. No administrator permission is needed."
                         else "Highbridge closes, Windows asks for administrator permission to install, and Highbridge starts again. While saving power on battery, automatic updates wait for wall power."))
+            }
+
+            if (Install.isMacOS) SectionCard("macOS downloads", "Install new macOS builds manually. Your messages and settings are stored separately.") {
+                LinkText("macOS preview builds", AppInfo.REPO + "/actions/workflows/macos-preview.yml")
+                LinkText("Highbridge releases", AppInfo.REPO + "/releases")
             }
 
             SectionCard("Power saving", "For laptops. While saving power, Highbridge checks MeshCore radios' batteries every 5 minutes instead of every minute, reuses saved map tiles instead of refreshing them, and waits for wall power before downloading updates. Power plans for the radios themselves are in each radio's settings.") {
@@ -102,7 +107,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 }, phone = false)
             }
 
-            SectionCard("Notifications", "Shown in the Windows notification area while Highbridge is running.") {
+            SectionCard("Notifications", if (Install.isMacOS) "Shown while Highbridge is running, when system notifications are supported." else "Shown in the Windows notification area while Highbridge is running.") {
                 SwitchRow("Keep running in the tray when I close the window", "So messages still arrive and notify. Quit from the tray icon.", s.keepInTray) { v -> set { it.copy(keepInTray = v) } }
                 listOf(NotifyKind.DM, NotifyKind.CHANNEL, NotifyKind.MENTION, NotifyKind.ROOM, NotifyKind.SOS, NotifyKind.NEW_CONTACT, NotifyKind.RADIO).forEach { k ->
                     SwitchRow(k.label, k.about, s.notify.on(k)) { v -> set { it.copy(notify = it.notify.with(k, v)) } }
@@ -211,33 +216,44 @@ fun BridgeScreen(hub: Hub) {
     val s by hub.store.settings.collectAsState()
     val stats: BridgeStats by hub.bridgeStats.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
+    val modes = listOf(org.highbridge.feature.bridge.BridgeMode.MESHTASTIC_MESHCORE,
+        org.highbridge.feature.bridge.BridgeMode.MESHTASTIC_RETICULUM, org.highbridge.feature.bridge.BridgeMode.MESHCORE_RETICULUM)
+    var mode by remember { mutableStateOf(stats.activeMode.takeIf { it in modes } ?: modes.first()) }
+    var rnsIndex by remember { mutableStateOf(-1) }
+    var consent by remember { mutableStateOf(false) }
+    val activeMode = if (stats.isRunning) stats.activeMode else mode
     val mt = radios[ProtocolType.MESHTASTIC]
     val mc = radios[ProtocolType.MESHCORE]
+    val rns = radios[ProtocolType.RETICULUM]
     val mtChannels = mt?.channels?.collectAsState()?.value.orEmpty()
     val mcChannels = mc?.channels?.collectAsState()?.value.orEmpty()
-
+    val rnsChannels = rns?.channels?.collectAsState()?.value.orEmpty()
+    val useRns = ProtocolType.RETICULUM in activeMode.activeProtocols
+    val ready = activeMode.activeProtocols.all { radios[it] != null } &&
+        (!useRns || (consent && rnsChannels.any { it.index == rnsIndex } &&
+        (ProtocolType.MESHTASTIC !in activeMode.activeProtocols || mtChannels.any { it.index == s.bridgeChannelMt }) &&
+        (ProtocolType.MESHCORE !in activeMode.activeProtocols || mcChannels.any { it.index == s.bridgeChannelMc })))
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle("Bridge", "Pass messages between a Meshtastic channel and a MeshCore channel, so people on either network can talk.")
+        ScreenTitle("Bridge", "Pass channel messages between two mesh networks. Direct messages are never forwarded.")
         ScrollPage {
             SectionCard("Radios") {
-                Text((if (mt != null) "✓" else "✗") + " Meshtastic " + (if (mt != null) "connected" else "not connected"))
-                Text((if (mc != null) "✓" else "✗") + " MeshCore " + (if (mc != null) "connected" else "not connected"))
-                if (mt == null || mc == null) Text("Connect one of each on the Radios screen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                activeMode.activeProtocols.forEach { p -> Text((if (radios[p] != null) "✓ " else "✗ ") + Hub.label(p)) }
             }
             SectionCard("Channels to join together") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Picker("Meshtastic", (mtChannels.map { it.index to "${it.index}: ${it.name.ifBlank { if (it.index == 0) "Primary" else "Channel ${it.index}" }}" })
-                        .ifEmpty { listOf(s.bridgeChannelMt to "Channel ${s.bridgeChannelMt}") }, s.bridgeChannelMt) { v -> hub.store.updateSettings { it.copy(bridgeChannelMt = v) } }
-                    Text("⇄", style = MaterialTheme.typography.titleLarge)
-                    Picker("MeshCore", (mcChannels.map { it.index to "${it.index}: ${it.name.ifBlank { if (it.index == 0) "Public" else "Channel ${it.index}" }}" })
-                        .ifEmpty { listOf(s.bridgeChannelMc to "Channel ${s.bridgeChannelMc}") }, s.bridgeChannelMc) { v -> hub.store.updateSettings { it.copy(bridgeChannelMc = v) } }
+                if (stats.isRunning) Text("Running: " + activeMode.label)
+                else {
+                    Picker("Networks", modes.map { it to it.label }, mode) { mode = it; consent = false }
+                    if (ProtocolType.MESHTASTIC in mode.activeProtocols) Picker("Meshtastic", mtChannels.map { it.index to "${it.index}: ${it.name}" }.ifEmpty { listOf(s.bridgeChannelMt to "Channel ${s.bridgeChannelMt}") }, s.bridgeChannelMt) { v -> hub.store.updateSettings { it.copy(bridgeChannelMt = v) }; consent = false }
+                    if (ProtocolType.MESHCORE in mode.activeProtocols) Picker("MeshCore", mcChannels.map { it.index to "${it.index}: ${it.name}" }.ifEmpty { listOf(s.bridgeChannelMc to "Channel ${s.bridgeChannelMc}") }, s.bridgeChannelMc) { v -> hub.store.updateSettings { it.copy(bridgeChannelMc = v) }; consent = false }
+                    if (useRns) {
+                        Picker("Reticulum group", listOf(-1 to "Select a group") + rnsChannels.map { it.index to it.name }, rnsIndex) { rnsIndex = it; consent = false }
+                        Text("Experimental text-only bridge. Group messages are copied to the other selected network and may become readable by its members. Join a dedicated group on Radios first.")
+                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(consent, { consent = it }); Text("I have permission to forward messages between these channels.") }
+                    }
                 }
-                Text("Bridged messages start with the sender's name, like [MT:Alex]. Highbridge never sends a message back to the network it came from.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (stats.isRunning) Button(onClick = { hub.stopBridge() }) { Text("Stop the bridge") }
-                    else Button(onClick = { error = hub.startBridge() }, enabled = mt != null && mc != null) { Text("Start the bridge") }
-                }
+                Text("Bridged messages include a sender tag. Loop detection suppresses echoes.", style = MaterialTheme.typography.bodySmall)
+                if (stats.isRunning) Button(onClick = { hub.stopBridge(); consent = false }) { Text("Stop the bridge") }
+                else Button(onClick = { error = hub.startBridge(mode, rnsIndex) }, enabled = ready) { Text("Start the bridge") }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
             SectionCard("Status") {
@@ -275,7 +291,7 @@ fun AboutScreen(hub: Hub) {
                     notify = { t, ok -> results = listOf(ok to t) },
                 )
             }
-            SectionCard("Highbridge ${AppInfo.version} for Windows") {
+            SectionCard("Highbridge ${AppInfo.version} for ${if (Install.isMacOS) "macOS" else "Windows"}") {
                 Text("One app for Meshtastic, MeshCore and APRS: chat, see who's around, put them on a map, and bridge networks together. Free and open source, with no ads, accounts or tracking.")
                 LinkText("Source code and downloads on GitHub", AppInfo.REPO)
                 LinkText("Saint Paul Mesh", "https://stpaulmesh.com")
@@ -294,6 +310,7 @@ fun AboutScreen(hub: Hub) {
             }
             SectionCard("Map data") {
                 Text("Map tiles © OpenStreetMap contributors, available under the Open Database License. The topographic style uses OpenTopoMap (CC-BY-SA).")
+                Text("Local MBTiles are read with SQLite JDBC (Apache License 2.0; SQLite itself is public domain). Use maps you have permission to use and retain their attribution.")
                 Text("USGS topo, satellite, hybrid and terrain tiles come from The National Map (U.S. Geological Survey), public domain.")
                 Text("Line-of-sight ground heights come from the Open-Meteo elevation API (CC BY 4.0), based on the Copernicus DEM. Call sign lookups use callook.info and HamDB.")
             }
@@ -316,7 +333,7 @@ private fun resourceText(path: String): String =
 
 /** App, computer and radio facts for a bug report. Nothing personal: no names, keys, messages or positions. */
 private fun desktopDiagnostics(hub: Hub): String = buildString {
-    appendLine("Highbridge ${AppInfo.version} for Windows" + if (Install.portable) " (portable)" else "")
+    appendLine("Highbridge ${AppInfo.version} for ${if (Install.isMacOS) "macOS" else "Windows"}" + if (Install.portable) " (portable)" else "")
     appendLine("${System.getProperty("os.name")} ${System.getProperty("os.version")}, ${System.getProperty("os.arch")}, Java ${System.getProperty("java.version")}")
     appendLine("Language: ${org.highbridge.app.ui.I18n.lang()}")
     val radios = hub.radios.value

@@ -108,3 +108,7 @@ USGS topo, imagery, shaded relief and hydrography tiles come from The National M
 AR landmarks come from OpenStreetMap through the Overpass API (ODbL).
 Line-of-sight ground heights come from the Open-Meteo elevation API (CC BY 4.0), based on the Copernicus DEM.
 Call sign lookups use callook.info (FCC data) and HamDB.
+
+### Optional desktop Reticulum service
+
+The macOS/Windows desktop application and the separately launched service glue are GPL-3.0-or-later. Desktop installers do not include RNS, LXMF, a Python interpreter or the service script. Users who independently obtain the external packages must review their separate license. The desktop application talks to the optional service over authenticated local TCP; no automatic download or combined distribution is provided. See `desktop/RETICULUM.md`.

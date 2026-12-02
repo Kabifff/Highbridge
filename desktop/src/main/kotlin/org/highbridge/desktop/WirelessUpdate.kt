@@ -16,7 +16,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.ZipFile
 
-/** Firmware updates without a cable, through the Windows Bluetooth helper. */
+/** Firmware updates without a cable, through the platform Bluetooth helper. */
 object WirelessUpdate {
     /** Nordic's legacy DFU service, used by the Adafruit nRF52 bootloader ("AdaDFU"). */
     const val DFU_SERVICE = "00001530-1212-efde-1523-785feabcd123"
@@ -54,6 +54,7 @@ object WirelessUpdate {
 
     /** Bluetooth address one higher: some bootloaders advertise there so phones don't mix them up with the app. */
     fun nextAddress(id: String): String? = runCatching {
+        if (Install.isMacOS) return null // CoreBluetooth exposes opaque UUIDs, not MAC addresses.
         val n = id.replace(":", "").toLong(16) + 1
         "%012X".format(n).chunked(2).joinToString(":")
     }.getOrNull()

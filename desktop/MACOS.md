@@ -1,0 +1,45 @@
+# Highbridge for macOS — preview
+
+This port uses the existing Compose Desktop application and shared radio code, not a new app. Windows and Android builds are unchanged in scope. macOS hardware behavior is not yet verified.
+
+## Build on a Mac
+
+Install a JDK 21 for your Mac's architecture (arm64 for Apple Silicon or x64 for Intel). Android SDK and .NET are not needed. Install Xcode Command Line Tools (`xcode-select --install`) to compile the native Bluetooth helper. From the repository root:
+
+```sh
+bash desktop/macos-ble/build.sh
+./gradlew -Phb.desktopOnly=true :desktop:run
+./gradlew -Phb.desktopOnly=true :desktop:packageDmg
+```
+
+The DMG is under `desktop/build/compose/binaries/main/dmg/`. Build on each architecture separately. The preview is unsigned and not notarized; it is not a production distribution. Do not disable Gatekeeper system-wide. Use the source build for development, and arrange Developer ID signing and notarization before public distribution.
+
+## What to test
+
+- Connect a Meshtastic and a MeshCore radio using USB or supported TCP/Wi-Fi; check device detection, chats, nodes, maps and channel bridging in both directions.
+- Verify USB KISS TNC and APRS-IS, and check USB serial reconnect after unplugging. A board may need a supported macOS USB driver. macOS lists callout devices under `/dev/cu.*`.
+- Verify UF2 bootloader detection under `/Volumes`; only flash firmware appropriate for the board. Check ESP32 USB and Wi-Fi flashing separately with a spare radio.
+- Check battery-power changes, tray behavior, application shutdown, backups, dark mode and persistent settings. Low Power Mode detection is not implemented.
+- Bluetooth: grant permission in System Settings > Privacy & Security > Bluetooth, scan for each radio, select the protocol, and use the system pairing prompt if a PIN is requested. macOS uses opaque peripheral UUIDs instead of MAC addresses. Check both radio types, reconnect after a restart, and test two radios simultaneously. Bluetooth firmware updates are experimental; test on a spare device with verified firmware and USB recovery available. Pairing, firmware updates and reconnect behavior still require real hardware testing.
+- GPX: open Tools > GPX tracks, choose a consenting node, record while the tab is open, stop and export to a local file. No upload or background tracking.
+- Automatic app updates are not available on macOS; Settings links to the preview builds. An optional external Reticulum/LXMF service is available for desktop testing; see [RETICULUM.md](RETICULUM.md). Android voice notes remain Android-only.
+
+Settings and messages: `~/Library/Application Support/Highbridge`. Map tiles and downloads: `~/Library/Caches/Highbridge`. Remove these separately only if you want to erase your data. Existing macOS development builds that used `~/.highbridge` will not be migrated automatically; back up or copy their data manually while Highbridge is closed.
+
+## Offline maps
+
+Map > Open MBTiles opens a local raster PNG/JPEG/WebP MBTiles database read-only. Standard TMS tile coordinates are supported; vector tiles are not. No network tile fallback occurs while a local map is active. Return to online maps to resume network tile downloads. The file is not copied or uploaded. Zoom to the area and zoom levels covered by the map.
+
+## Simulation mode
+
+Choose Simulation from the desktop navigation. Six fictional Meshtastic and MeshCore nodes use isolated in-memory transports and the production bridge engine. Send public/private messages, toggle the bridge and its direction, repeat packets to demonstrate deduplication, simulate packet loss, disconnect/reconnect networks and advance synthetic node telemetry. No actual RF, internet requests, live settings or real message history are used. Leaving the screen resets the lab. This is a protocol-behavior sandbox, not a hardware/RF emulator.
+
+## Geofences
+
+Tools > Geofences supports local circle, polygon and trail monitoring for explicitly selected consenting nodes, persistent rules, entry/exit notifications and optional automation triggers. The first fresh fix establishes a baseline; stale or duplicate fixes do not alert. Monitoring only works while the app runs and is not a reliable emergency or safety system.
+
+## Desktop RF lab, logbook and diagnostics
+
+Tools > RF lab includes antenna and feedline dimensions, transmitter power and EIRP/ERP, VSWR, free-space path loss, Fresnel clearance, radio horizon and battery-runtime estimates. Ham tools adds reverse Maidenhead lookup, grid distance and bearing, phonetics and operating references. QSO log stores contacts locally in `qso-log.json` (separate from the existing chat backup; export ADIF to back up your contacts). Diagnostics shows a filterable snapshot of radio-reported node health and recent application events, with pause and CSV export. Coordinates are opt-in for export. These tools do not transmit or upload data. RF estimates do not establish legal compliance or guarantee coverage.
+
+Tools > Packet monitor is an opt-in, in-memory capture of decoded public packet metadata and radio-reported RF receive observations, with RSSI chart and JSONL export. No message bodies, direct message metadata, IDs, channel hashes or encryption keys are kept. RF receive events can still reflect encrypted or private transmissions without identifying them. Leaving the tab clears the capture; stop before exporting. This is not a full raw RF sniffer.

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,6 +50,8 @@ sealed interface LinkSpec {
     data class Usb(val port: String, val protocol: ProtocolType?, override val label: String, val baud: Int = 115_200) : LinkSpec
     data class Tcp(val host: String, val port: Int, val protocol: ProtocolType, override val label: String = "$host:$port") : LinkSpec
     data class Ble(val id: String, val protocol: ProtocolType, override val label: String, val pin: String = "") : LinkSpec
+    /** An explicitly started local external Reticulum service; credentials are never saved. */
+    data class Reticulum(val port: Int, val token: String) : LinkSpec { override val label = "Reticulum (local service)" }
     /** APRS over the internet only (APRS-IS). */
     data object AprsInternet : LinkSpec { override val label = "APRS-IS (internet)" }
 }
@@ -111,12 +114,14 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     }
     private val _log = MutableStateFlow<List<String>>(emptyList())
     val log: StateFlow<List<String>> = _log.asStateFlow()
+    val packetMonitor = PacketMonitor()
     private val _busy = MutableStateFlow<String?>(null)
     /** What the app is connecting to right now, if anything. */
     val busy: StateFlow<String?> = _busy.asStateFlow()
     private val connectLock = Mutex()
     private var connectToken = 0
     private val packetLock = Mutex()
+    private val rnsChannelLock = Mutex()
 
     /** The chat currently open in the window, so it doesn't notify. */
     @Volatile var openChat: String? = null
@@ -125,6 +130,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     val predictor = WordPredictor.seeded()
 
     private var bridge: MeshBridgeEngine? = null
+    private var activeBridgeMode = BridgeMode.MESHTASTIC_MESHCORE
     /** The bridge was running when a radio dropped, so it restarts when the radio is back. */
     @Volatile private var resumeBridge = false
     private var bridgeJob: Job? = null
@@ -221,7 +227,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                         remember(SavedLink("tcp", spec.protocol.name, "${spec.host}:${spec.port}", spec.label))
                     }
                     is LinkSpec.Ble -> {
-                        if (!BleHelper.isWindows) error("Bluetooth needs Windows 10 or 11")
+                        if (!BleHelper.isSupported) error("Bluetooth requires Windows or macOS")
                         when (spec.protocol) {
                             ProtocolType.MESHTASTIC -> { val l = MeshtasticWinBleLink(spec.id, spec.label, spec.pin); attachMeshtastic(l, AutoCloseable { l.close() }) }
                             ProtocolType.MESHCORE -> attachMeshCore(NusWinBleStream(spec.id, spec.label, spec.pin), isSerial = false)
@@ -229,6 +235,11 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                         }
                         lastSpecs[spec.protocol] = spec.copy(pin = "")
                         remember(SavedLink("ble", spec.protocol.name, spec.id, spec.label))
+                    }
+                    is LinkSpec.Reticulum -> {
+                        val engine = LocalRnsEngine(spec.port, spec.token)
+                        val options = org.highbridge.protocol.reticulum.RnsEngine.StartOptions("", false, emptyList(), false, 1200, store.settings.value.longName.ifBlank { "Highbridge" })
+                        attach(org.highbridge.protocol.reticulum.ReticulumRadio(engine, options), engine)
                     }
                     LinkSpec.AprsInternet -> {
                         attach(aprsRadio(null, null), null)
@@ -246,7 +257,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         return when (s.kind) {
             "usb" -> LinkSpec.Usb(s.address, p, s.label, s.baud ?: 115_200)
             "tcp" -> s.address.substringBeforeLast(':').let { h -> LinkSpec.Tcp(h, s.address.substringAfterLast(':').toIntOrNull() ?: return null, p, s.label) }
-            "ble" -> LinkSpec.Ble(s.address, p, s.label) // Windows keeps the pairing, so no PIN is needed again
+            "ble" -> LinkSpec.Ble(s.address, p, s.label) // Pairing is managed by the operating system; do not store PINs.
             "aprs-is" -> LinkSpec.AprsInternet
             else -> null
         }
@@ -296,7 +307,11 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             radio.connectionState.collect { st ->
                 _states.update { it + (p to st) }
                 if (st is ConnectionState.Connected) wasConnected = true
-                else if (st is ConnectionState.Error && wasConnected) { wasConnected = false; scheduleReconnect(p) }
+                else if (st is ConnectionState.Error && wasConnected) {
+                    wasConnected = false
+                    if (p == ProtocolType.RETICULUM && p in activeBridgeMode.activeProtocols) { resumeBridge = false; stopBridge() }
+                    scheduleReconnect(p)
+                }
             }
         }
         jobs += scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { runCatching { onPacket(radio, it) } } }
@@ -345,9 +360,11 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             reconnectJobs.remove(p)?.takeIf { it != kotlinx.coroutines.currentCoroutineContext()[Job] }?.cancel()
             _reconnecting.update { it - p }
         }
-        if (p in setOf(ProtocolType.MESHTASTIC, ProtocolType.MESHCORE)) {
-            // A dropped radio pauses the bridge; it starts again once both radios are back. A user disconnect stops it for good.
-            if (byUser) resumeBridge = false else if (bridge != null) resumeBridge = true
+        if (p in activeBridgeMode.activeProtocols) {
+            // Only the original MT/MC bridge may automatically resume. External groups are
+            // session-scoped; reconnecting must never silently bridge a different group.
+            if (byUser || activeBridgeMode != BridgeMode.MESHTASTIC_MESHCORE) resumeBridge = false
+            else if (bridge != null) resumeBridge = true
             if (bridge != null) stopBridge()
         }
         val r = _radios.value[p]
@@ -405,6 +422,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     // ---------- Messages ----------
 
     private suspend fun onPacket(radio: MeshRadio, pk: MeshPacket) {
+        if (!_locked.value) packetMonitor.observe(pk)
         if (pk.payload is MeshPayload.Binary) { runCatching { media.onPacket(pk) }; return }
         val tp = pk.payload as? MeshPayload.Text ?: return
         val text = tp.body
@@ -453,6 +471,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     }
 
     private fun onEvent(e: RadioEvent) {
+        if (!_locked.value && e is RadioEvent.RxLog) packetMonitor.observe(e)
         if (e is RadioEvent.Ack && e.protocol == ProtocolType.APRS) gatewayPending.remove(e.packetId)?.let { key ->
             val proto = runCatching { ProtocolType.valueOf(key.substringBefore(':')) }.getOrNull()
             if (proto != null) scope.launch { radio(proto)?.sendText(0, if (e.delivered) "APRS: delivered ✓" else "APRS: not acknowledged (${e.reason ?: "no reply"})", key.substringAfter(':')) }
@@ -590,6 +609,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             org.highbridge.app.pro.PinResult.DURESS_WIPE -> {
                 stopBridge(); disconnectAll()
                 store.wipe()
+                packetMonitor.reset()
                 _log.value = emptyList(); _nodes.value = emptyMap(); _positions.value = emptyMap(); _telemetry.value = emptyMap(); _waypoints.value = emptyMap(); _routes.value = emptyMap()
                 _locked.value = false
             }
@@ -645,6 +665,28 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             if (now - lastStationId >= 10 * 60_000L || now - lastMtActivity >= 3 * 60_000L) {
                 lastStationId = now
                 mt.sendStationId()
+            }
+        }
+    }
+
+    // ---------- Geofences ----------
+    private val fenceMonitor = FenceMonitor()
+    private val _fenceLog = MutableStateFlow<List<String>>(emptyList())
+    val fenceLog = _fenceLog.asStateFlow()
+    fun saveFences(rules: List<DesktopFence>) = store.updateSettings { it.copy(geofences = DesktopFence.save(rules)) }
+    init {
+        scope.launch {
+            combine(store.settings, positions) { s, p -> s.geofences to p }.collect { (raw, p) ->
+                fenceMonitor.update(DesktopFence.load(raw), p, System.currentTimeMillis()).forEach { alert ->
+                    val node = nodes.value[alert.fence.nodeKey]
+                    val name = node?.longName?.ifBlank { alert.fence.nodeKey } ?: alert.fence.nodeKey
+                    val message = name + (if (alert.inside) " entered " else " left ") + alert.fence.name
+                    _fenceLog.update { (listOf(message) + it).take(100) }
+                    notify("Highbridge geofence", if (_locked.value) "Geofence crossing" else message, "")
+                    val due = automationRules().filter { it.enabled && it.trigger == org.highbridge.app.pro.Automations.Trigger.GEOFENCE &&
+                        (it.triggerScope.isBlank() || it.triggerScope == alert.fence.id) && System.currentTimeMillis() - it.lastRunMs >= 60_000 }
+                    fireAutomations(due, org.highbridge.app.pro.Automations.Event(name, message, node?.protocol?.shortTag.orEmpty(), nodeKey = alert.fence.nodeKey))
+                }
             }
         }
     }
@@ -838,6 +880,20 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         val radio = radio(p) ?: error("Connect a ${label(p)} radio first")
         val shown = c.name.ifBlank { if (p == ProtocolType.MESHTASTIC) "Default" else "Channel" }
         val key = c.rawKeyBytes()
+        if (p == ProtocolType.RETICULUM) return@runCatching rnsChannelLock.withLock {
+            require(key.size == EncryptedChannel.keyLengthBytes(p)) { "Invalid Reticulum group key" }
+            val fingerprint = RnsGroupSlots.fingerprint(c.name, key)
+            val known = store.settings.value.rnsGroupSlots
+            val slot = RnsGroupSlots.choose(fingerprint, known, radio.channels.value.map { it.index }.toSet())
+            if (radio.channels.value.any { it.index == slot }) {
+                return@withLock "Reticulum: $shown is already joined"
+            }
+            require(radio.channels.value.none { it.name == c.name }) { "A group with this name is already joined. Disconnect before changing its key." }
+            // Reserve the identity before opening it; incoming packets may arrive immediately.
+            store.updateSettings { it.copy(rnsGroupSlots = it.rnsGroupSlots + (fingerprint to slot.toLong())) }
+            radio.applyChannel(c.copy(slotIndex = slot)).getOrThrow()
+            "Reticulum: $shown joined in slot $slot"
+        }
         radio.channels.value.firstOrNull { it.name == c.name && channelKey(p, it.index)?.contentEquals(key) == true }?.let {
             return@runCatching "${label(p)}: $shown is already on the radio (slot ${it.index})"
         }
@@ -864,18 +920,32 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     // ---------- Bridge ----------
 
-    fun startBridge(): String? {
-        val mt = radio(ProtocolType.MESHTASTIC) ?: return "Connect a Meshtastic radio first"
-        val mc = radio(ProtocolType.MESHCORE) ?: return "Connect a MeshCore radio first"
-        stopBridge()
+    fun startBridge(mode: BridgeMode = BridgeMode.MESHTASTIC_MESHCORE, rnsChannel: Int? = null): String? {
+        if (mode == BridgeMode.ALL_THREE) return "Choose two networks for this preview"
+        val selected = mode.activeProtocols.associateWith { radio(it) ?: return "Connect a ${label(it)} radio first" }
         val s = store.settings.value
-        val engine = MeshBridgeEngine(mapOf(ProtocolType.MESHTASTIC to mt, ProtocolType.MESHCORE to mc), scope)
-        engine.setBridgeMode(BridgeMode.MESHTASTIC_MESHCORE)
-        engine.updateRules(listOf(BridgeRule("mt-mc", ProtocolType.MESHTASTIC, s.bridgeChannelMt, ProtocolType.MESHCORE, s.bridgeChannelMc)))
+        val indices = mapOf(ProtocolType.MESHTASTIC to s.bridgeChannelMt, ProtocolType.MESHCORE to s.bridgeChannelMc,
+            ProtocolType.RETICULUM to (rnsChannel ?: -1))
+        val (a,b) = when (mode) {
+            BridgeMode.MESHTASTIC_MESHCORE -> ProtocolType.MESHTASTIC to ProtocolType.MESHCORE
+            BridgeMode.MESHTASTIC_RETICULUM -> ProtocolType.MESHTASTIC to ProtocolType.RETICULUM
+            BridgeMode.MESHCORE_RETICULUM -> ProtocolType.MESHCORE to ProtocolType.RETICULUM
+            else -> return "Choose two networks"
+        }
+        if (mode != BridgeMode.MESHTASTIC_MESHCORE && selected.any { (p,r) ->
+                r.connectionState.value !is ConnectionState.Connected || r.channels.value.none { it.index == indices.getValue(p) } })
+            return "Connect both networks and select an existing channel/group on each"
+        stopBridge()
+        resumeBridge = false
+        activeBridgeMode = mode
+        val engine = MeshBridgeEngine(selected, scope)
+        engine.setBridgeMode(mode)
+        engine.updateRules(listOf(BridgeRule("desktop-pair", a, indices.getValue(a), b, indices.getValue(b),
+            forwardMedia = mode == BridgeMode.MESHTASTIC_MESHCORE)))
         engine.start()
         bridge = engine
         bridgeJob = scope.launch { engine.stats.collect { _bridgeStats.value = it } }
-        log("Bridge on: Meshtastic ${chatTitle("MESHTASTIC:ch:${s.bridgeChannelMt}")} ↔ MeshCore ${chatTitle("MESHCORE:ch:${s.bridgeChannelMc}")}")
+        log("Bridge on: " + mode.label)
         return null
     }
 
