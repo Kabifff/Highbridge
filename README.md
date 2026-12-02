@@ -119,7 +119,7 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **APRS** over the internet (APRS-IS) or through a KISS TNC on USB or the network (Direwolf), for licensed hams
 - Light and dark themes that follow Windows. Messages and settings stay on your computer (`%APPDATA%\Highbridge`)
 
-Reticulum, photos and voice notes, and the field tools are Android-only for now.
+Voice notes and some field tools are Android-only for now. Desktop includes experimental Reticulum through a separately launched local service (see [desktop/RETICULUM.md](desktop/RETICULUM.md)), simulation, raster MBTiles offline maps and geofence alerts.
 
 ## Editions
 
@@ -220,7 +220,7 @@ Everything bundled in the source and the apps uses a GPL-3.0-compatible license:
 
 `THIRD_PARTY_NOTICES.md` lists each component with its version and copyright. The full license texts are in `app/src/main/assets/licenses/` and in the app under **Settings › Open-source licenses**.
 
-**Reticulum (RNS) and LXMF are not included.** Their Reticulum License adds use restrictions that the GPL doesn't allow inside a GPL program. The app downloads them from PyPI only when a user turns Reticulum on and agrees to that license. The download is checked against fixed SHA-256 sums.
+**Reticulum (RNS) and LXMF are not included.** Their Reticulum License adds use restrictions that the GPL doesn't allow inside a GPL program. The Android full edition downloads them from PyPI only when a user turns Reticulum on and agrees to that license; the download is checked against fixed SHA-256 sums. Desktop does not download or bundle those packages: its optional localhost service is installed and run separately by the user.
 
 If you share a Highbridge APK or Windows installer, you must also offer its matching source code, for example by linking to the release tag in this repository.
 

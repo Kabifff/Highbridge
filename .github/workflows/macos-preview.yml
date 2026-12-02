@@ -55,6 +55,8 @@ jobs:
           iconutil -c icns "$iconset" -o desktop/src/main/resources/highbridge.icns
       - name: Compile native Bluetooth helper
         run: bash desktop/macos-ble/build.sh
+      - name: Test optional service without third-party dependencies
+        run: python3 -m unittest discover -s desktop/reticulum-service -p 'test_*.py'
       - name: Build and package
         run: |
           chmod +x gradlew

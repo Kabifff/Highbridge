@@ -103,7 +103,7 @@ fun RadiosScreen(hub: Hub, nav: Nav) {
                     1 -> BluetoothTab(busy == null) { go(it) }
                     2 -> NetworkTab(busy == null) { go(it) }
                     3 -> AprsTab(hub, busy == null) { go(it) }
-                    else -> ReticulumTab(hub, busy == null) { go(it) }
+                    else -> ReticulumTab(hub, nav, busy == null) { go(it) }
                 }
             }
             LogCard(hub)
@@ -245,7 +245,7 @@ private fun LogCard(hub: Hub) {
 
 
 @Composable
-private fun ReticulumTab(hub: Hub, enabled: Boolean, connect: (LinkSpec) -> Unit) {
+private fun ReticulumTab(hub: Hub, nav: Nav, enabled: Boolean, connect: (LinkSpec) -> Unit) {
     var port by remember { mutableStateOf("47471") }
     var token by remember { mutableStateOf("") }
     var dest by remember { mutableStateOf("") }
@@ -263,6 +263,7 @@ private fun ReticulumTab(hub: Hub, enabled: Boolean, connect: (LinkSpec) -> Unit
     }
     if (radio != null) {
         Button(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.IO) { radio.announce().onFailure { hub.log("Reticulum announce failed: " + it.message) } } }) { Text("Announce identity") }
+        ReticulumGroups(hub, nav, radio)
         val heard by radio.nomadNodes.collectAsState()
         OutlinedTextField(dest, { dest = it.trim().take(32) }, label = { Text("LXMF / NomadNet destination hash") }, singleLine = true)
         OutlinedTextField(message, { message = it.take(2000) }, label = { Text("LXMF direct message") })
@@ -277,4 +278,51 @@ private fun ReticulumTab(hub: Hub, enabled: Boolean, connect: (LinkSpec) -> Unit
         }) { Text("Read NomadNet index (plain text)") }
         if (page.isNotBlank()) SelectionContainer { Text(page) }
     }
+}
+
+
+@Composable
+private fun ReticulumGroups(hub: Hub, nav: Nav, radio: org.highbridge.protocol.reticulum.ReticulumRadio) {
+    val channels by radio.channels.collectAsState()
+    var name by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    var share by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    fun join(c: org.highbridge.core.protocol.EncryptedChannel, created: Boolean) {
+        if (channels.any { it.name == c.name }) { result = "A group with that name is already joined this session."; return }
+        busy = true
+        scope.launch {
+            hub.addChannel(c.copy(slotIndex = org.highbridge.core.protocol.EncryptedChannel.AUTO_SLOT)).fold({
+                result = it
+                if (created) share = c.toShareUri()
+                name = ""; link = ""
+            }, { result = it.message ?: "Could not join group" })
+            busy = false
+        }
+    }
+    Text("Reticulum groups (experimental; joined groups last for this service session)")
+    channels.forEach { c -> TextButton(onClick = { nav.openChat("RETICULUM:ch:${c.index}") }) { Text("Chat: " + c.name) } }
+    OutlinedTextField(name, { name = it.take(64) }, label = { Text("New private group name") }, singleLine = true)
+    OutlinedButton(enabled = !busy && name.isNotBlank(), onClick = {
+        runCatching { org.highbridge.core.protocol.EncryptedChannel.createRandom(ProtocolType.RETICULUM,
+            org.highbridge.core.protocol.EncryptedChannel.AUTO_SLOT, name) }.onSuccess { join(it, true) }.onFailure { result = it.message.orEmpty() }
+    }) { Text("Create group") }
+    if (share.isNotEmpty()) {
+        Text("Share only with intended members. The link contains the group key.")
+        Row {
+            TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(share)); share = "" }) { Text("Copy invitation") }
+            TextButton(onClick = { share = "" }) { Text("Dismiss") }
+        }
+    }
+    OutlinedTextField(link, { link = it.take(4096) }, label = { Text("Highbridge Reticulum group invitation") }, singleLine = true,
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+    OutlinedButton(enabled = !busy && link.isNotBlank(), onClick = {
+        val c = org.highbridge.core.protocol.EncryptedChannel.fromShareUri(link)
+        if (c == null || c.protocol != ProtocolType.RETICULUM) result = "Not a valid Reticulum invitation."
+        else join(c, false)
+    }) { Text("Join group") }
+    if (result.isNotBlank()) Text(result)
 }
