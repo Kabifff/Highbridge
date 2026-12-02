@@ -39,6 +39,7 @@ enum class Screen(val title: String, val icon: ImageVector) {
     FIRMWARE("Firmware", Icons.Default.SystemUpdateAlt),
     TOOLS("Tools", Icons.Default.Build),
     BRIDGE("Bridge", Icons.Default.SwapHoriz),
+    SIMULATION("Simulation", Icons.Default.Science),
     SETTINGS("Settings", Icons.Default.Settings),
     ABOUT("About", Icons.Default.Info),
 }
@@ -79,6 +80,7 @@ fun App(hub: Hub, nav: Nav, onQuit: () -> Unit) {
                         Screen.FIRMWARE -> FirmwareScreen(hub)
                         Screen.TOOLS -> ToolsScreen(hub)
                         Screen.BRIDGE -> BridgeScreen(hub)
+                        Screen.SIMULATION -> SimulationScreen()
                         Screen.SETTINGS -> SettingsScreen(hub, onQuit)
                         Screen.ABOUT -> AboutScreen(hub)
                     }

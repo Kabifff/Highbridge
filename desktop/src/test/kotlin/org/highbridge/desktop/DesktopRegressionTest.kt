@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kabifff and the Highbridge contributors
+package org.highbridge.desktop
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.assertNull
+import org.highbridge.core.protocol.ProtocolType
+import org.highbridge.app.pro.GpxTrackRecorder
+import java.io.ByteArrayInputStream
+import javax.xml.parsers.DocumentBuilderFactory
+
+class DesktopRegressionTest {
+    @Test fun recognizesMeshBluetoothAdvertisements() {
+        assertEquals(ProtocolType.MESHTASTIC, BleDevice("id", "", -50, setOf(MeshtasticUuids.SERVICE.uppercase()), false).protocol)
+        assertEquals(ProtocolType.MESHCORE, BleDevice("id", "", -50, setOf(NusUuids.SERVICE), false).protocol)
+        assertEquals(ProtocolType.MESHCORE, BleDevice("id", "MeshCore test", null, emptySet(), false).protocol)
+        assertNull(BleDevice("id", "Headphones", null, emptySet(), false).protocol)
+    }
+
+    @Test fun recognizesNordicUpdateAdvertisements() {
+        assertTrue(WirelessUpdate.looksLikeDfu(BleDevice("id", "", null, setOf(WirelessUpdate.DFU_SERVICE), false)))
+        assertTrue(WirelessUpdate.looksLikeDfu(BleDevice("id", "AdaDFU", null, emptySet(), false)))
+    }
+
+    @Test fun gpxExportContainsValidCoordinatesAndEscapedName() {
+        val recorder = GpxTrackRecorder { 1_700_000_000_000L }
+        recorder.record(44.9, -93.1, 250.0)
+        recorder.record(45.0, -93.2)
+        val xml = recorder.exportGpx("Radio & <test>")
+        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+            .newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
+        val ns = "http://www.topografix.com/GPX/1/1"
+        assertEquals("Radio & <test>", doc.getElementsByTagNameNS(ns, "name").item(0).textContent)
+        assertEquals(2, doc.getElementsByTagNameNS(ns, "trkpt").length)
+        assertEquals("250.0", doc.getElementsByTagNameNS(ns, "ele").item(0).textContent)
+        assertEquals("2023-11-14T22:13:20Z", doc.getElementsByTagNameNS(ns, "time").item(0).textContent)
+        recorder.clear()
+        assertEquals(0, recorder.count())
+    }
+
+    @Test fun macStorageUsesApplicationSupportAndCaches() {
+        if (!Install.isMacOS || Install.portable) return
+        assertEquals(java.io.File(System.getProperty("user.home"), "Library/Application Support/Highbridge"), Install.dataDir())
+        assertEquals(java.io.File(System.getProperty("user.home"), "Library/Caches/Highbridge"), Install.cacheDir(Install.dataDir()))
+    }
+}

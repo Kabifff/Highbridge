@@ -1,6 +1,6 @@
 # Highbridge
 
-**One bridge for every mesh.** Highbridge is an app for off-grid LoRa mesh radios, for Android phones and Windows computers. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge public channels between them.
+**One bridge for every mesh.** Highbridge is an app for off-grid LoRa mesh radios, for Android phones and Windows computers, with an experimental macOS desktop build. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge public channels between them.
 
 It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood to the West Side bluffs. It's made in Saint Paul and works with any LoRa band in the world.
 
@@ -119,7 +119,7 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **APRS** over the internet (APRS-IS) or through a KISS TNC on USB or the network (Direwolf), for licensed hams
 - Light and dark themes that follow Windows. Messages and settings stay on your computer (`%APPDATA%\Highbridge`)
 
-Reticulum, photos and voice notes, and the field tools are Android-only for now.
+Voice notes and some field tools are Android-only for now. Desktop includes experimental Reticulum through a separately launched local service (see [desktop/RETICULUM.md](desktop/RETICULUM.md)), simulation, raster MBTiles offline maps and geofence alerts.
 
 ## Editions
 
@@ -163,6 +163,14 @@ The release workflow builds both on GitHub's Windows machines and attaches the i
 
 The app targets arm64 phones (almost every Android phone from the last several years). Native libraries are 16 KB page aligned.
 
+### Desktop simulation lab (preview)
+
+Choose **Simulation** in the desktop navigation to experiment with six virtual Meshtastic and MeshCore nodes, private and public messaging, bridge forwarding, packet loss, disconnections and synthetic telemetry. It uses the real bridge engine with isolated in-memory transports; no radio or internet is required by the simulator. See [desktop/MACOS.md](desktop/MACOS.md).
+
+### macOS preview
+
+The desktop app can also be built for macOS (Apple Silicon and Intel). [Download the latest successful macOS workflow artifacts](https://github.com/Kabifff/Highbridge/actions/workflows/macos-preview.yml?query=branch%3Amain+is%3Asuccess), or build from source. GitHub may require signing in to download artifacts. See [desktop/MACOS.md](desktop/MACOS.md) for build instructions and limitations. USB, Wi-Fi and native Bluetooth (Meshtastic and MeshCore) are included for testing, as well as experimental Bluetooth firmware updates. Automatic app updates are not available in this preview. The macOS builds are not yet signed, notarized or hardware-tested.
+
 ### Release signing
 
 Copy `keystore.properties.example` to `keystore.properties` and fill it in, or set
@@ -182,7 +190,7 @@ that file is ever committed. Without them, release builds are unsigned.
 | `rns-python` | Python runtime and Reticulum engine glue (full edition only) |
 | `app` | Screens, database, radio manager, field tools, flashers; `src/full` and `src/lite` hold the edition switches |
 | `wear` | Wear OS watch app |
-| `desktop` | Windows app (Compose Desktop): screens, USB serial, network links and the installer settings |
+| `desktop` | Windows and macOS app (Compose Desktop): screens, USB serial, network links and the installer settings |
 | `desktop/ble-helper` | Small Windows program (C#, .NET 8) that gives the Windows app Bluetooth LE |
 
 ## Privacy
@@ -212,7 +220,7 @@ Everything bundled in the source and the apps uses a GPL-3.0-compatible license:
 
 `THIRD_PARTY_NOTICES.md` lists each component with its version and copyright. The full license texts are in `app/src/main/assets/licenses/` and in the app under **Settings › Open-source licenses**.
 
-**Reticulum (RNS) and LXMF are not included.** Their Reticulum License adds use restrictions that the GPL doesn't allow inside a GPL program. The app downloads them from PyPI only when a user turns Reticulum on and agrees to that license. The download is checked against fixed SHA-256 sums.
+**Reticulum (RNS) and LXMF are not included.** Their Reticulum License adds use restrictions that the GPL doesn't allow inside a GPL program. The Android full edition downloads them from PyPI only when a user turns Reticulum on and agrees to that license; the download is checked against fixed SHA-256 sums. Desktop does not download or bundle those packages: its optional localhost service is installed and run separately by the user.
 
 If you share a Highbridge APK or Windows installer, you must also offer its matching source code, for example by linking to the release tag in this repository.
 

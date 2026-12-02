@@ -20,8 +20,8 @@ import org.highbridge.app.pro.Automations.Action
 import org.highbridge.app.pro.Automations.Rule
 import org.highbridge.app.pro.Automations.Trigger
 
-/** Triggers that make sense on a computer (no phone battery, no geofences here). */
-private val TRIGGERS = listOf(Trigger.DAILY, Trigger.EVERY, Trigger.KEYWORD, Trigger.NODE_BACK)
+/** Triggers supported on desktop. */
+private val TRIGGERS = listOf(Trigger.DAILY, Trigger.EVERY, Trigger.KEYWORD, Trigger.NODE_BACK, Trigger.GEOFENCE)
 private val ACTIONS = Action.entries
 private fun actionLabel(a: Action) = if (a == Action.NOTIFY) "Show a notification on this computer" else a.label
 
@@ -109,6 +109,7 @@ private fun RuleEditor(hub: Hub, start: Rule, onSave: (Rule) -> Unit, onCancel: 
                         NumField("Away at least (minutes)", r.triggerValue) { r = r.copy(triggerValue = it) }
                         Picker("Node", listOf("" to "Any node") + nodes.entries.map { it.key to (it.value.longName.ifBlank { it.value.id }) }, r.triggerScope) { r = r.copy(triggerScope = it) }
                     }
+                    Trigger.GEOFENCE -> Picker("Fence", listOf("" to "Any geofence") + DesktopFence.load(hub.store.settings.value.geofences).map { it.id to it.name }, r.triggerScope) { r = r.copy(triggerScope = it) }
                     else -> {}
                 }
                 Picker("Then", ACTIONS.map { it to actionLabel(it) }, r.action) { r = r.copy(action = it) }

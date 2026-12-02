@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 //
-// Highbridge for Windows: a Compose Desktop app that shares the radio code with the Android app.
+// Highbridge for Windows and macOS: a Compose Desktop app that shares the radio code with the Android app.
 // Build the installer on Windows with:  gradlew :desktop:packageMsi   (or packageExe)
+// Build the disk image on macOS with:   ./gradlew -Phb.desktopOnly=true :desktop:packageDmg
 // Run it during development with:        gradlew :desktop:run
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
@@ -28,6 +29,7 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/protocol/meshtastic/MtSection.kt")
     }
     from("../protocol-meshcore/src/main/java") { include("org/highbridge/protocol/meshcore/*.kt") }
+    from("../protocol-reticulum/src/main/java") { include("org/highbridge/protocol/reticulum/*.kt") }
     from("../feature-bridge/src/main/java") { include("org/highbridge/feature/bridge/BridgeEngine.kt") }
     from("../core-media/src/main/java") { include("org/highbridge/core/media/MediaFraming.kt", "org/highbridge/core/media/MediaTransfer.kt") }
     from("../app/src/main/java") {
@@ -63,6 +65,8 @@ wire {
 }
 
 dependencies {
+    testImplementation(kotlin("test-junit"))
+    implementation("org.xerial:sqlite-jdbc:3.46.1.0") // Local raster MBTiles (Apache-2.0; SQLite public domain)
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
@@ -79,7 +83,7 @@ compose.desktop {
         mainClass = "org.highbridge.desktop.MainKt"
         jvmArgs += listOf("-Dfile.encoding=UTF-8")
         nativeDistributions {
-            targetFormats(TargetFormat.Msi, TargetFormat.Exe)
+            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "Highbridge"
             // Windows installers need a version with a major number above 0; 0.12.1 is installed as 1.12.1.
             packageVersion = appVersion.split('.').let { "${it[0].toInt() + 1}.${it[1]}.${it[2]}" }
@@ -90,6 +94,19 @@ compose.desktop {
             // The Bluetooth helper (HighbridgeBle.exe) is copied here by the release workflow.
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             modules("java.net.http", "java.desktop", "java.naming", "java.instrument", "java.sql", "jdk.unsupported", "jdk.crypto.ec", "jdk.accessibility")
+            macOS {
+                bundleID = "com.stpaulmesh.highbridge.desktop"
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>NSBluetoothAlwaysUsageDescription</key>
+                        <string>Highbridge uses Bluetooth to connect to your mesh radios.</string>
+                        <key>NSBluetoothPeripheralUsageDescription</key>
+                        <string>Highbridge uses Bluetooth to connect to your mesh radios.</string>
+                    """.trimIndent()
+                }
+                val icon = project.file("src/main/resources/highbridge.icns")
+                if (icon.isFile) iconFile.set(icon)
+            }
             windows {
                 iconFile.set(project.file("src/main/resources/highbridge.ico"))
                 menuGroup = "Highbridge"
@@ -122,3 +139,40 @@ tasks.processResources {
 
 tasks.register("printVersion") { doLast { println(appVersion) } }
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+
+
+// Place the complete helper bundle in Contents/Helpers, preserving executable
+// modes and its embedded Info.plist. Gradle/jpackage resource copying may
+// flatten permissions; do this after the app image has been generated.
+if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
+    val helper = project.file("macos-ble/build/HighbridgeBle.app")
+    val buildMacBle by tasks.registering(Exec::class) {
+        inputs.files(fileTree("macos-ble") { include("*.swift", "*.plist", "*.sh") })
+        outputs.dir(helper)
+        commandLine("/bin/bash", project.file("macos-ble/build.sh").absolutePath)
+    }
+    tasks.matching { it.name == "run" }.configureEach { dependsOn(buildMacBle) }
+    tasks.matching { it.name == "createDistributable" }.configureEach {
+        dependsOn(buildMacBle)
+        inputs.dir(helper)
+        doLast {
+            val app = layout.buildDirectory.dir("compose/binaries/main/app/Highbridge.app").get().asFile
+            check(app.isDirectory) { "Expected app image at $app" }
+            val target = app.resolve("Contents/Helpers/HighbridgeBle.app")
+            target.parentFile.mkdirs()
+            target.deleteRecursively()
+            fun checked(vararg args: String) {
+                val process = ProcessBuilder(*args).inheritIO().start()
+                check(process.waitFor() == 0) { "Command failed: ${args.joinToString(" ")}" }
+            }
+            checked("/usr/bin/ditto", helper.absolutePath, target.absolutePath)
+            val executable = target.resolve("Contents/MacOS/HighbridgeBle")
+            checked("/bin/chmod", "755", executable.absolutePath)
+            checked("/usr/bin/codesign", "--force", "--sign", "-", target.absolutePath)
+            checked(executable.absolutePath, "--self-test")
+            // Refresh the outer ad-hoc signature after adding the helper; this
+            // is not Developer ID signing or notarization.
+            checked("/usr/bin/codesign", "--force", "--sign", "-", app.absolutePath)
+        }
+    }
+}

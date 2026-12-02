@@ -96,13 +96,14 @@ fun RadiosScreen(hub: Hub, nav: Nav) {
             var tab by remember { mutableStateOf(0) }
             SectionCard("Add a radio") {
                 TabRow(tab, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    listOf("USB", "Bluetooth", "Wi-Fi / network", "APRS internet").forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
+                    listOf("USB", "Bluetooth", "Wi-Fi / network", "APRS internet", "Reticulum").forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
                 }
                 when (tab) {
                     0 -> UsbTab(busy == null) { go(it) }
                     1 -> BluetoothTab(busy == null) { go(it) }
                     2 -> NetworkTab(busy == null) { go(it) }
-                    else -> AprsTab(hub, busy == null) { go(it) }
+                    3 -> AprsTab(hub, busy == null) { go(it) }
+                    else -> ReticulumTab(hub, nav, busy == null) { go(it) }
                 }
             }
             LogCard(hub)
@@ -118,8 +119,8 @@ private fun UsbTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
     var pick by remember { mutableStateOf(ports.firstOrNull()?.name) }
     var type by remember { mutableStateOf<ProtocolType?>(null) }
     var baud by remember { mutableStateOf(115_200) }
-    Text("Plug the radio in with a USB data cable. Windows gives it a COM port.", style = MaterialTheme.typography.bodyMedium)
-    if (ports.isEmpty()) Text("No COM ports found. Try another cable (some only charge), or install the USB driver for your board (CP210x or CH340).",
+    Text(if (Install.isMacOS) "Plug the radio in with a USB data cable. macOS lists it as a serial device." else "Plug the radio in with a USB data cable. Windows gives it a COM port.", style = MaterialTheme.typography.bodyMedium)
+    if (ports.isEmpty()) Text(if (Install.isMacOS) "No USB serial devices found. Try another data cable and check whether your board needs a macOS USB serial driver." else "No COM ports found. Try another cable (some only charge), or install the USB driver for your board (CP210x or CH340).",
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     ports.forEach { p ->
         Row(Modifier.fillMaxWidth().clickable { pick = p.name }, verticalAlignment = Alignment.CenterVertically) {
@@ -143,7 +144,7 @@ private fun UsbTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
 
 @Composable
 private fun BluetoothTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
-    if (!BleHelper.isWindows) { Text("Bluetooth works on Windows 10 and 11. On this computer, use USB or Wi-Fi."); return }
+    if (!BleHelper.isSupported) { Text("Bluetooth requires Windows or macOS. On this computer, use USB or Wi-Fi."); return }
     if (BleHelper.helperExe() == null) { Text("The Bluetooth helper is missing from this install. Reinstall Highbridge, or use USB or Wi-Fi."); return }
     val scanner = remember { BleHelper() }
     DisposableEffect(Unit) { onDispose { scanner.close() } }
@@ -157,7 +158,7 @@ private fun BluetoothTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     val shown = devices.values.filter { showAll || it.protocol != null }.sortedByDescending { it.rssi ?: -200 }
 
-    Text("Turn on Bluetooth on the radio and on this PC. Highbridge pairs with the radio itself; you don't need to pair in Windows settings first.",
+    Text(if (Install.isMacOS) "Turn on Bluetooth on the radio and Mac. Allow Bluetooth access when macOS asks; enter the radio PIN in the macOS pairing dialog, not in Highbridge." else "Turn on Bluetooth on the radio and on this PC. Highbridge pairs with the radio itself; you don't need to pair in Windows settings first.",
         style = MaterialTheme.typography.bodyMedium)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Button(onClick = {
@@ -182,13 +183,13 @@ private fun BluetoothTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
     }
     val chosen = devices[pick]
     if (chosen != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(pin, { v -> pin = v.filter { it.isDigit() }.take(6) }, Modifier.width(220.dp), singleLine = true,
+        if (!Install.isMacOS) OutlinedTextField(pin, { v -> pin = v.filter { it.isDigit() }.take(6) }, Modifier.width(220.dp), singleLine = true,
             label = { Text("PIN (if the radio shows one)") })
         Picker("Radio", listOf(ProtocolType.MESHTASTIC to "Meshtastic", ProtocolType.MESHCORE to "MeshCore"), override ?: chosen.protocol ?: ProtocolType.MESHTASTIC) { override = it }
         Spacer(Modifier.weight(1f))
         Button(onClick = {
             val proto = override ?: chosen.protocol ?: ProtocolType.MESHTASTIC
-            connect(LinkSpec.Ble(chosen.id, proto, chosen.name.ifBlank { chosen.id }, pin))
+            connect(LinkSpec.Ble(chosen.id, proto, chosen.name.ifBlank { chosen.id }, if (Install.isMacOS) "" else pin))
         }, enabled = enabled) { Text("Connect") }
     }
 }
@@ -240,4 +241,88 @@ private fun LogCard(hub: Hub) {
             }
         }
     }
+}
+
+
+@Composable
+private fun ReticulumTab(hub: Hub, nav: Nav, enabled: Boolean, connect: (LinkSpec) -> Unit) {
+    var port by remember { mutableStateOf("47471") }
+    var token by remember { mutableStateOf("") }
+    var dest by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var page by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val radio = hub.radio(ProtocolType.RETICULUM) as? org.highbridge.protocol.reticulum.ReticulumRadio
+    Text("Optional external Reticulum/LXMF service. Highbridge does not bundle or install the separately licensed packages. Start the local service yourself, then enter its access token.")
+    LinkText("Setup and license information", AppInfo.REPO + "/blob/macos-preview/desktop/RETICULUM.md")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, Modifier.width(130.dp), label = { Text("Local port") }, singleLine = true)
+        OutlinedTextField(token, { token = it.take(256) }, Modifier.weight(1f), label = { Text("Access token") }, singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+        Button(enabled = enabled && (port.toIntOrNull() ?: 0) in 1024..65535 && token.length >= 16, onClick = { connect(LinkSpec.Reticulum(port.toInt(), token)); token = "" }) { Text("Connect") }
+    }
+    if (radio != null) {
+        Button(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.IO) { radio.announce().onFailure { hub.log("Reticulum announce failed: " + it.message) } } }) { Text("Announce identity") }
+        ReticulumGroups(hub, nav, radio)
+        val heard by radio.nomadNodes.collectAsState()
+        OutlinedTextField(dest, { dest = it.trim().take(32) }, label = { Text("LXMF / NomadNet destination hash") }, singleLine = true)
+        OutlinedTextField(message, { message = it.take(2000) }, label = { Text("LXMF direct message") })
+        Button(enabled = dest.matches(Regex("[0-9a-fA-F]{32}")) && message.isNotBlank(), onClick = {
+            val address = dest.lowercase(); val body = message
+            scope.launch { hub.send(hub.dmKey(ProtocolType.RETICULUM, address), body)?.let { page = it } ?: run { message = ""; page = "Message queued" } }
+        }) { Text("Send direct message") }
+        heard.forEach { n -> TextButton(onClick = { dest = n.id }) { Text("NomadNet: " + n.longName) } }
+        OutlinedButton(enabled = dest.matches(Regex("[0-9a-fA-F]{32}")), onClick = {
+            val address = dest.lowercase()
+            scope.launch { page = radio.fetchPage(address).fold({ it.take(50_000) }, { "Page error: " + it.message }) }
+        }) { Text("Read NomadNet index (plain text)") }
+        if (page.isNotBlank()) SelectionContainer { Text(page) }
+    }
+}
+
+
+@Composable
+private fun ReticulumGroups(hub: Hub, nav: Nav, radio: org.highbridge.protocol.reticulum.ReticulumRadio) {
+    val channels by radio.channels.collectAsState()
+    var name by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    var share by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    fun join(c: org.highbridge.core.protocol.EncryptedChannel, created: Boolean) {
+        if (channels.any { it.name == c.name }) { result = "A group with that name is already joined this session."; return }
+        busy = true
+        scope.launch {
+            hub.addChannel(c.copy(slotIndex = org.highbridge.core.protocol.EncryptedChannel.AUTO_SLOT)).fold({
+                result = it
+                if (created) share = c.toShareUri()
+                name = ""; link = ""
+            }, { result = it.message ?: "Could not join group" })
+            busy = false
+        }
+    }
+    Text("Reticulum groups (experimental; joined groups last for this service session)")
+    channels.forEach { c -> TextButton(onClick = { nav.openChat("RETICULUM:ch:${c.index}") }) { Text("Chat: " + c.name) } }
+    OutlinedTextField(name, { name = it.take(64) }, label = { Text("New private group name") }, singleLine = true)
+    OutlinedButton(enabled = !busy && name.isNotBlank(), onClick = {
+        runCatching { org.highbridge.core.protocol.EncryptedChannel.createRandom(ProtocolType.RETICULUM,
+            org.highbridge.core.protocol.EncryptedChannel.AUTO_SLOT, name) }.onSuccess { join(it, true) }.onFailure { result = it.message.orEmpty() }
+    }) { Text("Create group") }
+    if (share.isNotEmpty()) {
+        Text("Share only with intended members. The link contains the group key.")
+        Row {
+            TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(share)); share = "" }) { Text("Copy invitation") }
+            TextButton(onClick = { share = "" }) { Text("Dismiss") }
+        }
+    }
+    OutlinedTextField(link, { link = it.take(4096) }, label = { Text("Highbridge Reticulum group invitation") }, singleLine = true,
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+    OutlinedButton(enabled = !busy && link.isNotBlank(), onClick = {
+        val c = org.highbridge.core.protocol.EncryptedChannel.fromShareUri(link)
+        if (c == null || c.protocol != ProtocolType.RETICULUM) result = "Not a valid Reticulum invitation."
+        else join(c, false)
+    }) { Text("Join group") }
+    if (result.isNotBlank()) Text(result)
 }
