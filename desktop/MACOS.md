@@ -29,3 +29,7 @@ Settings and messages: `~/Library/Application Support/Highbridge`. Map tiles and
 ## Offline maps
 
 Map > Open MBTiles opens a local raster PNG/JPEG/WebP MBTiles database read-only. Standard TMS tile coordinates are supported; vector tiles are not. No network tile fallback occurs while a local map is active. Return to online maps to resume network tile downloads. The file is not copied or uploaded. Zoom to the area and zoom levels covered by the map.
+
+## Simulation mode
+
+Choose Simulation from the desktop navigation. Six fictional Meshtastic and MeshCore nodes use isolated in-memory transports and the production bridge engine. Send public/private messages, toggle the bridge and its direction, repeat packets to demonstrate deduplication, simulate packet loss, disconnect/reconnect networks and advance synthetic node telemetry. No actual RF, internet requests, live settings or real message history are used. Leaving the screen resets the lab. This is a protocol-behavior sandbox, not a hardware/RF emulator.
