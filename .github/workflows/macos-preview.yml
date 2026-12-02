@@ -1,7 +1,7 @@
 name: macOS preview
 on:
   push:
-    branches: [macos-preview]
+    branches: [main, macos-preview]
   pull_request:
     paths:
       - 'desktop/**'
