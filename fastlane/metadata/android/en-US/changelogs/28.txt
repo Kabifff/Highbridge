@@ -1,0 +1,1 @@
+Tap the ongoing Highbridge notification to open the app, or use its new Check in, Turn bridge off and Disconnect buttons. New Mesh bridge tile in Quick Settings. Radios running WhisperOS are recognized and labeled, and never offered MeshCore firmware as an update.
