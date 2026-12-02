@@ -86,7 +86,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
             }
 
             if (Install.isMacOS) SectionCard("macOS downloads", "Install new macOS builds manually. Your messages and settings are stored separately.") {
-                LinkText("macOS preview builds", AppInfo.REPO + "/actions/workflows/macos-preview.yml")
+                LinkText("Download the newest Mac version", "https://stpaulmesh.com/highbridge#mac")
                 LinkText("Highbridge releases", AppInfo.REPO + "/releases")
             }
 

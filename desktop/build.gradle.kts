@@ -96,6 +96,8 @@ compose.desktop {
             modules("java.net.http", "java.desktop", "java.naming", "java.instrument", "java.sql", "jdk.unsupported", "jdk.crypto.ec", "jdk.accessibility")
             macOS {
                 bundleID = "com.stpaulmesh.highbridge.desktop"
+                // macOS 12 Monterey or newer (the Bluetooth helper is built for the same; see macos-ble/build.sh).
+                minimumSystemVersion = "12.0"
                 infoPlist {
                     extraKeysRawXml = """
                         <key>NSBluetoothAlwaysUsageDescription</key>

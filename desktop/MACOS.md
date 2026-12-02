@@ -12,7 +12,13 @@ bash desktop/macos-ble/build.sh
 ./gradlew -Phb.desktopOnly=true :desktop:packageDmg
 ```
 
-The DMG is under `desktop/build/compose/binaries/main/dmg/`. Build on each architecture separately. The preview is unsigned and not notarized; it is not a production distribution. Do not disable Gatekeeper system-wide. Use the source build for development, and arrange Developer ID signing and notarization before public distribution.
+The DMG is under `desktop/build/compose/binaries/main/dmg/`. Build on each architecture separately. Highbridge needs macOS 12 Monterey or newer.
+
+## Downloads
+
+Each GitHub release includes `Highbridge-macos-apple-silicon.dmg` and `Highbridge-macos-intel.dmg`, and stpaulmesh.com/highbridge links to the newest ones. They are previews: not signed with a Developer ID or notarized, so Gatekeeper asks once. On macOS 15 and newer: open Highbridge, click Done, then System Settings > Privacy & Security > Open Anyway. On macOS 14 and older: Control-click the app, choose Open, then Open. Never disable Gatekeeper system-wide. Developer ID signing and notarization are still to do.
+
+To add Mac disk images to a release that was published before the Release workflow built them, run the Release workflow by hand with "macos_for_tag" set to that release's tag.
 
 ## What to test
 
@@ -24,7 +30,7 @@ The DMG is under `desktop/build/compose/binaries/main/dmg/`. Build on each archi
 - Back and forward: the arrow at the top of the side bar, ⌘[ and ⌘] (or ⌘← and ⌘→), and a mouse's side buttons. Esc closes node details and radio settings.
 - Morse code (Tools > Morse code): playback through the speakers, and keying with the mouse, Space, and [ ] or Left and Right Option as paddles.
 - GPX: open Tools > GPX tracks, choose a consenting node, record while the tab is open, stop and export to a local file. No upload or background tracking.
-- Automatic app updates are not available on macOS; Settings links to the preview builds. An optional external Reticulum/LXMF service is available for desktop testing; see [RETICULUM.md](RETICULUM.md). Android voice notes remain Android-only.
+- Automatic app updates are not available on macOS; Settings links to the newest download on stpaulmesh.com. An optional external Reticulum/LXMF service is available for desktop testing; see [RETICULUM.md](RETICULUM.md). Android voice notes remain Android-only.
 
 Settings and messages: `~/Library/Application Support/Highbridge`. Map tiles and downloads: `~/Library/Caches/Highbridge`. Remove these separately only if you want to erase your data. Existing macOS development builds that used `~/.highbridge` will not be migrated automatically; back up or copy their data manually while Highbridge is closed.
 
