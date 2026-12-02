@@ -4,9 +4,10 @@ This port uses the existing Compose Desktop application and shared radio code, n
 
 ## Build on a Mac
 
-Install a JDK 21 for your Mac's architecture (arm64 for Apple Silicon or x64 for Intel). Android SDK and .NET are not needed. From the repository root:
+Install a JDK 21 for your Mac's architecture (arm64 for Apple Silicon or x64 for Intel). Android SDK and .NET are not needed. Install Xcode Command Line Tools (`xcode-select --install`) to compile the native Bluetooth helper. From the repository root:
 
 ```sh
+bash desktop/macos-ble/build.sh
 ./gradlew -Phb.desktopOnly=true :desktop:run
 ./gradlew -Phb.desktopOnly=true :desktop:packageDmg
 ```
@@ -19,6 +20,8 @@ The DMG is under `desktop/build/compose/binaries/main/dmg/`. Build on each archi
 - Verify USB KISS TNC and APRS-IS, and check USB serial reconnect after unplugging. A board may need a supported macOS USB driver. macOS lists callout devices under `/dev/cu.*`.
 - Verify UF2 bootloader detection under `/Volumes`; only flash firmware appropriate for the board. Check ESP32 USB and Wi-Fi flashing separately with a spare radio.
 - Check battery-power changes, tray behavior, application shutdown, backups, dark mode and persistent settings. Low Power Mode detection is not implemented.
-- Bluetooth (including BLE firmware updates) is Windows-only in this preview; macOS needs a CoreBluetooth backend. Automatic app updates are not available on macOS. Reticulum remains Android-only as before.
+- Bluetooth: grant permission in System Settings > Privacy & Security > Bluetooth, scan for each radio, select the protocol, and use the system pairing prompt if a PIN is requested. macOS uses opaque peripheral UUIDs instead of MAC addresses. Check both radio types, reconnect after a restart, and test two radios simultaneously. Bluetooth firmware updates are experimental; test on a spare device with verified firmware and USB recovery available. Pairing, firmware updates and reconnect behavior still require real hardware testing.
+- GPX: open Tools > GPX tracks, choose a consenting node, record while the tab is open, stop and export to a local file. No upload or background tracking.
+- Automatic app updates are not available on macOS; Settings links to the preview builds. Reticulum and Android voice notes remain Android-only.
 
 Settings and messages: `~/Library/Application Support/Highbridge`. Map tiles and downloads: `~/Library/Caches/Highbridge`. Remove these separately only if you want to erase your data. Existing macOS development builds that used `~/.highbridge` will not be migrated automatically; back up or copy their data manually while Highbridge is closed.

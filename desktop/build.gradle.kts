@@ -93,6 +93,14 @@ compose.desktop {
             modules("java.net.http", "java.desktop", "java.naming", "java.instrument", "java.sql", "jdk.unsupported", "jdk.crypto.ec", "jdk.accessibility")
             macOS {
                 bundleID = "com.stpaulmesh.highbridge.desktop"
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>NSBluetoothAlwaysUsageDescription</key>
+                        <string>Highbridge uses Bluetooth to connect to your mesh radios.</string>
+                        <key>NSBluetoothPeripheralUsageDescription</key>
+                        <string>Highbridge uses Bluetooth to connect to your mesh radios.</string>
+                    """.trimIndent()
+                }
                 val icon = project.file("src/main/resources/highbridge.icns")
                 if (icon.isFile) iconFile.set(icon)
             }

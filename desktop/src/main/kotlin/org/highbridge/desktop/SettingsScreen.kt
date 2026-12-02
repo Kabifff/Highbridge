@@ -85,6 +85,11 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                         else "Highbridge closes, Windows asks for administrator permission to install, and Highbridge starts again. While saving power on battery, automatic updates wait for wall power."))
             }
 
+            if (Install.isMacOS) SectionCard("macOS downloads", "Install new macOS builds manually. Your messages and settings are stored separately.") {
+                LinkText("macOS preview builds", AppInfo.REPO + "/actions/workflows/macos-preview.yml")
+                LinkText("Highbridge releases", AppInfo.REPO + "/releases")
+            }
+
             SectionCard("Power saving", "For laptops. While saving power, Highbridge checks MeshCore radios' batteries every 5 minutes instead of every minute, reuses saved map tiles instead of refreshing them, and waits for wall power before downloading updates. Power plans for the radios themselves are in each radio's settings.") {
                 val pc by hub.pcPower.collectAsState()
                 val saving by hub.saving.collectAsState()

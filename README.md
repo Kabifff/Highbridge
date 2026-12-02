@@ -165,7 +165,7 @@ The app targets arm64 phones (almost every Android phone from the last several y
 
 ### macOS preview
 
-The desktop app can also be built for macOS. See [desktop/MACOS.md](desktop/MACOS.md) for build instructions and limitations. USB and Wi-Fi are the initial target; Bluetooth and automatic app updates are not available in this preview. The macOS builds are not yet signed, notarized or hardware-tested.
+The desktop app can also be built for macOS. See [desktop/MACOS.md](desktop/MACOS.md) for build instructions and limitations. USB, Wi-Fi and native Bluetooth (Meshtastic and MeshCore) are included for testing, as well as experimental Bluetooth firmware updates. Automatic app updates are not available in this preview. The macOS builds are not yet signed, notarized or hardware-tested.
 
 ### Release signing
 

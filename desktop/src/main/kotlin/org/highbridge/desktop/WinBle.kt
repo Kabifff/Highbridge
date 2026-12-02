@@ -91,6 +91,7 @@ class BleHelper {
 
     fun start() {
         if (isRunning) return
+        adapterProblem = null
         val exe = helperExe() ?: throw BleError("The Bluetooth helper is missing. Reinstall Highbridge, or connect with USB or Wi-Fi instead.")
         val p = ProcessBuilder(exe.absolutePath).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         process = p
@@ -183,6 +184,13 @@ class BleHelper {
 
     companion object {
         fun helperExe(): File? {
+            if (Install.isMacOS) {
+                val relative = "HighbridgeBle.app/Contents/MacOS/HighbridgeBle"
+                return listOfNotNull(
+                    System.getProperty("compose.application.resources.dir")?.let { File(it, relative) },
+                    File("resources/macos", relative), File("desktop/resources/macos", relative),
+                ).firstOrNull { it.isFile && it.canExecute() }
+            }
             val candidates = listOfNotNull(
                 System.getProperty("compose.application.resources.dir")?.let { File(it, "HighbridgeBle.exe") },
                 File("resources/windows/HighbridgeBle.exe"),
@@ -191,6 +199,7 @@ class BleHelper {
             return candidates.firstOrNull { it.isFile }
         }
 
+        val isSupported get() = isWindows || Install.isMacOS
         val isWindows get() = System.getProperty("os.name").orEmpty().startsWith("Windows")
     }
 }
@@ -199,7 +208,7 @@ class BleHelper {
 private suspend fun BleHelper.connectChecked(id: String, pin: String) {
     try { connect(id, pin) }
     catch (e: BleError) {
-        if (e.code == "auth" && pin.isBlank())
+        if (!Install.isMacOS && e.code == "auth" && pin.isBlank())
             throw BleError("This radio needs its Bluetooth PIN. Type the PIN shown on the radio (often 123456) and connect again.", "auth")
         throw e
     }
@@ -223,7 +232,7 @@ class MeshtasticWinBleLink(private val id: String, override val name: String, pr
         job = scope.launch { helper.notifications.collect { (ch, _) -> if (ch == MeshtasticUuids.FROM_NUM) runCatching { drain() } } }
         try { helper.subscribe(MeshtasticUuids.SERVICE, MeshtasticUuids.FROM_NUM) }
         catch (e: BleError) {
-            if (e.code == "auth" && pin.isBlank()) throw BleError("This radio needs its Bluetooth PIN. Type the PIN shown on the radio (often 123456) and connect again.", "auth")
+            if (!Install.isMacOS && e.code == "auth" && pin.isBlank()) throw BleError("This radio needs its Bluetooth PIN. Type the PIN shown on the radio (often 123456) and connect again.", "auth")
             throw e
         }
     }
@@ -256,7 +265,7 @@ class NusWinBleStream(private val id: String, override val name: String, private
         job = scope.launch { helper.notifications.collect { (ch, data) -> if (ch == NusUuids.TX) _incoming.emit(data) } }
         try { helper.subscribe(NusUuids.SERVICE, NusUuids.TX) }
         catch (e: BleError) {
-            if (e.code == "auth" && pin.isBlank()) throw BleError("This radio needs its Bluetooth PIN. Type the PIN shown on the radio (often 123456) and connect again.", "auth")
+            if (!Install.isMacOS && e.code == "auth" && pin.isBlank()) throw BleError("This radio needs its Bluetooth PIN. Type the PIN shown on the radio (often 123456) and connect again.", "auth")
             throw e
         }
     }

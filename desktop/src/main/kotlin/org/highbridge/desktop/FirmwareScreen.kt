@@ -375,7 +375,8 @@ private fun WirelessCard(hub: Hub, esp: FirmwareImage?, dfu: WirelessUpdate.DfuP
     val mt = radios[ProtocolType.MESHTASTIC] as? MeshtasticRadio
     val mc = radios[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio
     SectionCard("Update without a cable", "Experimental. If an update over the air fails, the radio keeps its old firmware or waits in its updater; you can always finish over USB.") {
-        if (!BleHelper.isWindows) Text(if (Install.isMacOS) "Bluetooth firmware updates are not supported in this macOS preview." else "Bluetooth updates need Windows 10 or 11.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!BleHelper.isSupported) Text("Bluetooth updates need Windows or macOS.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (Install.isMacOS) Text("Mac Bluetooth firmware updates are experimental and not hardware-tested. Prefer USB for important radios; only update a spare radio with the correct firmware.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (esp != null) {
             Text("ESP32: ${esp.name}", fontWeight = FontWeight.SemiBold)
             Text("For Meshtastic 2.7.18 or newer installed with the web flasher (it includes the OTA loader). Connect the radio in Highbridge first.",
@@ -392,7 +393,7 @@ private fun WirelessCard(hub: Hub, esp: FirmwareImage?, dfu: WirelessUpdate.DfuP
                         org.highbridge.app.flasher.Esp32OtaCore.updateWifi(host, esp.bytes, say, setProgress).getOrThrow()
                     }
                 }) { Text("Update over Wi-Fi") }
-                OutlinedButton(enabled = busy == null && mt != null && BleHelper.isWindows, onClick = {
+                OutlinedButton(enabled = busy == null && mt != null && BleHelper.isSupported && BleHelper.helperExe() != null, onClick = {
                     task("Updating over Bluetooth") {
                         val radio = mt ?: error("Connect the Meshtastic radio first")
                         val known = (hub.linkOf(ProtocolType.MESHTASTIC) as? LinkSpec.Ble)?.id
@@ -401,8 +402,13 @@ private fun WirelessCard(hub: Hub, esp: FirmwareImage?, dfu: WirelessUpdate.DfuP
                         hub.disconnect(ProtocolType.MESHTASTIC)
                         delay(8_000)
                         say("Looking for the updater over Bluetooth…")
-                        val found = WirelessUpdate.scan(12) { WirelessUpdate.looksLikeEspOta(it) || it.id == known }
-                            .firstOrNull { WirelessUpdate.looksLikeEspOta(it) || it.id == known } ?: error("The updater didn't show up over Bluetooth. Try Wi-Fi or USB.")
+                        val candidates = WirelessUpdate.scan(12) { WirelessUpdate.looksLikeEspOta(it) || it.id == known }
+                        val found = if (Install.isMacOS) {
+                            val loaders = candidates.filter { WirelessUpdate.looksLikeEspOta(it) }
+                            loaders.firstOrNull { it.id == known } ?: loaders.singleOrNull()
+                                ?: error("Could not uniquely identify the OTA loader. Disconnect other updaters or use Wi-Fi or USB.")
+                        } else candidates.firstOrNull { WirelessUpdate.looksLikeEspOta(it) || it.id == known }
+                            ?: error("The updater did not show up over Bluetooth. Try Wi-Fi or USB.")
                         WirelessUpdate.esp32Ble(found.id, esp.bytes, say, setProgress)
                     }
                 }) { Text("Update over Bluetooth") }
@@ -424,7 +430,7 @@ private fun WirelessCard(hub: Hub, esp: FirmwareImage?, dfu: WirelessUpdate.DfuP
             Text("Or double-press the radio's reset button while it's unplugged from USB.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("2. Find it and send the update.", style = MaterialTheme.typography.bodySmall)
             var found by remember { mutableStateOf<List<BleDevice>?>(null) }
-            OutlinedButton(enabled = busy == null && BleHelper.isWindows, onClick = { task("Looking for radios in update mode") {
+            OutlinedButton(enabled = busy == null && BleHelper.isSupported && BleHelper.helperExe() != null, onClick = { task("Looking for radios in update mode") {
                 found = WirelessUpdate.scan(10) { WirelessUpdate.looksLikeDfu(it) }.filter { WirelessUpdate.looksLikeDfu(it) || it.name.isNotBlank() }.take(12)
                 say(if (found.isNullOrEmpty()) "Nothing found. Make sure the radio is in update mode and close by." else "Found ${found!!.size} device(s).")
             } }) { Text("Find radios in update mode") }
