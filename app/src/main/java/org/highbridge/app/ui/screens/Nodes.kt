@@ -93,7 +93,7 @@ fun NodesScreen() {
         .sortedWith(compareByDescending<org.highbridge.app.data.NodeEntity> { it.favorite }.thenByDescending { it.lastHeardMs })
 
     Column(Modifier.fillMaxSize()) {
-        HbHeader(tr("Nodes"), if (searching) "${shown.size} ${if (shown.size == 1) tr("match") else tr("matches")}" else "${shown.size} heard in the last ${stale / 60} h")
+        HbHeader(tr("Nodes"), if (searching) "${shown.size} ${if (shown.size == 1) tr("match") else tr("matches")}" else "${shown.size} " + tr("heard in the last") + " " + org.highbridge.app.ui.durationLabel(stale))
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp),
             singleLine = true, placeholder = { Text(tr("Search by name or ID")) },

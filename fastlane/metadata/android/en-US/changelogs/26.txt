@@ -1,0 +1,1 @@
+Settings are easier to find: Nodes and General now have their own sections, and you can pick English, Spanish or Norwegian right in Settings. The new language shows at once, without restarting. Stale-node times read as hours and days.

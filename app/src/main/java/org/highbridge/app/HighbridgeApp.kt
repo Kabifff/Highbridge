@@ -24,6 +24,7 @@ class HighbridgeApp : Application() {
         instance = this
         db = AppDatabase.build(this)
         prefs = Prefs(this)
+        org.highbridge.app.ui.AppLanguage.apply(prefs)
         radios = RadioManager(this, db.dao(), prefs)
         location = LocationScheduler(this, prefs, radios)
         power = PowerProfileManager(this, prefs).also { it.start() }

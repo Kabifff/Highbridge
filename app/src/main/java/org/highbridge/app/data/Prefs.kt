@@ -26,6 +26,8 @@ class Prefs(ctx: Context) {
     val staleMinutes = state(sp.getInt("staleMinutes", 120))
     val atakEnabled = state(sp.getBoolean("atak", false))
     val metric = state(sp.getBoolean("metric", false))
+    /** Language on Android 12 and older: "" follows the phone, otherwise "en", "es" or "nb". Android 13+ keeps it as the per-app language. */
+    val language = state(sp.getString("language", "") ?: "")
     val rnsAuto = state(sp.getBoolean("rnsAuto", true))
     val rnsTcpHosts = state(sp.getString("rnsTcp", "") ?: "")
     val lastDevices = state(sp.getStringSet("lastDevices", emptySet())!!.toSet())
@@ -137,6 +139,7 @@ class Prefs(ctx: Context) {
     fun setStaleMinutes(v: Int) { staleMinutes.value = v; save { putInt("staleMinutes", v) } }
     fun setAtak(v: Boolean) { atakEnabled.value = v; save { putBoolean("atak", v) } }
     fun setMetric(v: Boolean) { metric.value = v; save { putBoolean("metric", v) } }
+    fun setLanguage(v: String) { language.value = v; save { putString("language", v) } }
     fun setRnsAuto(v: Boolean) { rnsAuto.value = v; save { putBoolean("rnsAuto", v) } }
     fun setRnsTcpHosts(v: String) { rnsTcpHosts.value = v; save { putString("rnsTcp", v) } }
     fun setDarkMode(v: String) { darkMode.value = v; save { putString("dark", v) } }
