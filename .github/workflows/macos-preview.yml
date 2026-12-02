@@ -59,6 +59,13 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon -Phb.desktopOnly=true :desktop:test :desktop:packageDmg
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-tests-${{ matrix.arch }}
+          path: desktop/build/test-results/test/
+          if-no-files-found: warn
       - name: Collect disk image
         run: |
           mkdir -p out
@@ -73,8 +80,10 @@ jobs:
           trap 'hdiutil detach "$mount"' EXIT
           app="$mount/Highbridge.app"
           /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$app/Contents/Info.plist"
-          helper="$(find "$app" -type f -path '*/HighbridgeBle.app/Contents/MacOS/HighbridgeBle' -print -quit)"
-          test -n "$helper" && test -x "$helper"
+          helper="$app/Contents/Helpers/HighbridgeBle.app/Contents/MacOS/HighbridgeBle"
+          ls -l "$helper"
+          test -x "$helper"
+          /usr/bin/codesign --verify "$app/Contents/Helpers/HighbridgeBle.app"
           "$helper" --self-test
           hdiutil detach "$mount"
           trap - EXIT

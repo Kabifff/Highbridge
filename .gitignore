@@ -22,3 +22,5 @@ desktop/resources/windows/HighbridgeBle.exe
 # macOS Bluetooth helper build output
 desktop/resources/macos/HighbridgeBle.app/
 desktop/src/main/resources/highbridge.icns
+
+desktop/macos-ble/build/

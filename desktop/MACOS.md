@@ -25,3 +25,7 @@ The DMG is under `desktop/build/compose/binaries/main/dmg/`. Build on each archi
 - Automatic app updates are not available on macOS; Settings links to the preview builds. Reticulum and Android voice notes remain Android-only.
 
 Settings and messages: `~/Library/Application Support/Highbridge`. Map tiles and downloads: `~/Library/Caches/Highbridge`. Remove these separately only if you want to erase your data. Existing macOS development builds that used `~/.highbridge` will not be migrated automatically; back up or copy their data manually while Highbridge is closed.
+
+## Offline maps
+
+Map > Open MBTiles opens a local raster PNG/JPEG/WebP MBTiles database read-only. Standard TMS tile coordinates are supported; vector tiles are not. No network tile fallback occurs while a local map is active. Return to online maps to resume network tile downloads. The file is not copied or uploaded. Zoom to the area and zoom levels covered by the map.

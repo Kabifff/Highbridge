@@ -192,8 +192,9 @@ class BleHelper {
             if (Install.isMacOS) {
                 val relative = "HighbridgeBle.app/Contents/MacOS/HighbridgeBle"
                 return listOfNotNull(
-                    System.getProperty("compose.application.resources.dir")?.let { File(it, relative) },
-                    File("resources/macos", relative), File("desktop/resources/macos", relative),
+                    Install.exe?.parentFile?.parentFile?.let { File(it, "Helpers/$relative") },
+                    System.getProperty("compose.application.resources.dir")?.let { File(it, "../../Helpers/$relative") },
+                    File("macos-ble/build", relative), File("desktop/macos-ble/build", relative),
                 ).firstOrNull { it.isFile && it.canExecute() }
             }
             val candidates = listOfNotNull(

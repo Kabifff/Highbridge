@@ -101,20 +101,23 @@ object Tiles {
     var userAgent = "Highbridge-desktop (+https://github.com/Kabifff/Highbridge)"
     /** Saving power: use saved tiles however old they are, instead of downloading fresh ones. */
     @Volatile var keepOld = false
+    @Volatile var offline: OfflineTiles? = null
+        set(v) { field = v; synchronized(mem) { mem.clear() }; failed.clear(); version.value++ }
     @Volatile var style: TileStyle = TileStyles.ALL.first()
         set(v) { if (v != field) { field = v; synchronized(mem) { mem.clear() }; failed.clear(); version.value++ } }
 
     fun get(z: Int, x: Int, y: Int): ImageBitmap? {
         val st = style
-        if (z > st.maxZoom) return null
-        val key = (if (st.key == "osm") "" else "${st.key}/") + "$z/$x/$y"
+        val local = offline
+        if (z > (local?.maxZoom ?: st.maxZoom) || (local != null && z < local.minZoom)) return null
+        val key = if (local != null) "offline:${local.file.path}:$z/$x/$y" else (if (st.key == "osm") "" else "${st.key}/") + "$z/$x/$y"
         synchronized(mem) { mem[key] }?.let { return it }
         if ((failed[key] ?: 0) > System.currentTimeMillis() - 60_000) return null
         if (loading.add(key)) scope.launch {
             try {
                 limit.withPermit {
                     val f = File(cacheDir, "$key.png")
-                    val bytes = if (f.isFile && (keepOld || f.lastModified() > System.currentTimeMillis() - 30L * 86_400_000)) f.readBytes() else {
+                    val bytes = if (local != null) local.tile(z, x, y) ?: return@withPermit else if (f.isFile && (keepOld || f.lastModified() > System.currentTimeMillis() - 30L * 86_400_000)) f.readBytes() else {
                         val req = HttpRequest.newBuilder(URI(st.url(z, x, y)))
                             .header("User-Agent", userAgent).timeout(Duration.ofSeconds(20)).build()
                         val resp = http.send(req, HttpResponse.BodyHandlers.ofByteArray())
@@ -122,7 +125,7 @@ object Tiles {
                         else resp.body().also { f.parentFile.mkdirs(); f.writeBytes(it) }
                     }
                     val img = org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
-                    if (style == st) synchronized(mem) { mem[key] = img }
+                    if (style == st && offline === local) synchronized(mem) { mem[key] = img }
                     version.value++
                 }
             } catch (_: Exception) {
@@ -248,7 +251,7 @@ fun TileMap(
             SmallFloatingActionButton(onClick = { fitAll() }) { Icon(Icons.Default.CenterFocusStrong, "Show every node") }
         }
         Text(
-            Tiles.style.credit, fontSize = 11.sp, color = Color(0xFF333333),
+            (Tiles.offline?.credit ?: Tiles.style.credit), fontSize = 11.sp, color = Color(0xFF333333),
             modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color(0xCCFFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
