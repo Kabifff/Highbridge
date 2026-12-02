@@ -11,6 +11,9 @@
 //                 {"req":3,"cmd":"subscribe","service":"..","char":".."}   {"req":4,"cmd":"write","service":"..","char":"..","data":"<base64>"}
 //                 {"req":5,"cmd":"read","service":"..","char":".."}   {"req":6,"cmd":"disconnect"}   {"cmd":"quit"}
 // Events (out):   ready, device, scanDone, connected, notify, value, ok, error, disconnected, noadapter
+//
+// Started as "HighbridgeBle.exe --toasts <app id> [icon.png]" it shows Highbridge's Windows notifications instead
+// (see Toasts.cs).
 
 using System.Text;
 using System.Text.Json.Nodes;
@@ -42,10 +45,11 @@ internal static class Program
 
     private static void Ok(int req) => Send(new JsonObject { ["ev"] = "ok", ["req"] = req });
 
-    private static async Task<int> Main()
+    private static async Task<int> Main(string[] args)
     {
         Console.InputEncoding = new UTF8Encoding(false);
         Console.OutputEncoding = new UTF8Encoding(false);
+        if (args.Length > 0 && args[0] == "--toasts") return await Toasts.Run(args);
         Send(new JsonObject { ["ev"] = "ready", ["version"] = 1 });
         try
         {

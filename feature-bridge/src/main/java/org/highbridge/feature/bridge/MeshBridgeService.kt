@@ -127,6 +127,15 @@ class MeshBridgeService : Service() {
             .setSmallIcon(icon)
             .setContentIntent(open)
             .setOngoing(true)
+            .apply {
+                // Buttons, handled by the app's ServiceActionReceiver (named here because this module can't see it).
+                fun action(label: String, what: String, code: Int) = addAction(0, label, android.app.PendingIntent.getBroadcast(this@MeshBridgeService, code,
+                    Intent(what).setClassName(packageName, "org.highbridge.app.radio.ServiceActionReceiver"),
+                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT))
+                if (TransportRegistry.hasConnectedRadios()) action("Check in", ACTION_CHECKIN, NOTIF_ID + 1)
+                if (BridgePrefs.isEnabled(this@MeshBridgeService)) action("Turn bridge off", ACTION_BRIDGE_OFF, NOTIF_ID + 2)
+                if (TransportRegistry.hasConnectedRadios()) action("Disconnect", ACTION_DISCONNECT, NOTIF_ID + 3)
+            }
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             // Wardriving adds the location type so GPS keeps working with the screen off.
@@ -145,6 +154,9 @@ class MeshBridgeService : Service() {
 
     companion object {
         const val CHANNEL_ID = "highbridge_bridge"
+        const val ACTION_CHECKIN = "org.highbridge.action.CHECKIN"
+        const val ACTION_BRIDGE_OFF = "org.highbridge.action.BRIDGE_OFF"
+        const val ACTION_DISCONNECT = "org.highbridge.action.DISCONNECT"
         /** The running bridge, for the Bridge screen to show stats and change mode. */
         @Volatile var current: MeshBridgeEngine? = null
             private set

@@ -79,6 +79,7 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
   - GPX 1.1 tracks
   - ATAK Cursor-on-Target bridge
   - Airtime (duty-cycle) meter
+- **Notifications and shortcuts.** Tap any Highbridge notification to open the app where it belongs. The ongoing "Highbridge" notification has Check in, Turn bridge off and Disconnect buttons, and a Mesh bridge tile in Quick Settings turns the bridge on or off.
 - **Phone buttons.** Give the volume, headset and camera buttons new jobs while Highbridge is open: a Morse key (tap for a dot, hold for a dash), dot and dash paddles, back, open the map or Morse code, or a check-in or SOS that needs a deliberate hold.
 - **MeshCore settings.** Name your radio and change every companion setting: frequency and power, client repeat, position sharing, auto-add rules, telemetry sharing, Bluetooth PIN, clock, Wi-Fi, tuning, identity backup and factory reset.
 - **MeshCore admin.** Repeater login, status and remote commands, plus a visual path editor (1-, 2- and 3-byte paths).
@@ -122,7 +123,7 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Mesh ⇄ APRS gateway** for registered licensed users, and automatic station ID in Meshtastic licensed mode
 - **Back and forward** like a browser: the arrow at the top of the side bar, Alt+Left and Alt+Right (⌘[ and ⌘] on a Mac), or the mouse's side buttons. Esc closes node details and radio settings
 - **Languages**: English, Spanish and Norwegian (Bokmål)
-- **Notifications** in the Windows notification area, per chat, with quiet hours. Highbridge can keep running in the tray; right-click its tray icon to open it, jump to Chats, Map, Nodes or Radios, see unread messages, send a check-in, pause notifications, lock it, or exit
+- **Notifications** in the Windows notification area, per chat, with quiet hours. Highbridge can keep running in the tray; right-click its tray icon to open it, jump to Chats, Map, Nodes or Radios, see unread messages, send a check-in, pause notifications, lock it, or exit. Message notifications have a reply box; the taskbar button shows the unread count, and right-clicking it (or Highbridge on the Start menu) offers Open, Send check-in and Exit. Highbridge can start when you sign in to Windows, waiting in the tray. Opening it again brings back the copy that's already running
 - **APRS** over the internet (APRS-IS) or through a KISS TNC on USB or the network (Direwolf), for licensed hams
 - Light and dark themes that follow Windows. Messages and settings stay on your computer (`%APPDATA%\Highbridge`)
 
