@@ -155,6 +155,10 @@ fun MapScreen(hub: Hub, nav: Nav) {
     val radios by hub.radios.collectAsState()
     var dropPin by remember { mutableStateOf(false) }
     LaunchedEffect(settings.mapStyle) { Tiles.style = TileStyles.of(settings.mapStyle) }
+    val mapScope = rememberCoroutineScope()
+    var localMap by remember { mutableStateOf(Tiles.offline) }
+    var mapError by remember { mutableStateOf<String?>(null) }
+    var opening by remember { mutableStateOf(false) }
     val pinColor = androidx.compose.ui.graphics.Color(0xFF7B1FA2)
     val mt = protocolColor(ProtocolType.MESHTASTIC); val mc = protocolColor(ProtocolType.MESHCORE)
     val aprs = protocolColor(ProtocolType.APRS); val rns = protocolColor(ProtocolType.RETICULUM)
@@ -181,12 +185,32 @@ fun MapScreen(hub: Hub, nav: Nav) {
         }
         Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
-                Picker("Map", TileStyles.ALL.map { it.key to it.label }, settings.mapStyle) { k -> hub.store.updateSettings { it.copy(mapStyle = k) } }
+                if (localMap == null) Picker("Map", TileStyles.ALL.map { it.key to it.label }, settings.mapStyle) { k -> hub.store.updateSettings { it.copy(mapStyle = k) } }
+                else Text("Offline: " + localMap!!.label, Modifier.padding(12.dp))
+            }
+            Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
+                TextButton(enabled = !opening, onClick = {
+                    if (localMap != null) { Tiles.offline = null; localMap = null; return@TextButton }
+                    val file = java.awt.FileDialog(null as java.awt.Frame?, "Open raster MBTiles", java.awt.FileDialog.LOAD).let { dialog ->
+                        dialog.isVisible = true
+                        val selectedFile = dialog.file?.let { java.io.File(dialog.directory, it) }
+                        dialog.dispose(); selectedFile
+                    } ?: return@TextButton
+                    opening = true; mapError = null
+                    mapScope.launch {
+                        try {
+                            val opened = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { OfflineTiles.open(file) }
+                            Tiles.offline = opened; localMap = opened
+                        } catch (e: Exception) { mapError = e.message ?: "Could not open map" }
+                        finally { opening = false }
+                    }
+                }) { Text(if (opening) "Opening…" else if (localMap != null) "Return to online maps" else "Open MBTiles") }
             }
             if (radios[ProtocolType.MESHTASTIC] != null) Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
                 TextButton(onClick = { dropPin = true }) { Icon(Icons.Default.AddLocationAlt, null); Spacer(Modifier.width(6.dp)); Text("Share a pin at the center") }
             }
         }
+        mapError?.let { message -> AlertDialog(onDismissRequest = { mapError = null }, title = { Text("Offline map") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { mapError = null }) { Text("Close") } }) }
         if (dropPin) {
             Icon(Icons.Default.Add, null, Modifier.align(Alignment.Center).size(32.dp), tint = pinColor)
             DropPinDialog(hub, settings.mapLat, settings.mapLon) { dropPin = false }

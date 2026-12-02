@@ -299,6 +299,7 @@ fun AboutScreen(hub: Hub) {
             }
             SectionCard("Map data") {
                 Text("Map tiles © OpenStreetMap contributors, available under the Open Database License. The topographic style uses OpenTopoMap (CC-BY-SA).")
+                Text("Local MBTiles are read with SQLite JDBC (Apache License 2.0; SQLite itself is public domain). Use maps you have permission to use and retain their attribution.")
                 Text("USGS topo, satellite, hybrid and terrain tiles come from The National Map (U.S. Geological Survey), public domain.")
                 Text("Line-of-sight ground heights come from the Open-Meteo elevation API (CC BY 4.0), based on the Copernicus DEM. Call sign lookups use callook.info and HamDB.")
             }

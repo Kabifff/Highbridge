@@ -65,6 +65,7 @@ wire {
 
 dependencies {
     testImplementation(kotlin("test-junit"))
+    implementation("org.xerial:sqlite-jdbc:3.46.1.0") // Local raster MBTiles (Apache-2.0; SQLite public domain)
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
@@ -137,3 +138,40 @@ tasks.processResources {
 
 tasks.register("printVersion") { doLast { println(appVersion) } }
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+
+
+// Place the complete helper bundle in Contents/Helpers, preserving executable
+// modes and its embedded Info.plist. Gradle/jpackage resource copying may
+// flatten permissions; do this after the app image has been generated.
+if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
+    val helper = project.file("macos-ble/build/HighbridgeBle.app")
+    val buildMacBle by tasks.registering(Exec::class) {
+        inputs.files(fileTree("macos-ble") { include("*.swift", "*.plist", "*.sh") })
+        outputs.dir(helper)
+        commandLine("/bin/bash", project.file("macos-ble/build.sh").absolutePath)
+    }
+    tasks.matching { it.name == "run" }.configureEach { dependsOn(buildMacBle) }
+    tasks.matching { it.name == "createDistributable" }.configureEach {
+        dependsOn(buildMacBle)
+        inputs.dir(helper)
+        doLast {
+            val app = layout.buildDirectory.dir("compose/binaries/main/app/Highbridge.app").get().asFile
+            check(app.isDirectory) { "Expected app image at $app" }
+            val target = app.resolve("Contents/Helpers/HighbridgeBle.app")
+            target.parentFile.mkdirs()
+            target.deleteRecursively()
+            fun checked(vararg args: String) {
+                val process = ProcessBuilder(*args).inheritIO().start()
+                check(process.waitFor() == 0) { "Command failed: ${args.joinToString(" ")}" }
+            }
+            checked("/usr/bin/ditto", helper.absolutePath, target.absolutePath)
+            val executable = target.resolve("Contents/MacOS/HighbridgeBle")
+            checked("/bin/chmod", "755", executable.absolutePath)
+            checked("/usr/bin/codesign", "--force", "--sign", "-", target.absolutePath)
+            checked(executable.absolutePath, "--self-test")
+            // Refresh the outer ad-hoc signature after adding the helper; this
+            // is not Developer ID signing or notarization.
+            checked("/usr/bin/codesign", "--force", "--sign", "-", app.absolutePath)
+        }
+    }
+}
