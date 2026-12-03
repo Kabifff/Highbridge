@@ -92,8 +92,8 @@ jobs:
             x64) native_arch=x86_64 ;;
             *) exit 1 ;;
           esac
-          lipo -verify_arch "$native_arch" "$app/Contents/MacOS/$executable"
-          lipo -verify_arch "$native_arch" "$helper"
+          lipo "$app/Contents/MacOS/$executable" -verify_arch "$native_arch"
+          lipo "$helper" -verify_arch "$native_arch"
           /usr/bin/codesign --verify "$app/Contents/Helpers/HighbridgeBle.app"
           "$helper" --self-test
           hdiutil detach "$mount"
