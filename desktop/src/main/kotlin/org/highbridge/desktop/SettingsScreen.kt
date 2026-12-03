@@ -107,6 +107,12 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                     set { it.copy(chat = o) }
                     (hub.radio(org.highbridge.core.protocol.ProtocolType.MESHCORE) as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.let { o.applyTo(it) }
                 }, phone = false)
+                SwitchRow("Link previews and pictures", "Shows the title and picture for web links in messages, and pictures and GIFs from picture links. Needs the internet; the site sees this computer's internet address. Secure (https) links only.",
+                    s.linkPreviews) { v -> set { it.copy(linkPreviews = v) } }
+            }
+
+            SectionCard("Blocked senders", "Messages from these people are dropped and hidden, on every network.") {
+                org.highbridge.app.ui.BlockedSendersList(s.blocked) { hub.unblock(it) }
             }
 
             SectionCard("Notifications", if (Install.isMacOS) "Shown while Highbridge is running, when system notifications are supported." else "Shown in the Windows notification area while Highbridge is running.") {

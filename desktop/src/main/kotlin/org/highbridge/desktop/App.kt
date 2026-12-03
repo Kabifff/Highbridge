@@ -70,6 +70,8 @@ class Nav {
     var node by mutableStateOf<String?>(null)
     fun openChat(conv: String) { chat = conv; screen = Screen.CHATS }
     fun showOnMap(nodeKey: String) { mapFocus = nodeKey; screen = Screen.MAP }
+    /** Shows a place written in a message on the map, with a pin. */
+    fun showPoint(lat: Double, lon: Double, label: String) { org.highbridge.app.ui.MapFocus.show(lat, lon, label); mapFocus = null; screen = Screen.MAP }
 
     /** A page open inside the current screen (node details, a radio's settings), which Back closes first. */
     val hasSubPage: Boolean get() = (current == Screen.RADIOS && radioSettings != null) || (current == Screen.NODES && node != null)

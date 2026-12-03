@@ -8,7 +8,7 @@ December 2026. These public feature descriptions informed independently written 
 | [MeshMonitor packet monitor](https://meshmonitor.org/features/packet-monitor.html) | Packet capture and low-level inspection | Application event view; true raw capture is future work |
 | [Austin Mesh mapping tools](https://www.austinmesh.org/about/mesh-maps/) | MeshMapper, Malla, MeshSense, coverage and analytics | Existing offline maps, topology and GPX; future measured coverage analytics |
 | [MeshCore software directory](https://findmymesh.com/software) | Companion, Remote Terminal, MeshConsole, MeshCore Insights, Signal Tester | Existing companion tools; new diagnostics |
-| [CascadiaMesh companion clients](https://cascadiamesh.org/companion-apps/) | MeshCore Open and MeshCore One | Existing reactions and messaging; no GIF additions |
+| [CascadiaMesh companion clients](https://cascadiamesh.org/companion-apps/) | Companion messaging and radio tools | Reactions other MeshCore apps read, repeats heard, link, GIF and place previews, blocking, packet log, noise floor and repeater history charts |
 | [Awesome MeshCore](https://github.com/meshcore-ita/awesome-meshcore) | MeshCore TEAM, wardriving and field diagnostics | Existing geofences and GPS tools |
 | [RF Toolbox](https://play.google.com/store/apps/details?id=com.clkcompany.rftools) | Free and premium RF calculations | Antenna lengths, SWR, ERP/EIRP, path loss, Fresnel zone and runtime |
 | [CQ Toolworks](https://cqhamradio.com/) | Grid navigation, field logging, radio horizon, battery calculations | Grid bearing, local QSO log and ADIF, horizon/runtime |

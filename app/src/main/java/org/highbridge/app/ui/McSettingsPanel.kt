@@ -131,6 +131,7 @@ fun MeshCoreSettingsPanel(
                 s.queueLen?.let { tr("Waiting to send") to "$it" },
             ))
         }
+        NoiseFloorMonitor(mc)
     }
 
     // ---------------- You: name and identity

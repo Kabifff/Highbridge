@@ -73,7 +73,8 @@ class BleHelperTest {
         try {
             withTimeout(60_000) {
                 h.write("svc", "chr", byteArrayOf(0))
-                val got = async { h.notifications.take(5_000).toList() }
+                // Listen before asking for the burst: a shared flow doesn't keep what arrives before anyone listens.
+                val got = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { h.notifications.take(5_000).toList() }
                 val writes = async { repeat(200) { h.write("svc", "chr", byteArrayOf(it.toByte())) } }
                 h.subscribe("svc", "flood")
                 writes.await()

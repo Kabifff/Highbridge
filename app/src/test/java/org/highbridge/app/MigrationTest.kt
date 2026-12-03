@@ -42,4 +42,16 @@ class MigrationTest {
         db.execSQL("UPDATE messages SET hops = 3, pathBytes = 2")
         db.query("SELECT hops, pathBytes FROM messages").use { c -> c.moveToFirst(); assertEquals(3, c.getInt(0)); assertEquals(2, c.getInt(1)) }
     }
+
+    @Test fun v3ToV4AddsRepeatsAndKeepsMessages() {
+        helper.createDatabase("mig4.db", 3).apply {
+            execSQL("INSERT INTO messages (packetId, protocol, conversation, fromId, fromName, text, timeMs, outgoing, status, viaBridge, read, emoji, hops) " +
+                "VALUES ('mc-out-5-1', 'MESHCORE', 'MESHCORE:ch:0', 'me', 'You', 'Hello from v3', 1, 1, 1, 0, 1, 0, 2)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig4.db", 4, true, AppDatabase.MIGRATION_3_4)
+        db.query("SELECT text, hops, repeats FROM messages").use { c -> c.moveToFirst(); assertEquals("Hello from v3", c.getString(0)); assertEquals(2, c.getInt(1)); assertEquals(true, c.isNull(2)) }
+        db.execSQL("UPDATE messages SET repeats = '1|6.5|-97|1a,2b'")
+        db.query("SELECT repeats FROM messages").use { c -> c.moveToFirst(); assertEquals("1|6.5|-97|1a,2b", c.getString(0)) }
+    }
 }

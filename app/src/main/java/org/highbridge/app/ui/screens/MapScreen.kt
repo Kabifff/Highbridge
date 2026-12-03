@@ -107,6 +107,8 @@ fun MapScreen() {
     var menu by remember { mutableStateOf(false) }
     var mbtiles by remember { mutableStateOf(File(ctx.filesDir, "osmdroid").listFiles()?.firstOrNull { it.extension == "mbtiles" }) }
     val mapView = remember { MapView(ctx).apply { setMultiTouchControls(true); controller.setZoom(13.0); controller.setCenter(SAINT_PAUL); zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER) } }
+    val pinned by org.highbridge.app.ui.MapFocus.point.collectAsState()
+    LaunchedEffect(pinned) { pinned?.let { p -> mapView.controller.setZoom(15.0); mapView.controller.animateTo(GeoPoint(p.lat, p.lon)) } }
     LaunchedEffect(predicted) { predicted?.let { c -> mapView.controller.animateTo(GeoPoint(c.lat, c.lon)); mapView.zoomToBoundingBox(org.osmdroid.util.BoundingBox.fromGeoPoints(Polygon.pointsAsCircle(GeoPoint(c.lat, c.lon), c.radiusM)), true, 40) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -148,6 +150,7 @@ fun MapScreen() {
             item { FilterChip(coverage, { coverage = !coverage }, { Text(tr("My coverage")) }) }
             item { FilterChip(showRoutes, { showRoutes = !showRoutes }, { Text(tr("Traceroutes")) }) }
             if (predicted != null) item { FilterChip(true, { org.highbridge.app.pro.LinkBudget.shownOnMap.value = null }, { Text(tr("Prediction ✕")) }) }
+            if (pinned != null) item { FilterChip(true, { org.highbridge.app.ui.MapFocus.point.value = null }, { Text(tr("Place from a message") + " ✕") }) }
         }
         Box(Modifier.weight(1f).clipToBounds()) {   // osmdroid can draw outside its bounds and cover the chips above
             AndroidView({ mapView }, Modifier.fillMaxSize(), update = { mv ->
@@ -161,6 +164,10 @@ fun MapScreen() {
                 predicted?.let { c ->
                     mv.overlays += Polygon(mv).apply { points = Polygon.pointsAsCircle(GeoPoint(c.lat, c.lon), c.radiusM)
                         fillPaint.color = AColor.argb(40, 46, 160, 67); outlinePaint.color = AColor.argb(200, 46, 160, 67); outlinePaint.strokeWidth = 4f; title = c.label }
+                }
+                pinned?.let { p ->
+                    mv.overlays += Marker(mv).apply { position = GeoPoint(p.lat, p.lon); title = p.label; snippet = "%.5f, %.5f".format(p.lat, p.lon)
+                        icon = dot(StPaulMeshPalette.SchmidtBrick.toArgb(), 30); setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER) }
                 }
                 waypoints.forEach { w ->
                     mv.overlays += Marker(mv).apply {

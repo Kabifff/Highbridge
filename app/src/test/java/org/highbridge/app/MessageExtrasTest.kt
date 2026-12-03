@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kabifff and the Highbridge contributors
+package org.highbridge.app
+
+import org.highbridge.app.ui.BlockList
+import org.highbridge.app.ui.HeardCopy
+import org.highbridge.app.ui.LinkPreviews
+import org.highbridge.app.ui.MessageLocations
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MessageExtrasTest {
+    @Test fun findsPlacesInMessages() {
+        fun at(t: String) = MessageLocations.find(t)?.let { it.lat to it.lon }
+        assertEquals(44.95372 to -93.09002, at("Meet at 44.95372, -93.09002 by the river"))
+        assertEquals(44.9537 to -93.09, at("geo:44.9537,-93.09?z=15"))
+        assertEquals(44.9537 to -93.09, at("https://maps.google.com/?q=44.9537,-93.0900"))
+        assertEquals(44.9537 to -93.09, at("https://www.google.com/maps/@44.9537,-93.0900,15z"))
+        assertEquals(44.9537 to -93.09, at("https://www.openstreetmap.org/#map=15/44.9537/-93.0900"))
+        assertEquals(44.9537 to -93.09, at("Camp: 44.9537° N, 93.0900° W"))
+        listOf("Net at 19.30, 7.45 tonight", "Version 1.18, build 2", "Freq 910.525, 62.5 kHz", "0.000, 0.000", "95.12345, 10.12345", "call 651-555-0101")
+            .forEach { assertNull(it, MessageLocations.find(it)) }
+    }
+
+    @Test fun linksAndPageDetails() {
+        assertEquals(listOf("https://stpaulmesh.com/highbridge.html"), LinkPreviews.links("See https://stpaulmesh.com/highbridge.html."))
+        assertEquals(listOf("https://a.example/x", "http://b.example"), LinkPreviews.links("(https://a.example/x) and http://b.example, ok"))
+        assertTrue(LinkPreviews.isImageUrl("https://i.example/cat.GIF"))
+        assertTrue(LinkPreviews.isImageUrl("https://i.example/p.jpg?w=200"))
+        assertFalse(LinkPreviews.isImageUrl("https://i.example/page.html"))
+        val head = """<html><head><title>Fallback &amp; title</title>
+            <meta property="og:title" content="Saint Paul Mesh">
+            <meta content='Community &quot;mesh&quot; radio' name='description'>
+            <META PROPERTY="og:image" CONTENT="/img/hero.png"/></head><body><meta property="og:title" content="not this"></body>"""
+        val m = LinkPreviews.metaTags(head)
+        assertEquals("Saint Paul Mesh", m["og:title"]); assertEquals("Community \"mesh\" radio", m["description"]); assertEquals("/img/hero.png", m["og:image"])
+        assertEquals("Ö & ✓", LinkPreviews.unescape("&#214; &amp; &#x2713;"))
+    }
+
+    @Test fun previewsStayOffThisNetwork() {
+        listOf("http://example.com/", "https://127.0.0.1/", "https://192.168.1.1/admin", "https://10.0.0.5/", "https://[::1]/", "https://169.254.1.1/",
+            "https://user:pw@1.1.1.1/", "ftp://1.1.1.1/").forEach { assertFalse(it, LinkPreviews.allowed(it)) }
+        assertTrue(LinkPreviews.allowed("https://1.1.1.1/"))
+    }
+
+    @Test fun repeatsKeepOneCopyPerPath() {
+        var s: String? = null
+        s = HeardCopy.add(s, HeardCopy(listOf("1a", "2b"), 6.5f, -97, 1))
+        s = HeardCopy.add(s, HeardCopy(listOf("1a", "2b"), 7f, -90, 2))
+        s = HeardCopy.add(s, HeardCopy(listOf("3c"), -2.25f, -118, 3))
+        val list = HeardCopy.decode(s)
+        assertEquals(2, list.size)
+        assertEquals(HeardCopy(listOf("1a", "2b"), 6.5f, -97, 1), list[0])
+        assertEquals(HeardCopy(listOf("3c"), -2.25f, -118, 3), list[1])
+        assertEquals(emptyList<HeardCopy>(), HeardCopy.decode(null))
+    }
+
+    @Test fun blockListNames() {
+        assertEquals("MC · Bob", BlockList.label(BlockList.key("MESHCORE", "name:Bob")))
+        assertEquals("MT · !a1b2c3d4", BlockList.label("MESHTASTIC:!a1b2c3d4"))
+        assertEquals(setOf("MESHCORE:name:Bob"), BlockList.fromJson(BlockList.toJson(setOf("MESHCORE:name:Bob"))))
+    }
+}

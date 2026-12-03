@@ -329,12 +329,18 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         radioJobs[p] = jobs
         closer?.let { radioLinks[p] = it }
         _radios.update { it + (p to radio) }
-        (radio as? MeshCoreRadio)?.let { store.settings.value.chat.applyTo(it) }
+        (radio as? MeshCoreRadio)?.let { store.settings.value.chat.applyTo(it); it.history = nodeHistory }
         val result = radio.connect("")
         if (result.isFailure) {
             disconnect(p, byUser = false)
             throw result.exceptionOrNull()!!
         }
+        // Reactions from other MeshCore apps name messages by a hash, so hand back recent messages for them to find.
+        (radio as? MeshCoreRadio)?.rememberForReactions(store.messages.value.filterKeys { it.startsWith("MESHCORE:") }.values.flatten()
+            .filter { it.image == null && it.id.startsWith("mc-") }.sortedBy { it.timeMs }.takeLast(1500).map { m ->
+                val ch = if (m.conv.contains(":ch:")) m.conv.substringAfterLast(':').toIntOrNull() else null
+                MeshCoreRadio.Stored(m.id, ch, if (ch == null) m.conv.substringAfter("MESHCORE:dm:") else null, m.fromName, m.text, m.mine)
+            })
         log("${label(p)} connected")
         afterConnect(radio)
         if (resumeBridge && bridge == null && radio(ProtocolType.MESHTASTIC) != null && radio(ProtocolType.MESHCORE) != null) {
@@ -421,8 +427,17 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     // ---------- Messages ----------
 
+    /** Readings from repeaters, rooms and sensors over time, for the history charts. */
+    val nodeHistory by lazy { org.highbridge.protocol.meshcore.NodeHistory(java.io.File(store.dir, "node-history")) }
+    /** Repeats heard before their message was saved (a received message's copies can beat the message itself). */
+    private val earlyRepeats = object : LinkedHashMap<String, String>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 200 }
+
+    fun block(protocol: ProtocolType, fromId: String) = store.updateSettings { it.copy(blocked = it.blocked + org.highbridge.app.ui.BlockList.key(protocol.name, fromId)) }
+    fun unblock(key: String) = store.updateSettings { it.copy(blocked = it.blocked - key) }
+
     private suspend fun onPacket(radio: MeshRadio, pk: MeshPacket) {
         if (!_locked.value) packetMonitor.observe(pk)
+        if (org.highbridge.app.ui.BlockList.key(pk.protocol.name, pk.fromNodeId) in store.settings.value.blocked) return
         if (pk.payload is MeshPayload.Binary) { runCatching { media.onPacket(pk) }; return }
         val tp = pk.payload as? MeshPayload.Text ?: return
         val text = tp.body
@@ -434,7 +449,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         if (store.settings.value.aprsGateway && pk.toNodeId != null && (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE))
             scope.launch { runCatching { handleGateway(pk, text) } }
         val msg = ChatMsg(pk.packetId.ifBlank { "rx-${System.nanoTime()}" }, conv, pk.fromNodeId, name, text, pk.timestampMs, false, bridged = pk.isBridged, replyTo = tp.replyTo,
-            hops = pk.hops, pathBytes = pk.pathHashBytes)
+            hops = pk.hops, pathBytes = pk.pathHashBytes,
+            repeats = if (p == ProtocolType.MESHCORE) synchronized(earlyRepeats) { earlyRepeats.remove(pk.packetId) } else null)
         // Decide from the state after the update: a losing StateFlow CAS retry must not notify.
         packetLock.withLock {
             val wasStored = store.messages.value[conv].orEmpty().any { it.id == msg.id && it.fromId == msg.fromId }
@@ -519,6 +535,16 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                 if (s.on(kind) && !NotifySettings.quietFor(s, kind, now.hour * 60 + now.minute) && !_locked.value) notify(title, e.protocol.shortTag, "")
             }
             is RadioEvent.Airtime -> airtime.addLast(Triple(e.protocol, System.currentTimeMillis(), e.txMs))
+            is RadioEvent.Repeat -> {
+                val copy = org.highbridge.app.ui.HeardCopy(e.path, e.snr, e.rssi, e.timeMs)
+                var found = false
+                store.updateMessages { m ->
+                    found = false
+                    m.mapValues { (k, list) -> if (!k.startsWith("MESHCORE:ch:")) list else list.map {
+                        if (it.id == e.packetId) { found = true; it.copy(repeats = org.highbridge.app.ui.HeardCopy.add(it.repeats, copy)) } else it } }
+                }
+                if (!found) synchronized(earlyRepeats) { earlyRepeats[e.packetId] = org.highbridge.app.ui.HeardCopy.add(earlyRepeats[e.packetId], copy) }
+            }
             else -> {}
         }
     }

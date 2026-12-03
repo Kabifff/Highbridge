@@ -118,6 +118,7 @@ fun ToolsScreen() {
         "tracks" to ("GPX tracks" to "Record where you went and export GPX 1.1"),
         "atak" to ("ATAK bridge" to "Send node positions to ATAK as Cursor on Target"),
         "airtime" to ("Airtime meter" to "How much of the legal duty cycle you've used"),
+        "packetlog" to ("Packet log (MeshCore)" to "Every packet your radio hears, live: type, route, repeaters and signal"),
         "micron" to ("NomadNet browser" to "Read Micron pages from Reticulum nodes"),
     ).filter { it.first != "micron" || org.highbridge.app.rns.ReticulumSupport.AVAILABLE }
     LazyColumn(Modifier.fillMaxSize()) {

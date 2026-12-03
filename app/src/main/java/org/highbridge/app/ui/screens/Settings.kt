@@ -139,6 +139,21 @@ fun SettingsScreen() {
                     Column(Modifier.weight(1f)) { Text(tr("Word suggestions")); Text(tr("Suggests the next word above the message box, learned from your chats on this phone"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Switch(suggest, { p.setSuggestWords(it) })
                 }
+                val previews by p.linkPreviews.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Link previews and pictures"))
+                        Text(tr("Shows the title and picture for web links in messages, and pictures and GIFs from picture links. Needs the internet; the site sees this phone's internet address. Secure (https) links only."),
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(previews, { p.setLinkPreviews(it) })
+                }
+            }
+            HbCard {
+                Text(tr("Blocked senders"), fontWeight = FontWeight.Bold)
+                Text(tr("Messages from these people are dropped and hidden, on every network."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val blocked by p.blocked.collectAsState()
+                org.highbridge.app.ui.BlockedSendersList(blocked) { app.radios.unblock(it) }
             }
             HbCard {
                 Text(tr("Your name on the mesh"), fontWeight = FontWeight.Bold)
