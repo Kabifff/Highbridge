@@ -151,6 +151,10 @@ data class Settings(
     val linkPreviews: Boolean = false,
     /** Blocked senders, "PROTOCOL:id" (MeshCore channel senders as "MESHCORE:name:<name>"). */
     val blocked: Set<String> = emptySet(),
+    /** The bridge's channel pairs (BridgeRules.encode); blank = start from the two channels above. */
+    val bridgeRules: String = "",
+    /** Pass on private messages that start with @Name. */
+    val bridgeRelay: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("longName", longName).put("shortName", shortName).put("theme", theme).put("accent", accent)
@@ -167,6 +171,7 @@ data class Settings(
         .put("pinFailures", pinFailures).put("pinLockedUntil", pinLockedUntil)
         .put("chat", chat.toJson()).put("drafts", JSONObject(drafts)).put("repeaterPasswords", JSONObject(repeaterPasswords))
         .put("linkPreviews", linkPreviews).put("blocked", JSONArray(blocked.toList()))
+        .put("bridgeRules", bridgeRules).put("bridgeRelay", bridgeRelay)
 
     companion object {
         private fun JSONObject.strMap(key: String): Map<String, String> =
@@ -206,6 +211,7 @@ data class Settings(
                 chat = org.highbridge.app.ui.ChatOptions.fromJson(o.optString("chat", "")), drafts = o.strMap("drafts"), repeaterPasswords = o.strMap("repeaterPasswords"),
                 linkPreviews = o.optBoolean("linkPreviews", false),
                 blocked = o.optJSONArray("blocked")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() } ?: emptySet(),
+                bridgeRules = o.optString("bridgeRules", ""), bridgeRelay = o.optBoolean("bridgeRelay", false),
             )
         }
     }

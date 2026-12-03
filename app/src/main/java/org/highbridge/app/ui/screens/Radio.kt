@@ -80,7 +80,6 @@ import org.highbridge.core.protocol.ProtocolType
 import org.highbridge.core.protocol.StPaulQuickJoin
 import org.highbridge.core.protocol.link.UsbDevices
 import org.highbridge.feature.bridge.BridgeMode
-import org.highbridge.feature.bridge.BridgeModeStore
 import org.highbridge.feature.bridge.BridgePrefs
 import org.highbridge.feature.bridge.MeshBridgeService
 import java.util.Locale
@@ -279,7 +278,12 @@ fun BridgeScreen() {
     val ctx = LocalContext.current
     val radios by app.radios.radios.collectAsState()
     var enabled by remember { mutableStateOf(BridgePrefs.isEnabled(ctx)) }
-    var mode by remember { mutableStateOf(MeshBridgeService.current?.mode?.value ?: BridgeModeStore.mode) }
+    var mode by remember { mutableStateOf(MeshBridgeService.current?.mode?.value ?: org.highbridge.feature.bridge.BridgePrefs.mode(ctx)) }
+    var rules by remember { mutableStateOf(MeshBridgeService.current?.rules?.value ?: org.highbridge.feature.bridge.BridgePrefs.rules(ctx)) }
+    var relay by remember { mutableStateOf(MeshBridgeService.current?.relayDirect?.value ?: org.highbridge.feature.bridge.BridgePrefs.relay(ctx)) }
+    fun setMode(m: BridgeMode) { mode = m; org.highbridge.feature.bridge.BridgePrefs.setMode(ctx, m); MeshBridgeService.current?.setBridgeMode(m) }
+    val channelLists = radios.mapValues { (_, r) -> r.channels.collectAsState().value }
+    val licensed = org.highbridge.feature.bridge.TransportRegistry.licensed()
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(enabled) { while (true) { kotlinx.coroutines.delay(1500); tick++ } }
     val engine = remember(tick, enabled) { MeshBridgeService.current }
@@ -291,7 +295,7 @@ fun BridgeScreen() {
         BridgeMode.ALL_THREE -> setOf(ProtocolType.MESHTASTIC to ProtocolType.MESHCORE, ProtocolType.MESHCORE to ProtocolType.RETICULUM, ProtocolType.MESHTASTIC to ProtocolType.RETICULUM)
     }
     LazyColumn(Modifier.fillMaxSize()) {
-        item { HbHeader(tr("The Bridge"), tr("Carry public messages from one mesh to another")) }
+        item { HbHeader(tr("The Bridge"), tr("Carry messages from one mesh to another")) }
         item {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -301,29 +305,39 @@ fun BridgeScreen() {
                     }
                     Switch(enabled, { on ->
                         enabled = on
-                        if (on) { BridgeModeStore.mode = mode; MeshBridgeService.enableAndStart(ctx) } else MeshBridgeService.disable(ctx)
+                        if (on) { org.highbridge.feature.bridge.BridgePrefs.setMode(ctx, mode); MeshBridgeService.enableAndStart(ctx) } else MeshBridgeService.disable(ctx)
                     })
                 }
                 HbCard {
                     BridgeSpans(pairs)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         supportedProtocols.forEach { p ->
-                            Text("${p.shortTag} ${if (radios.containsKey(p)) "connected" else "offline"}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${p.shortTag} " + tr(if (radios.containsKey(p)) "connected" else "offline"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
                 SectionLabel(tr("Which networks"), Modifier.padding(0.dp))
                 supportedBridgeModes.forEach { m ->
-                    Row(Modifier.fillMaxWidth().clickable {
-                        mode = m; BridgeModeStore.mode = m; engine?.setBridgeMode(m)
-                    }, verticalAlignment = Alignment.CenterVertically) { RadioButton(mode == m, { mode = m; BridgeModeStore.mode = m; engine?.setBridgeMode(m) }); Text(m.label) }
+                    Row(Modifier.fillMaxWidth().clickable { setMode(m) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(mode == m, { setMode(m) }); Text(tr(m.label)) }
+                }
+                SectionLabel(tr("Channels to bridge"), Modifier.padding(0.dp))
+                HbCard {
+                    org.highbridge.app.ui.BridgePairsEditor(rules, channelLists, mode.activeProtocols, licensed) { r ->
+                        rules = r; org.highbridge.feature.bridge.BridgePrefs.setRules(ctx, r); MeshBridgeService.current?.updateRules(r)
+                    }
+                }
+                SectionLabel(tr("Private messages"), Modifier.padding(0.dp))
+                HbCard {
+                    org.highbridge.app.ui.BridgeRelayPanel(relay) { on ->
+                        relay = on; org.highbridge.feature.bridge.BridgePrefs.setRelay(ctx, on); MeshBridgeService.current?.setRelayDirect(on)
+                    }
                 }
                 SectionLabel(tr("Safety rules"), Modifier.padding(0.dp))
-                Text("• Direct messages are never bridged\n• Messages are tagged with where they came from, like [MC]\n• Long messages are trimmed to fit the other network (160 bytes on MeshCore)\n• Echoes are stopped so nothing loops forever", style = MaterialTheme.typography.bodyMedium)
+                org.highbridge.app.ui.BridgeSafetyNotes()
                 if (stats != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatBox("${stats.forwardedCount}", "relayed", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                    StatBox("${stats.loopsBlocked}", "echoes stopped", StPaulMeshPalette.Bronze, Modifier.weight(1f))
-                    StatBox("${stats.failedCount}", "failed to send", StPaulMeshPalette.Danger, Modifier.weight(1f))
+                    StatBox("${stats.forwardedCount}", tr("passed on"), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                    StatBox("${stats.loopsBlocked}", tr("echoes stopped"), StPaulMeshPalette.Bronze, Modifier.weight(1f))
+                    StatBox("${stats.failedCount}", tr("not sent"), StPaulMeshPalette.Danger, Modifier.weight(1f))
                 }
                 stats?.lastEvent?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
