@@ -237,8 +237,11 @@ fun ChatScreen(conversation: String) {
         nodes.filter { it.protocol == ProtocolType.MESHCORE.name && it.id.length >= 2 && !it.id.startsWith("name:") }.associate { it.id.lowercase() to it.longName.ifBlank { it.shortName } }
     }
     val nameOfHop: (String) -> String? = { h -> repeaterNames.entries.firstOrNull { it.key.startsWith(h.lowercase()) }?.value }
-    val reactions = remember(msgs) { msgs.filter { it.emoji && it.replyTo != null }.groupBy { it.replyTo!! } }
-    val byPacket = remember(msgs) { msgs.associateBy { it.packetId } }
+    // Quotes and reactions come only from people who aren't blocked.
+    val byPacket = remember(msgs, blocked) {
+        org.highbridge.app.ui.BlockList.quotable(msgs, blocked, { it.packetId }) { if (it.outgoing) null else org.highbridge.app.ui.BlockList.key(it.protocol, it.fromId) }
+    }
+    val reactions = remember(byPacket) { byPacket.values.filter { it.emoji && it.replyTo != null }.groupBy { it.replyTo!! } }
     var recording by remember { mutableStateOf(false) }
     var morseOn by remember { mutableStateOf(false) }
     // Morse from the phone's buttons (Settings › Phone buttons) opens the Morse key and types into this chat.

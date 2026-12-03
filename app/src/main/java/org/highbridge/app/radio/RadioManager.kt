@@ -15,7 +15,6 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.hoho.android.usbserial.driver.UsbSerialDriver
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -326,7 +325,10 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     val tcpHosts = java.util.concurrent.ConcurrentHashMap<ProtocolType, String>()
 
     private suspend fun attach(radio: MeshRadio): Result<Unit> {
-        val r = radio.connect("")
+        jobs.remove(radio.protocol)?.forEach { it.cancel() } // collectors of a radio that dropped
+        // Listen first: a MeshCore radio hands over its waiting messages while it connects.
+        val attached = RadioAttach.connect(radio, scope, ::onPacket, ::onEvent)
+        val r = attached.result
         if (r.isFailure) return r
         if (radio is MeshCoreRadio && prefs.mcRegion.value.isNotBlank()) scope.launch { radio.setRegionScope(prefs.mcRegion.value) }
         // "Join Saint Paul Mesh" tapped before this radio was connected: finish it now.
@@ -350,10 +352,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                     m.fromName, m.text, m.outgoing)
             }) } }
         }
-        jobs.remove(radio.protocol)?.forEach { it.cancel() } // collectors of a radio that dropped
-        jobs[radio.protocol] = listOf(
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { runCatching { onPacket(it) } } },
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.events.collect { runCatching { onEvent(it) } } },
+        jobs[radio.protocol] = attached.jobs + listOf(
             scope.launch {
                 radio.connectionState.collect { s ->
                     if (s is ConnectionState.Error || s is ConnectionState.Disconnected) {

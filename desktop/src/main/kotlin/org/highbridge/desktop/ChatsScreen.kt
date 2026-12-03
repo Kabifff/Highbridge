@@ -156,6 +156,10 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
         nodes.filterKeys { it.startsWith("MESHCORE:") && !it.startsWith("MESHCORE:name:") }.map { (k, n) -> k.substringAfter("MESHCORE:").lowercase() to n.longName.ifBlank { n.shortName } }.toMap()
     }
     val nameOfHop: (String) -> String? = { h -> repeaterNames.entries.firstOrNull { it.key.startsWith(h.lowercase()) }?.value }
+    // A reply to a blocked sender's message shows "Reply to an earlier message", never their name or words.
+    val quotable = remember(list, blocked) {
+        org.highbridge.app.ui.BlockList.quotable(list, blocked, { it.id }) { if (it.mine) null else org.highbridge.app.ui.BlockList.key(conv.substringBefore(':'), it.fromId) }
+    }
     val shownList = remember(list, search, blocked) {
         val visible = list.filter { it.mine || org.highbridge.app.ui.BlockList.key(conv.substringBefore(':'), it.fromId) !in blocked }
         if (search.isBlank()) visible else visible.filter { m -> search.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.all { w -> m.text.lowercase().contains(w) || m.fromName.lowercase().contains(w) } }
@@ -244,7 +248,7 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
                     contentPadding = PaddingValues(vertical = 12.dp)) {
                     items(shownList, key = { it.id + it.timeMs }) { m ->
                         val canTrace = !m.mine && m.fromId.isNotBlank() && (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE)
-                        Bubble(m, conv.contains(":ch:"), m.replyTo?.let { r -> list.firstOrNull { it.id == r } }, canSend = radio != null,
+                        Bubble(m, conv.contains(":ch:"), m.replyTo?.let { quotable[it] }, canSend = radio != null,
                             route = if (m.mine) null else opts.routeNote(m.hops, m.pathBytes),
                             quickEmoji = (settings.recentEmoji + REACTIONS).distinct().take(6),
                             onReply = { replyTo = m },

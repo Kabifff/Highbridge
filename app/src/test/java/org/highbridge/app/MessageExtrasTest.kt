@@ -63,4 +63,24 @@ class MessageExtrasTest {
         assertEquals("MT · !a1b2c3d4", BlockList.label("MESHTASTIC:!a1b2c3d4"))
         assertEquals(setOf("MESHCORE:name:Bob"), BlockList.fromJson(BlockList.toJson(setOf("MESHCORE:name:Bob"))))
     }
+
+    private data class Msg(val id: String, val from: String, val text: String, val mine: Boolean = false, val replyTo: String? = null, val emoji: Boolean = false)
+
+    @Test fun quotesNeverShowBlockedSenders() {
+        val blocked = setOf(BlockList.key("MESHCORE", "name:Mallory"))
+        val msgs = listOf(
+            Msg("1", "name:Mallory", "Something nasty"),
+            Msg("2", "name:Ann", "Ignore that", replyTo = "1"),
+            Msg("3", "name:Ann", "Lunch at noon?"),
+            Msg("4", "name:Bob", "Sure", replyTo = "3"),
+            Msg("5", "me", "Count me in", mine = true, replyTo = "2"),
+            Msg("6", "name:Mallory", "👎", replyTo = "3", emoji = true),
+            Msg("7", "name:Bob", "👍", replyTo = "3", emoji = true))
+        val q = BlockList.quotable(msgs, blocked, { it.id }) { if (it.mine) null else BlockList.key("MESHCORE", it.from) }
+        assertNull("a reply to a blocked sender quotes nothing of theirs", msgs[1].replyTo?.let { q[it] })
+        assertEquals("Lunch at noon?", msgs[3].replyTo?.let { q[it] }?.text)
+        assertEquals("your own messages are always quotable", setOf("1", "2", "3", "4", "5", "6", "7") - setOf("1", "6"), q.keys)
+        assertEquals("only reactions from people you haven't blocked", listOf("👍"), q.values.filter { it.emoji && it.replyTo == "3" }.map { it.text })
+        assertEquals("nobody blocked: everything", msgs.size, BlockList.quotable(msgs, emptySet(), { it.id }) { BlockList.key("MESHCORE", it.from) }.size)
+    }
 }

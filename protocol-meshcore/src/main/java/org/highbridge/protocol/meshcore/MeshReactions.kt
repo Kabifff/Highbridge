@@ -205,12 +205,15 @@ class ReactionIndex(private val capacity: Int = 4000, private val waitMs: Long =
 
     @Synchronized fun target(packetId: String): Target? = byPacket[packetId]
 
-    /** The message [r] points at in [scope], newest copy first. */
+    /**
+     * The message [r] points at in [scope], newest copy first. When the reaction names whose message it is, only that
+     * person's message (or one whose author isn't known) counts: room hashes come from the text alone, so two people's
+     * identical posts share one, and the reaction must not land on the wrong one while the right one is still on its way.
+     */
     @Synchronized fun find(scope: String, r: MeshReactions.Parsed): Target? {
         val inScope = targets.asReversed().asSequence().filter { it.scope == scope }
         return when (r) {
             is MeshReactions.Parsed.Hashed -> inScope.firstOrNull { it.hash == r.hash && senderMatches(it, r.targetSender) }
-                ?: inScope.firstOrNull { it.hash == r.hash }
             is MeshReactions.Parsed.Short -> inScope.take(400).firstOrNull {
                 MeshReactions.shortHash(it.timestamp, if (it.kind == MeshReactions.Kind.CHANNEL) it.sender else null, it.text) == r.hash16
             }
@@ -227,13 +230,19 @@ class ReactionIndex(private val capacity: Int = 4000, private val waitMs: Long =
         else t.sender == s
     }
 
-    /** False the second time the same person sends the same emoji for the same message (relays repeat them). */
+    /**
+     * False the second time the same person sends the same emoji for the same message (relays repeat them). [key]
+     * names the message; for a hashed reaction use [hashedKey], which keeps identical posts by different authors apart.
+     */
     @Synchronized fun firstTime(scope: String, key: String, reactor: String, emoji: String): Boolean {
         val k = "$scope|$key|$reactor|$emoji"
         if (!seen.add(k)) return false
         while (seen.size > 4000) seen.remove(seen.first())
         return true
     }
+
+    /** The [firstTime] key of a hashed reaction: its hash and whose message it names (rooms share hashes across authors). */
+    fun hashedKey(r: MeshReactions.Parsed.Hashed): String = r.hash + "|" + r.targetSender?.lowercase().orEmpty()
 
     @Synchronized fun wait(w: Waiting<*>) {
         val now = w.atMs

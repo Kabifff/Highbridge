@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withTimeout
 import org.highbridge.core.protocol.MeshPayload
 import org.highbridge.core.protocol.RadioEvent
@@ -30,7 +32,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** A companion that also takes sends, hands out queued messages, and has a keyed channel in slot 1. */
-class MessagingCompanion : FakeCompanion() {
+open class MessagingCompanion : FakeCompanion() {
     val secret = ByteArray(16) { (0x30 + it).toByte() }
     val queue = ArrayDeque<ByteArray>()
     val sentChannel = mutableListOf<Pair<Int, String>>()
@@ -156,6 +158,107 @@ class McReactionsTest {
             fw.arrive(fw.channelMessage(0, 1_764_000_400, "Fay: @[Ann]😂\n" + MeshReactions.hash("Hello mesh", 1_764_000_000)))
             assertEquals(msg.packetId, (again.await().payload as MeshPayload.Text).replyTo)
             mc2.disconnect()
+        }
+    }
+
+    @Test fun indexKeepsIdenticalRoomPostsApart() {
+        val ix = ReactionIndex()
+        val alice = ReactionIndex.Target("a", Kind.ROOM, "room:r", "a1a1a1a1", "OK", 0)
+        val bob = ReactionIndex.Target("b", Kind.ROOM, "room:r", "b2b2b2b2", "OK", 0)
+        val toAlice = Parsed.Hashed("👍", alice.hash, "a1a1a1a1")
+        val toBob = Parsed.Hashed("👍", bob.hash, "b2b2b2b2")
+        assertEquals("same text, same room hash", alice.hash, bob.hash)
+        ix.add(bob)
+        assertNull("Alice's post hasn't come yet: don't settle for Bob's", ix.find("room:r", toAlice))
+        ix.add(alice)
+        assertEquals(alice, ix.find("room:r", toAlice)); assertEquals(bob, ix.find("room:r", toBob))
+        assertTrue(ix.firstTime("room:r", ix.hashedKey(toAlice), "c3c3c3c3", "👍"))
+        assertTrue("the same emoji to the other author's post is a different reaction", ix.firstTime("room:r", ix.hashedKey(toBob), "c3c3c3c3", "👍"))
+        assertTrue("a relayed copy is still a repeat", !ix.firstTime("room:r", ix.hashedKey(toBob), "c3c3c3c3", "👍"))
+    }
+
+    @Test fun reactionsThatBeatTheRestoreStillLandOnce() = runBlocking {
+        withTimeout(30_000) {
+            val fw = MessagingCompanion()
+            val bob = ByteArray(32) { 0x55 }
+            val room = ByteArray(32) { 0x66 }
+            fw.contacts += FakeCompanion.C(bob, 1, 0, 0xFF, ByteArray(64), "Bob")
+            fw.contacts += FakeCompanion.C(room, 3, 0, 0xFF, ByteArray(64), "Club")
+            val chHash = MeshReactions.hash("Hello mesh", 1_764_000_000)
+            val dmHash = MeshReactions.hash("Coffee?", 1_764_000_300)
+            val roomHash = MeshReactions.untimedHash("Meeting moved")
+            // A channel, a private and a room reaction wait in the radio, to messages the app stored before a restart.
+            fw.queue.addLast(fw.channelMessage(0, 1_764_000_090, "Cy: @[Ann]👍\n$chHash"))
+            fw.queue.addLast(fw.directMessage(bob, 1_764_000_330, "☕\n$dmHash"))
+            fw.queue.addLast(fw.directMessage(room, 1_764_000_500, "@[1a1a1a1a]🎉\n$roomHash", author = byteArrayOf(0x2b, 0x2b, 0x2b, 0x2b)))
+            val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+            val got = java.util.concurrent.CopyOnWriteArrayList<org.highbridge.core.protocol.MeshPacket>()
+            val mc = MeshCoreRadio(MeshCoreLink(fw, false))
+            // Listening from the start, as the app does: the three come in while connecting and wait for their messages.
+            assertTrue(org.highbridge.app.radio.RadioAttach.connect(mc, scope, { got += it }, {}).result.isSuccess)
+            delay(300)
+            assertEquals("nothing shows before its message is known", 0, got.size)
+            assertEquals(3, mc.reactions.waitingCount())
+
+            val stored = listOf(
+                MeshCoreRadio.Stored("mc-0-1764000000-${"Ann".hashCode()}", 0, null, "Ann", "Hello mesh", false),
+                MeshCoreRadio.Stored("mc-${MC.hex(bob, 6)}-1764000300-", null, MC.hex(bob, 6), "Bob", "Coffee?", false),
+                MeshCoreRadio.Stored("mc-${MC.hex(room, 6)}-1764000400-1a1a1a1a", null, MC.hex(room, 6), "Ann · Club", "Meeting moved", false))
+            mc.rememberForReactions(stored)
+            withTimeout(5_000) { while (got.size < 3) delay(20) }
+            val byTarget = got.associate { (it.payload as MeshPayload.Text).replyTo to (it.payload as MeshPayload.Text).body }
+            assertEquals(mapOf(stored[0].packetId to "👍", stored[1].packetId to "☕", stored[2].packetId to "🎉"), byTarget)
+            assertTrue("reactions never show as messages", got.all { (it.payload as MeshPayload.Text).emoji })
+            assertEquals(0, mc.reactions.waitingCount())
+
+            // Restoring again, or a relay repeating a reaction, adds nothing.
+            mc.rememberForReactions(stored)
+            fw.arrive(fw.channelMessage(0, 1_764_000_090, "Cy: @[Ann]👍\n$chHash"))
+            delay(400)
+            assertEquals(3, got.size)
+
+            // The other order still works: stored first, then a new reaction.
+            fw.arrive(fw.channelMessage(0, 1_764_000_600, "Dee: @[Ann]❤️\n$chHash"))
+            withTimeout(5_000) { while (got.size < 4) delay(20) }
+            assertEquals(stored[0].packetId, (got.last().payload as MeshPayload.Text).replyTo)
+            mc.disconnect(); scope.cancel()
+        }
+    }
+
+    @Test fun roomReactionsFindTheRightAuthor() = runBlocking {
+        withTimeout(30_000) {
+            val fw = MessagingCompanion()
+            val room = ByteArray(32) { 0x66 }
+            val alice = byteArrayOf(0xa1.toByte(), 0xa1.toByte(), 0xa1.toByte(), 0xa1.toByte())
+            val bob = byteArrayOf(0xb2.toByte(), 0xb2.toByte(), 0xb2.toByte(), 0xb2.toByte())
+            val charlie = byteArrayOf(0x3c, 0x3c, 0x3c, 0x3c)
+            fw.contacts += FakeCompanion.C(room, 3, 0, 0xFF, ByteArray(64), "Club")
+            val mc = MeshCoreRadio(MeshCoreLink(fw, false))
+            assertTrue(mc.connect("fake").isSuccess)
+            val got = java.util.concurrent.CopyOnWriteArrayList<org.highbridge.core.protocol.MeshPacket>()
+            val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { mc.incomingPackets.collect { got += it } }
+            val ok = MeshReactions.untimedHash("OK")
+            suspend fun until(n: Int) { withTimeout(5_000) { while (got.size < n) delay(20) } }
+
+            // Bob's "OK" is here; Charlie's 👍 to Alice's "OK" beats Alice's post, so it waits instead of landing on Bob's.
+            fw.arrive(fw.directMessage(room, 1_764_000_010, "OK", author = bob)); until(1)
+            fw.arrive(fw.directMessage(room, 1_764_000_020, "@[a1a1a1a1]👍\n$ok", author = charlie))
+            delay(300)
+            assertEquals(1, got.size)
+            fw.arrive(fw.directMessage(room, 1_764_000_005, "OK", author = alice)); until(3)
+            val aliceOk = got.first { it.packetId.endsWith("a1a1a1a1") && !(it.payload as MeshPayload.Text).emoji }
+            val bobOk = got.first { it.packetId.endsWith("b2b2b2b2") && !(it.payload as MeshPayload.Text).emoji }
+            assertEquals(aliceOk.packetId, (got[2].payload as MeshPayload.Text).replyTo)
+
+            // The same 👍 from Charlie to Bob's "OK" is its own reaction, and a relayed copy of it is dropped.
+            fw.arrive(fw.directMessage(room, 1_764_000_030, "@[b2b2b2b2]👍\n$ok", author = charlie)); until(4)
+            assertEquals(bobOk.packetId, (got[3].payload as MeshPayload.Text).replyTo)
+            fw.arrive(fw.directMessage(room, 1_764_000_030, "@[b2b2b2b2]👍\n$ok", author = charlie))
+            delay(400)
+            assertEquals(4, got.size)
+            assertEquals(2, got.count { (it.payload as MeshPayload.Text).emoji })
+            mc.disconnect(); scope.cancel()
         }
     }
 
