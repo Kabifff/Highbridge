@@ -82,11 +82,12 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                     onSkip = { hub.updater.skip(it) },
                     anyNetworkLabel = tr("Also download on metered connections (phone hotspots, capped plans)"),
                     manualInstall = Install.isMacOS,
-                    installNote = tr(if (Install.isMacOS) "Highbridge downloads the disk image for your Mac and checks its SHA-256. Quit Highbridge and install it manually. Your messages and settings are kept separately." else if (Install.portable) "Highbridge closes, replaces its program files and starts again. No administrator permission is needed."
+                    onOpenDownloaded = { hub.updater.openDownloaded() },
+                    installNote = tr(if (Install.isMacOS) "Highbridge downloads the disk image for your Mac, checks its SHA-256 and opens it. Quit Highbridge, then drag the new Highbridge into Applications. macOS asks you to allow the new version once, as it did the first time. Your messages and settings are kept separately." else if (Install.portable) "Highbridge closes, replaces its program files and starts again. No administrator permission is needed."
                         else "Highbridge closes, Windows asks for administrator permission to install, and Highbridge starts again. While saving power on battery, automatic updates wait for wall power."))
             }
 
-            if (Install.isMacOS) SectionCard("macOS downloads", "Install new macOS builds manually. Your messages and settings are stored separately.") {
+            if (Install.isMacOS) SectionCard("Mac downloads", "You can also download Highbridge for Mac from stpaulmesh.com or GitHub.") {
                 LinkText("Download the newest Mac version", "https://stpaulmesh.com/highbridge#mac")
                 LinkText("Highbridge releases", AppInfo.REPO + "/releases")
             }
