@@ -139,7 +139,30 @@ jobs:
           - { runner: macos-15-intel, arch: x64, file: Highbridge-macos-intel.dmg }
     runs-on: ${{ matrix.runner }}
     steps:
+      # A manual backfill must build the requested release tag, not dispatch-branch HEAD.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.macos_for_tag != '' && format('refs/tags/{0}', inputs.macos_for_tag) || github.sha }}
+          persist-credentials: false
+      - name: Record source and verify runner architecture
+        env:
+          ARCH: ${{ matrix.arch }}
+          EXPECTED_TAG: ${{ inputs.macos_for_tag || github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          case "$ARCH:$(uname -m)" in
+            arm64:arm64|x64:x86_64) ;;
+            *) echo "Unexpected runner architecture"; exit 1 ;;
+          esac
+          if [ -n "$EXPECTED_TAG" ]; then
+            expected="$(git rev-parse --verify "refs/tags/$EXPECTED_TAG^{commit}" 2>/dev/null || true)"
+            if [ -z "$expected" ]; then
+              git fetch --no-tags origin "refs/tags/$EXPECTED_TAG:refs/tags/$EXPECTED_TAG"
+              expected="$(git rev-parse --verify "refs/tags/$EXPECTED_TAG^{commit}")"
+            fi
+            test "$(git rev-parse HEAD)" = "$expected"
+          fi
+          echo "Built from $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21", architecture: "${{ matrix.arch }}" }
       - name: App icon
@@ -175,6 +198,15 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$app/Contents/Info.plist"
           helper="$app/Contents/Helpers/HighbridgeBle.app/Contents/MacOS/HighbridgeBle"
           test -x "$helper"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          test -x "$app/Contents/MacOS/$executable"
+          case "${{ matrix.arch }}" in
+            arm64) native_arch=arm64 ;;
+            x64) native_arch=x86_64 ;;
+            *) exit 1 ;;
+          esac
+          lipo "$app/Contents/MacOS/$executable" -verify_arch "$native_arch"
+          lipo "$helper" -verify_arch "$native_arch"
           /usr/bin/codesign --verify "$app/Contents/Helpers/HighbridgeBle.app"
           "$helper" --self-test
       - uses: actions/upload-artifact@v4
@@ -184,7 +216,8 @@ jobs:
         env:
           GH_TOKEN: "${{ github.token }}"
           TAG: "${{ github.event.release.tag_name || inputs.macos_for_tag }}"
-        run: gh release upload "$TAG" "out/${{ matrix.file }}" --clobber
+        # Do not silently replace a Mac binary already distributed to testers.
+        run: gh release upload "$TAG" "out/${{ matrix.file }}"
 
   # SHA-256 checksums of every file in the release, once all of them are attached: SHA256SUMS.txt in the
   # release, and a table at the end of the release notes. stpaulmesh.com/highbridge shows them too.
@@ -193,15 +226,46 @@ jobs:
     if: (github.event_name == 'release' || inputs.macos_for_tag != '') && !cancelled()
     runs-on: ubuntu-latest
     steps:
+      # A release needs its Android and Windows builds; a Mac backfill needs its Mac builds. While the Mac app is
+      # a preview, a failed Mac build in a normal release doesn't hold back checksums for everyone else: the Mac
+      # files are left out, and the run is marked with a warning so the Mac build can be fixed and backfilled.
+      - name: Require the builds this run is for
+        env:
+          BACKFILL: ${{ inputs.macos_for_tag }}
+          ANDROID_RESULT: ${{ needs.build.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          MAC_RESULT: ${{ needs.macos.result }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BACKFILL" ]; then
+            test "$MAC_RESULT" = success || { echo "::error::The Mac builds didn't succeed ($MAC_RESULT)"; exit 1; }
+          else
+            test "$ANDROID_RESULT" = success || { echo "::error::The Android build didn't succeed ($ANDROID_RESULT)"; exit 1; }
+            test "$WINDOWS_RESULT" = success || { echo "::error::The Windows build didn't succeed ($WINDOWS_RESULT)"; exit 1; }
+            if [ "$MAC_RESULT" != success ]; then
+              echo "::warning::The Mac builds didn't succeed ($MAC_RESULT). Checksums cover the Android and Windows files; fix the Mac build and add the Mac files with the macos_for_tag backfill."
+            fi
+          fi
       - name: Checksums
         env:
           GH_TOKEN: "${{ github.token }}"
           TAG: "${{ github.event.release.tag_name || inputs.macos_for_tag }}"
           REPO: "${{ github.repository }}"
+          MAC_RESULT: ${{ needs.macos.result }}
         run: |
+          set -euo pipefail
           mkdir dl && cd dl
           gh release download "$TAG" -R "$REPO"
           rm -f SHA256SUMS.txt
+          required="Highbridge-full.apk Highbridge-lite.apk Highbridge-windows-setup.exe Highbridge-windows.msi HighbridgePortable.paf.exe Highbridge-portable.zip"
+          # The Mac files must be there whenever the Mac builds succeeded (always for a backfill).
+          if [ "$MAC_RESULT" = success ]; then required="$required Highbridge-macos-apple-silicon.dmg Highbridge-macos-intel.dmg"; fi
+          for file in $required; do
+            if [ ! -s "$file" ]; then
+              echo "::error::Missing or empty release asset: $file"
+              exit 1
+            fi
+          done
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release upload "$TAG" SHA256SUMS.txt --clobber -R "$REPO"

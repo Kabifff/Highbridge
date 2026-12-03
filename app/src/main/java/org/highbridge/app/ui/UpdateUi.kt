@@ -43,27 +43,34 @@ fun UpdatePanel(
     onSkip: (String) -> Unit,
     anyNetworkLabel: String,
     installNote: String,
+    manualInstall: Boolean = false,
+    /** For [manualInstall]: opens the downloaded, verified installer again (the Mac's disk image). */
+    onOpenDownloaded: (() -> Unit)? = null,
 ) {
     var confirm by remember { mutableStateOf<AppUpdater.Release?>(null) }
     var rememberChoice by remember { mutableStateOf(settings.installWithoutAsking) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(tr("This version") + ": $currentVersion")
         when (state) {
-            is UpdateState.NotHere -> { Text(state.message, fontSize = 13.sp); return@Column }
+            is UpdateState.NotHere -> { Text(tr(state.message), fontSize = 13.sp); return@Column }
             UpdateState.Checking -> Text(tr("Checking GitHub…"))
             is UpdateState.UpToDate -> Text(tr("You have the newest version."), color = MaterialTheme.colorScheme.primary)
             is UpdateState.Available -> Text(tr("Version") + " ${state.release.version} " + tr("is available."), fontWeight = FontWeight.SemiBold)
             is UpdateState.Downloading -> { Text(tr("Downloading version") + " ${state.release.version}…"); LinearProgressIndicator(progress = { state.progress }, Modifier.fillMaxWidth()) }
             is UpdateState.Ready -> Text(tr("Version") + " ${state.release.version} " + tr("is downloaded and its checksum matches."), fontWeight = FontWeight.SemiBold)
             is UpdateState.Installing -> Text(tr("Installing version") + " ${state.release.version}…")
-            is UpdateState.Failed -> Text(state.message, color = MaterialTheme.colorScheme.error)
+            is UpdateState.Failed -> Text(tr(state.message), color = MaterialTheme.colorScheme.error)
             UpdateState.Idle -> {}
         }
         WrapRow {
             OutlinedButton(onClick = onCheck, enabled = state !is UpdateState.Checking && state !is UpdateState.Downloading && state !is UpdateState.Installing) { Text(tr("Check for updates")) }
             val rel = (state as? UpdateState.Available)?.release ?: (state as? UpdateState.Ready)?.release
-            if (rel != null) {
-                Button(onClick = { if (settings.installWithoutAsking) onInstall(true) else confirm = rel }) { Text(tr("Download and install")) }
+            if (rel != null && manualInstall && state is UpdateState.Ready && onOpenDownloaded != null) {
+                // Already downloaded and checked: open it again rather than downloading it twice.
+                Button(onClick = onOpenDownloaded) { Text(tr("Open disk image")) }
+                TextButton(onClick = { onSkip(rel.version) }) { Text(tr("Skip this version")) }
+            } else if (rel != null) {
+                Button(onClick = { if (!manualInstall && settings.installWithoutAsking) onInstall(true) else confirm = rel }) { Text(tr(if (manualInstall) "Download" else "Download and install")) }
                 TextButton(onClick = { onSkip(rel.version) }) { Text(tr("Skip this version")) }
             }
         }
@@ -77,22 +84,24 @@ fun UpdatePanel(
                 AppUpdater.INTERVALS.forEach { h -> FilterChip(settings.intervalHours == h, { onSettings(settings.copy(intervalHours = h)) }, label = { Text(tr(AppUpdater.intervalLabel(h))) }) }
             }
         }
-        Check(anyNetworkLabel, settings.anyNetwork) { onSettings(settings.copy(anyNetwork = it)) }
-        Check(tr("Download and install updates without asking me each time"), settings.installWithoutAsking) { onSettings(settings.copy(installWithoutAsking = it)) }
-        Check(tr("Delete the downloaded installer and the old version's leftovers after updating"), settings.cleanUp) { onSettings(settings.copy(cleanUp = it)) }
+        if (!manualInstall) {
+            Check(anyNetworkLabel, settings.anyNetwork) { onSettings(settings.copy(anyNetwork = it)) }
+            Check(tr("Download and install updates without asking me each time"), settings.installWithoutAsking) { onSettings(settings.copy(installWithoutAsking = it)) }
+            Check(tr("Delete the downloaded installer and the old version's leftovers after updating"), settings.cleanUp) { onSettings(settings.copy(cleanUp = it)) }
+        }
         Text(installNote, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     confirm?.let { rel ->
         AlertDialog(onDismissRequest = { confirm = null },
-            title = { Text(tr("Install version") + " ${rel.version}?") },
+            title = { Text(tr(if (manualInstall) "Download" else "Install version") + " ${rel.version}?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(rel.notes.lineSequence().filter { it.isNotBlank() }.take(12).joinToString("\n").ifBlank { tr("See the release notes on GitHub.") }, fontSize = 13.sp)
-                    Check(tr("Remember my choice: install future updates without asking"), rememberChoice) { rememberChoice = it }
+                    if (!manualInstall) Check(tr("Remember my choice: install future updates without asking"), rememberChoice) { rememberChoice = it }
                     Text(installNote, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            confirmButton = { TextButton(onClick = { confirm = null; onInstall(rememberChoice) }) { Text(tr("Install")) } },
+            confirmButton = { TextButton(onClick = { confirm = null; onInstall(!manualInstall && rememberChoice) }) { Text(tr(if (manualInstall) "Download" else "Install")) } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text(tr("Not now")) } })
     }
 }
