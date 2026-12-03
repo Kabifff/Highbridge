@@ -234,47 +234,40 @@ fun BridgeScreen(hub: Hub) {
     val modes = listOf(org.highbridge.feature.bridge.BridgeMode.MESHTASTIC_MESHCORE,
         org.highbridge.feature.bridge.BridgeMode.MESHTASTIC_RETICULUM, org.highbridge.feature.bridge.BridgeMode.MESHCORE_RETICULUM)
     var mode by remember { mutableStateOf(stats.activeMode.takeIf { it in modes } ?: modes.first()) }
-    var rnsIndex by remember { mutableStateOf(-1) }
     var consent by remember { mutableStateOf(false) }
     val activeMode = if (stats.isRunning) stats.activeMode else mode
-    val mt = radios[ProtocolType.MESHTASTIC]
-    val mc = radios[ProtocolType.MESHCORE]
-    val rns = radios[ProtocolType.RETICULUM]
-    val mtChannels = mt?.channels?.collectAsState()?.value.orEmpty()
-    val mcChannels = mc?.channels?.collectAsState()?.value.orEmpty()
-    val rnsChannels = rns?.channels?.collectAsState()?.value.orEmpty()
+    val channelLists = radios.filterKeys { it != ProtocolType.APRS }.mapValues { (_, r) -> r.channels.collectAsState().value }
+    val rules = remember(s.bridgeRules, s.bridgeChannelMt, s.bridgeChannelMc) { hub.bridgeRules() }
     val useRns = ProtocolType.RETICULUM in activeMode.activeProtocols
-    val ready = activeMode.activeProtocols.all { radios[it] != null } &&
-        (!useRns || (consent && rnsChannels.any { it.index == rnsIndex } &&
-        (ProtocolType.MESHTASTIC !in activeMode.activeProtocols || mtChannels.any { it.index == s.bridgeChannelMt }) &&
-        (ProtocolType.MESHCORE !in activeMode.activeProtocols || mcChannels.any { it.index == s.bridgeChannelMc })))
+    val ready = activeMode.activeProtocols.all { radios[it] != null } && (!useRns || consent)
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle("Bridge", "Pass channel messages between two mesh networks. Direct messages are never forwarded.")
+        ScreenTitle("Bridge", "Pass messages between two mesh networks: any channels you pair up, and private messages people ask to have passed on.")
         ScrollPage {
-            SectionCard("Radios") {
-                activeMode.activeProtocols.forEach { p -> Text((if (radios[p] != null) "✓ " else "✗ ") + Hub.label(p)) }
+            SectionCard("Networks") {
+                if (stats.isRunning) Text(tr("Running:") + " " + tr(activeMode.label))
+                else Picker("Networks", modes.map { it to tr(it.label) }, mode) { mode = it; consent = false }
+                activeMode.activeProtocols.forEach { p -> RawText((if (radios[p] != null) "✓ " else "✗ ") + tr(Hub.label(p)) + " · " + tr(if (radios[p] != null) "connected" else "offline")) }
             }
-            SectionCard("Channels to join together") {
-                if (stats.isRunning) Text("Running: " + activeMode.label)
-                else {
-                    Picker("Networks", modes.map { it to it.label }, mode) { mode = it; consent = false }
-                    if (ProtocolType.MESHTASTIC in mode.activeProtocols) Picker("Meshtastic", mtChannels.map { it.index to "${it.index}: ${it.name}" }.ifEmpty { listOf(s.bridgeChannelMt to "Channel ${s.bridgeChannelMt}") }, s.bridgeChannelMt) { v -> hub.store.updateSettings { it.copy(bridgeChannelMt = v) }; consent = false }
-                    if (ProtocolType.MESHCORE in mode.activeProtocols) Picker("MeshCore", mcChannels.map { it.index to "${it.index}: ${it.name}" }.ifEmpty { listOf(s.bridgeChannelMc to "Channel ${s.bridgeChannelMc}") }, s.bridgeChannelMc) { v -> hub.store.updateSettings { it.copy(bridgeChannelMc = v) }; consent = false }
-                    if (useRns) {
-                        Picker("Reticulum group", listOf(-1 to "Select a group") + rnsChannels.map { it.index to it.name }, rnsIndex) { rnsIndex = it; consent = false }
-                        Text("Experimental text-only bridge. Group messages are copied to the other selected network and may become readable by its members. Join a dedicated group on Radios first.")
-                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(consent, { consent = it }); Text("I have permission to forward messages between these channels.") }
-                    }
+            SectionCard("Channels to bridge") {
+                org.highbridge.app.ui.BridgePairsEditor(rules, channelLists, activeMode.activeProtocols, hub.licensedNetworks()) { hub.setBridgeRules(it) }
+            }
+            SectionCard("Private messages") {
+                org.highbridge.app.ui.BridgeRelayPanel(s.bridgeRelay) { hub.setBridgeRelay(it) }
+            }
+            SectionCard("Safety rules") {
+                org.highbridge.app.ui.BridgeSafetyNotes()
+                if (useRns && !stats.isRunning) {
+                    Text("Reticulum bridging is experimental and text only. Group messages are copied to the other network and become readable by its members.")
+                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(consent, { consent = it }); Text("I have permission to forward messages between these channels.") }
                 }
-                Text("Bridged messages include a sender tag. Loop detection suppresses echoes.", style = MaterialTheme.typography.bodySmall)
-                if (stats.isRunning) Button(onClick = { hub.stopBridge(); consent = false }) { Text("Stop the bridge") }
-                else Button(onClick = { error = hub.startBridge(mode, rnsIndex) }, enabled = ready) { Text("Start the bridge") }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
             SectionCard("Status") {
                 Text(if (stats.isRunning) "Running" else "Stopped", fontWeight = FontWeight.SemiBold)
-                Text("Passed along: ${stats.forwardedCount} · Echoes stopped: ${stats.loopsBlocked} · Failed: ${stats.failedCount}")
-                Text(stats.lastEvent, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Passed on: %d · Echoes stopped: %d · Not sent: %d").format(stats.forwardedCount, stats.loopsBlocked, stats.failedCount))
+                RawText(stats.lastEvent, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (stats.isRunning) Button(onClick = { hub.stopBridge(); consent = false }) { Text("Stop the bridge") }
+                else Button(onClick = { error = hub.startBridge(mode) }, enabled = ready) { Text("Start the bridge") }
+                error?.let { RawText(tr(it), color = MaterialTheme.colorScheme.error) }
             }
         }
     }

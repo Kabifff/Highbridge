@@ -157,6 +157,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         TransportRegistry.provider = { _radios.value - ProtocolType.APRS }
         TransportRegistry.hasConnectedRadios = { (_radios.value - ProtocolType.APRS).isNotEmpty() }
         TransportRegistry.reconnect = { reconnectRemembered() }
+        TransportRegistry.licensed = { if ((_radios.value[ProtocolType.MESHTASTIC] as? org.highbridge.protocol.meshtastic.MeshtasticRadio)?.isLicensed == true) setOf(ProtocolType.MESHTASTIC) else emptySet() }
         createNotificationChannels()
         scope.launch {
             media.completed.collect { m -> runCatching { onMediaComplete(m) }.onFailure { e ->

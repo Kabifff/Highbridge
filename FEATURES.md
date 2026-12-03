@@ -136,6 +136,7 @@ There is also a Windows app with most of these features (everything that doesn't
 
 ## Only in Highbridge
 
-Bridge between Meshtastic and MeshCore (and Reticulum), wardriving with a live public coverage
+Bridge between Meshtastic and MeshCore (and Reticulum): any number of channel pairs, private ones
+included, and private messages passed on with @Name; wardriving with a live public coverage
 map on stpaulmesh.com, airtime limits per region, Reticulum/LXMF and NomadNet pages (full edition),
 Morse keyer, check-in and SOS, power profiles, duress PIN.

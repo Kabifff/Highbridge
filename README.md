@@ -1,6 +1,6 @@
 # Highbridge
 
-**One bridge for every mesh.** Highbridge is an app for off-grid LoRa mesh radios, for Android phones and Windows computers, with an experimental macOS desktop build. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge public channels between them.
+**One bridge for every mesh.** Highbridge is an app for off-grid LoRa mesh radios, for Android phones and Windows computers, with an experimental macOS desktop build. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge channels and private messages between them.
 
 It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood to the West Side bluffs. It's made in Saint Paul and works with any LoRa band in the world.
 
@@ -55,7 +55,7 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
   - All 27 Meshtastic regions, each with its legal power limit and airtime limit
   - MeshCore presets checked against each country's band
   - RNode settings kept inside your region's band
-- **Bridge.** Carries public channel messages between any two networks, or all three. It runs in the background and survives reboots. It never bridges direct messages, stops echoes, tags each message with where it came from, and trims messages to fit the other network.
+- **Bridge.** Carries messages between any two networks, or all three. Pair up as many channels as you like, private ones included (Highbridge suggests pairs whose names match, and a private channel only ever pairs with another private one). Optionally it passes on private messages that start with @Name to that person on the other network. It runs in the background and survives reboots, stops echoes, tags each message with where it came from, and trims messages to fit the other network. Messages stay encrypted on the air on both sides; the device running the bridge reads them as it passes them on.
 - **Photos and voice notes over LoRa.**
   - Photos are compressed to WebP.
   - Voice uses Codec2 at 700C, 1200 or 1300 bps.
@@ -112,7 +112,7 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Connect** Meshtastic and MeshCore radios with USB (it works out which firmware is on the port), Bluetooth (with PIN pairing) or Wi-Fi, several at once
 - **Chats** for every channel and private chat, with delivery checkmarks, word suggestions and a byte counter
 - **Nodes** list with signal, battery, hops and distance, and a **map** (OpenStreetMap) of every node that shares its position
-- **Bridge** a Meshtastic channel to a MeshCore channel
+- **Bridge** Meshtastic and MeshCore (or either with Reticulum): any channels you pair up, private ones included, and private messages that start with @Name
 - **Join Saint Paul Mesh** in one click: adds the local channels and radio settings
 - **Channels**: join a channel from a Meshtastic or MeshCore link, or by name and key, create a private channel with a random key, and share any channel as a link or QR code
 - **WhisperOS**: radios running WhisperOS connect like MeshCore companions over USB or Bluetooth and show as WhisperOS; MeshCore releases aren't offered as updates for them

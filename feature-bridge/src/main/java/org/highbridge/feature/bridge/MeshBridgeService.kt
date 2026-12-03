@@ -34,6 +34,8 @@ object TransportRegistry {
     @Volatile var hasConnectedRadios: () -> Boolean = { false }
     /** Lets the service ask the app to reconnect remembered radios after a reboot. */
     @Volatile var reconnect: (suspend () -> Unit)? = null
+    /** Networks whose radio is in licensed (ham) mode, where private channels must never be bridged. */
+    @Volatile var licensed: () -> Set<ProtocolType> = { emptySet() }
 }
 
 /** Remembers the chosen bridge mode between restarts. */
@@ -43,8 +45,17 @@ object BridgeModeStore {
 
 object BridgePrefs {
     private const val FILE = "bridge"
-    fun isEnabled(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("enabled", false)
-    fun setEnabled(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("enabled", on).apply()
+    private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    fun isEnabled(ctx: Context) = sp(ctx).getBoolean("enabled", false)
+    fun setEnabled(ctx: Context, on: Boolean) = sp(ctx).edit().putBoolean("enabled", on).apply()
+    /** Which networks, kept across restarts (the service may start on its own after a reboot). */
+    fun mode(ctx: Context): BridgeMode = runCatching { BridgeMode.valueOf(sp(ctx).getString("mode", null) ?: "") }.getOrNull() ?: BridgeModeStore.mode
+    fun setMode(ctx: Context, m: BridgeMode) { BridgeModeStore.mode = m; sp(ctx).edit().putString("mode", m.name).apply() }
+    /** The channel pairs; [BridgeRules.defaults] until the person changes them. */
+    fun rules(ctx: Context): List<BridgeRule> = BridgeRules.decode(sp(ctx).getString("rules", null)) ?: BridgeRules.defaults()
+    fun setRules(ctx: Context, r: List<BridgeRule>) = sp(ctx).edit().putString("rules", BridgeRules.encode(r)).apply()
+    fun relay(ctx: Context) = sp(ctx).getBoolean("relay", false)
+    fun setRelay(ctx: Context, on: Boolean) = sp(ctx).edit().putBoolean("relay", on).apply()
 }
 
 class MeshBridgeService : Service() {
@@ -90,12 +101,15 @@ class MeshBridgeService : Service() {
     @Synchronized
     fun startBridge(transports: Map<ProtocolType, MeshTransport>) {
         val old = engine
-        val mode = old?.mode?.value ?: BridgeModeStore.mode
-        val rules = old?.rules?.value
+        val mode = old?.mode?.value ?: BridgePrefs.mode(this)
+        val rules = old?.rules?.value ?: BridgePrefs.rules(this)
+        val relay = old?.relayDirect?.value ?: BridgePrefs.relay(this)
         old?.stop()
         engine = MeshBridgeEngine(transports, serviceScope).also { e ->
             e.setBridgeMode(mode)
-            rules?.let { e.updateRules(it) }
+            e.updateRules(rules)
+            e.setRelayDirect(relay)
+            e.licensed = { TransportRegistry.licensed() }
             e.start()
         }
         current = engine

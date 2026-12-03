@@ -704,6 +704,15 @@ object DesktopText {
         "Not sent" to "No enviado",
         "Start Highbridge when I sign in to Windows" to "Iniciar Highbridge al iniciar sesión en Windows",
         "It waits in the tray, so messages arrive without opening the window. Windows lists it under Settings › Apps › Startup." to "Espera en la bandeja, así los mensajes llegan sin abrir la ventana. Windows lo muestra en Configuración › Aplicaciones › Inicio.",
+        "Pass messages between two mesh networks: any channels you pair up, and private messages people ask to have passed on." to "Pasa mensajes entre dos redes de malla: los canales que emparejes y los mensajes privados que la gente pida reenviar.",
+        "Networks" to "Redes",
+        "Running:" to "Funcionando:",
+        "Reticulum bridging is experimental and text only. Group messages are copied to the other network and become readable by its members." to "El puente con Reticulum es experimental y solo de texto. Los mensajes del grupo se copian a la otra red y sus miembros pueden leerlos.",
+        "I have permission to forward messages between these channels." to "Tengo permiso para reenviar mensajes entre estos canales.",
+        "Passed on: %d · Echoes stopped: %d · Not sent: %d" to "Reenviados: %d · Ecos detenidos: %d · No enviados: %d",
+        "Connect both networks first" to "Conecta primero las dos redes",
+        "Pair at least one channel on each network, or turn on passing on private messages" to "Empareja al menos un canal en cada red, o enciende el reenvío de mensajes privados",
+        "Choose two networks for this preview" to "Elige dos redes para esta versión preliminar",
     )
     val nb: Map<String, String> = hashMapOf(
         "Language" to "Språk",
@@ -1402,5 +1411,14 @@ object DesktopText {
         "Not sent" to "Ikke sendt",
         "Start Highbridge when I sign in to Windows" to "Start Highbridge når jeg logger på Windows",
         "It waits in the tray, so messages arrive without opening the window. Windows lists it under Settings › Apps › Startup." to "Den venter i systemstatusfeltet, så meldinger kommer uten at vinduet åpnes. Windows viser den under Innstillinger › Apper › Oppstart.",
+        "Pass messages between two mesh networks: any channels you pair up, and private messages people ask to have passed on." to "Send meldinger mellom to mesh-nettverk: kanalene du parer, og private meldinger folk ber om å få sendt videre.",
+        "Networks" to "Nettverk",
+        "Running:" to "Kjører:",
+        "Reticulum bridging is experimental and text only. Group messages are copied to the other network and become readable by its members." to "Bro til Reticulum er eksperimentell og bare tekst. Gruppemeldinger kopieres til det andre nettverket og kan leses av medlemmene der.",
+        "I have permission to forward messages between these channels." to "Jeg har lov til å sende meldinger videre mellom disse kanalene.",
+        "Passed on: %d · Echoes stopped: %d · Not sent: %d" to "Sendt videre: %d · Ekko stoppet: %d · Ikke sendt: %d",
+        "Connect both networks first" to "Koble til begge nettverkene først",
+        "Pair at least one channel on each network, or turn on passing on private messages" to "Par minst én kanal på hvert nettverk, eller slå på videresending av private meldinger",
+        "Choose two networks for this preview" to "Velg to nettverk for denne forhåndsversjonen",
     )
 }

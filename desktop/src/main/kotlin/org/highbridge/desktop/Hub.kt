@@ -946,28 +946,42 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     // ---------- Bridge ----------
 
-    fun startBridge(mode: BridgeMode = BridgeMode.MESHTASTIC_MESHCORE, rnsChannel: Int? = null): String? {
+    /** The bridge's channel pairs as saved, or the old single pair (the two chosen channels) for settings from before pairs. */
+    fun bridgeRules(): List<BridgeRule> = org.highbridge.feature.bridge.BridgeRules.decode(store.settings.value.bridgeRules)
+        ?: store.settings.value.let { s -> listOf(BridgeRule(org.highbridge.feature.bridge.BridgeRules.id(ProtocolType.MESHTASTIC, s.bridgeChannelMt, ProtocolType.MESHCORE, s.bridgeChannelMc),
+            ProtocolType.MESHTASTIC, s.bridgeChannelMt, ProtocolType.MESHCORE, s.bridgeChannelMc)) }
+
+    /** Saves the pairs and, while the bridge runs, uses them straight away. */
+    fun setBridgeRules(rules: List<BridgeRule>) {
+        store.updateSettings { it.copy(bridgeRules = org.highbridge.feature.bridge.BridgeRules.encode(rules)) }
+        bridge?.updateRules(engineRules(rules))
+    }
+
+    fun setBridgeRelay(on: Boolean) { store.updateSettings { it.copy(bridgeRelay = on) }; bridge?.setRelayDirect(on) }
+
+    /** Networks whose radio is in licensed (ham) mode, where private channels are never bridged. */
+    fun licensedNetworks(): Set<ProtocolType> =
+        if ((radio(ProtocolType.MESHTASTIC) as? org.highbridge.protocol.meshtastic.MeshtasticRadio)?.isLicensed == true) setOf(ProtocolType.MESHTASTIC) else emptySet()
+
+    /** Photos and voice go only between Meshtastic and MeshCore. */
+    private fun engineRules(rules: List<BridgeRule>) = rules.map { r -> if (r.protocolA == ProtocolType.RETICULUM || r.protocolB == ProtocolType.RETICULUM) r.copy(forwardMedia = false) else r }
+
+    fun startBridge(mode: BridgeMode = BridgeMode.MESHTASTIC_MESHCORE): String? {
         if (mode == BridgeMode.ALL_THREE) return "Choose two networks for this preview"
         val selected = mode.activeProtocols.associateWith { radio(it) ?: return "Connect a ${label(it)} radio first" }
-        val s = store.settings.value
-        val indices = mapOf(ProtocolType.MESHTASTIC to s.bridgeChannelMt, ProtocolType.MESHCORE to s.bridgeChannelMc,
-            ProtocolType.RETICULUM to (rnsChannel ?: -1))
-        val (a,b) = when (mode) {
-            BridgeMode.MESHTASTIC_MESHCORE -> ProtocolType.MESHTASTIC to ProtocolType.MESHCORE
-            BridgeMode.MESHTASTIC_RETICULUM -> ProtocolType.MESHTASTIC to ProtocolType.RETICULUM
-            BridgeMode.MESHCORE_RETICULUM -> ProtocolType.MESHCORE to ProtocolType.RETICULUM
-            else -> return "Choose two networks"
-        }
-        if (mode != BridgeMode.MESHTASTIC_MESHCORE && selected.any { (p,r) ->
-                r.connectionState.value !is ConnectionState.Connected || r.channels.value.none { it.index == indices.getValue(p) } })
-            return "Connect both networks and select an existing channel/group on each"
+        if (selected.values.any { it.connectionState.value !is ConnectionState.Connected }) return "Connect both networks first"
+        val rules = bridgeRules()
+        val usable = rules.filter { r -> r.enabled && r.protocolA in mode.activeProtocols && r.protocolB in mode.activeProtocols &&
+            selected.getValue(r.protocolA).channels.value.any { it.index == r.channelA } && selected.getValue(r.protocolB).channels.value.any { it.index == r.channelB } }
+        if (usable.isEmpty() && !store.settings.value.bridgeRelay) return "Pair at least one channel on each network, or turn on passing on private messages"
         stopBridge()
         resumeBridge = false
         activeBridgeMode = mode
         val engine = MeshBridgeEngine(selected, scope)
         engine.setBridgeMode(mode)
-        engine.updateRules(listOf(BridgeRule("desktop-pair", a, indices.getValue(a), b, indices.getValue(b),
-            forwardMedia = mode == BridgeMode.MESHTASTIC_MESHCORE)))
+        engine.updateRules(engineRules(rules))
+        engine.setRelayDirect(store.settings.value.bridgeRelay)
+        engine.licensed = { licensedNetworks() }
         engine.start()
         bridge = engine
         bridgeJob = scope.launch { engine.stats.collect { _bridgeStats.value = it } }
