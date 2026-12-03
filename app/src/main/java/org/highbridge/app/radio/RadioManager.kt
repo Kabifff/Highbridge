@@ -687,8 +687,8 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     // ------------------------------------------------------------------ Join Saint Paul Mesh
 
     /**
-     * Sets up for the local mesh: US band, Meshtastic Medium Fast with the West7th channel, MeshCore USA/Canada
-     * with the West Seventh channel. Radios not connected yet are set up as soon as they connect.
+     * Sets up for the local mesh: US band, Meshtastic Medium Fast with the West7th and StPaul channels, MeshCore USA/Canada
+     * with the West Seventh and St Paul channels. Radios not connected yet are set up as soon as they connect.
      * Returns one line per step: (done, what happened).
      */
     suspend fun joinSaintPaul(): List<Pair<Boolean, String>> {
@@ -709,19 +709,25 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         when (p) {
             ProtocolType.MESHTASTIC -> {
                 val mt = meshtastic ?: return listOf(false to "Meshtastic radio not connected")
-                out += applyChannel(StPaulQuickJoin.meshtasticChannel()).fold({ true to "Meshtastic: West7th channel added (slot ${it.slotIndex})" }, { false to "Meshtastic channel: ${it.message}" })
+                out += StPaulQuickJoin.meshtasticChannels().map { placeStPaulChannel(mt, it, "Meshtastic") }
                 val q = StPaulQuickJoin.meshtastic
                 out += if (mt.usesLoRa(q.region.code, q.preset.code)) true to "Meshtastic: already on US · Medium Fast"
                 else mt.applyLoRa(q).fold({ true to "Meshtastic: set to US · Medium Fast (the radio restarts)" }, { false to "Meshtastic settings: ${it.message}" })
             }
             ProtocolType.MESHCORE -> {
                 val mc = meshcore ?: return listOf(false to "MeshCore radio not connected")
-                out += applyChannel(StPaulQuickJoin.meshCoreChannel()).fold({ true to "MeshCore: West Seventh channel added (slot ${it.slotIndex})" }, { false to "MeshCore channel: ${it.message}" })
+                out += StPaulQuickJoin.meshCoreChannels().map { placeStPaulChannel(mc, it, "MeshCore") }
                 out += mc.applyPreset(StPaulQuickJoin.meshCore, 22).fold({ true to "MeshCore: set to the USA preset" }, { false to "MeshCore settings: ${it.message}" })
             }
             else -> {}
         }
         return out
+    }
+
+    /** Adds one local channel unless the radio already has a channel by that name, so joining twice adds nothing twice. */
+    private suspend fun placeStPaulChannel(radio: MeshRadio, c: EncryptedChannel, label: String): Pair<Boolean, String> {
+        radio.channels.value.firstOrNull { it.name == c.name }?.let { return true to "$label: ${c.name} channel already on the radio (slot ${it.index})" }
+        return applyChannel(c).fold({ true to "$label: ${c.name} channel added (slot ${it.slotIndex})" }, { false to "$label: ${c.name} channel: ${it.message}" })
     }
 
     // ------------------------------------------------------------------ APRS gateway and station ID

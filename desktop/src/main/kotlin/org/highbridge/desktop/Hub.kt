@@ -852,20 +852,20 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             .ifEmpty { listOf(false to "Connect a radio first") }
     }
 
-    /** Adds the Saint Paul channel and the local radio settings, channel first (a settings change can restart the radio). */
+    /** Adds the Saint Paul channels and the local radio settings, channels first (a settings change can restart the radio). */
     suspend fun joinSaintPaul(): List<Pair<Boolean, String>> {
         val out = mutableListOf<Pair<Boolean, String>>()
         val mt = radio(ProtocolType.MESHTASTIC) as? MeshtasticRadio
         val mc = radio(ProtocolType.MESHCORE) as? MeshCoreRadio
         if (mt == null && mc == null) return listOf(false to "Connect a Meshtastic or MeshCore radio first")
         if (mt != null) {
-            out += placeChannel(mt, StPaulQuickJoin.meshtasticChannel(), "Meshtastic", "West7th")
+            out += StPaulQuickJoin.meshtasticChannels().map { placeChannel(mt, it, "Meshtastic", it.name) }
             val q = StPaulQuickJoin.meshtastic
             out += if (mt.usesLoRa(q.region.code, q.preset.code)) true to "Meshtastic: already on US · Medium Fast"
             else mt.applyLoRa(q).fold({ true to "Meshtastic: set to US · Medium Fast (the radio restarts)" }, { false to "Meshtastic settings: ${it.message}" })
         }
         if (mc != null) {
-            out += placeChannel(mc, StPaulQuickJoin.meshCoreChannel(), "MeshCore", "West Seventh")
+            out += StPaulQuickJoin.meshCoreChannels().map { placeChannel(mc, it, "MeshCore", it.name) }
             out += mc.applyPreset(StPaulQuickJoin.meshCore, 22).fold({ true to "MeshCore: set to the USA preset" }, { false to "MeshCore settings: ${it.message}" })
         }
         return out

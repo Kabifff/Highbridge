@@ -63,11 +63,11 @@ fun WelcomeScreen() {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             OutlinedButton(onClick = {
-                // Saves the local setup; each radio gets it (band, preset and the local channel) as soon as it connects.
+                // Saves the local setup; each radio gets it (band, preset and the local channels) as soon as it connects.
                 scope.launch {
                     app.radios.joinSaintPaul()
                     org.highbridge.app.ui.Haptics.confirm(ctx)
-                    ctx.toast(long = true, message = "Saint Paul Mesh settings saved. Connect a radio and they'll be applied, with the local channel added.")
+                    ctx.toast(long = true, message = "Saint Paul Mesh settings saved. Connect a radio and they'll be applied, with the local channels added.")
                     app.prefs.setOnboarded(true)
                     nav.navigate("chats") { popUpTo("welcome") { inclusive = true } }; nav.navigate("connect")
                 }

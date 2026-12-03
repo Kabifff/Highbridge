@@ -56,7 +56,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
 
             var joinResult by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
             var joining by remember { mutableStateOf(false) }
-            SectionCard("Join Saint Paul Mesh", "Adds the local channels (Meshtastic \"West7th\", MeshCore \"West Seventh\") and the radio settings used around Saint Paul: US, Medium Fast for Meshtastic and USA for MeshCore.") {
+            SectionCard("Join Saint Paul Mesh", "Adds the local channels (Meshtastic \"West7th\" and \"StPaul\", MeshCore \"West Seventh\" and \"St Paul\") and the radio settings used around Saint Paul: US, Medium Fast for Meshtastic and USA for MeshCore.") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { joining = true; scope.launch { joinResult = hub.joinSaintPaul(); joining = false } }, enabled = !joining) { Text("Join") }
                     if (joining) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)

@@ -330,11 +330,15 @@ fun everything() = runBlocking {
         aprsGw.meshKeyFor("N0CALL-7") == "MESHTASTIC:!abcd")
 
     // Saint Paul Mesh local channels match the ones published on stpaulmesh.com
-    val west7th = org.highbridge.core.protocol.StPaulQuickJoin.meshtasticChannel()
+    val (west7th, stPaulMt) = org.highbridge.core.protocol.StPaulQuickJoin.meshtasticChannels()
     val urlPsk = java.util.Base64.getUrlDecoder().decode("CisSIIjOOla7v4k2ESZuDWskknSHhazkzxIJR4xOQJt7KofsGgdXZXN0N3Ro").copyOfRange(4, 36)
     check("West7th channel key matches the site's channel link", west7th.name == "West7th" && west7th.rawKeyBytes().contentEquals(urlPsk))
-    val west7 = org.highbridge.core.protocol.StPaulQuickJoin.meshCoreChannel()
+    val stPaulPsk = java.util.Base64.getUrlDecoder().decode("Ci4SIPudm7dA8ihUUWewJ3gePzKYF080TQALIR-qGmamynTXGgZTdFBhdWwoATAB").copyOfRange(4, 36)
+    check("StPaul channel key matches the site's channel link", stPaulMt.name == "StPaul" && stPaulMt.rawKeyBytes().contentEquals(stPaulPsk))
+    val (west7, stPaulMc) = org.highbridge.core.protocol.StPaulQuickJoin.meshCoreChannels()
     check("West Seventh MeshCore secret is 16 bytes", west7.name == "West Seventh" && west7.rawKeyBytes().size == 16 && west7.rawKeyBytes()[0] == 0x56.toByte())
+    check("St Paul MeshCore secret matches the site", stPaulMc.name == "St Paul" && stPaulMc.rawKeyBytes().size == 16 &&
+        stPaulMc.rawKeyBytes().joinToString("") { "%02x".format(it) } == "38c409b78d876636ded00d0fd99a9a90")
 
     // 0.6.0: ringtones, rangefinder, line of sight, automations
     val beep = Rtttl.parse("Beep:d=8,o=6,b=120:a,p,a")
