@@ -30,18 +30,29 @@ data class MeshtasticLoRaConfig(
     val effectiveTxPowerDbm: Int get() = if (txPowerDbm == 0) 0 else minOf(txPowerDbm, region.powerLimitDbm)
 }
 
-/** One-tap Saint Paul quick-join settings (MSPMesh / West7th use Medium Fast). */
+/** One-tap Saint Paul quick-join settings (MSPMesh, West7th and StPaul use Medium Fast). */
 object StPaulQuickJoin {
     val meshtastic = MeshtasticLoRaConfig(region = MeshtasticRegion.US, preset = MeshtasticModemPreset.MEDIUM_FAST, hopLimit = 3)
     val meshCore: MeshCoreRadioPreset = MeshCorePresets.ALL.first { it.name == "USA" }
 
-    // The local channels published on stpaulmesh.com (Meshtastic "West7th", MeshCore "West Seventh").
+    // The local channels published on stpaulmesh.com: Meshtastic "West7th" and "StPaul", MeshCore "West Seventh" and "St Paul".
     private fun hexToB64Url(hex: String) = java.util.Base64.getUrlEncoder().withoutPadding()
         .encodeToString(ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() })
-    fun meshtasticChannel() = EncryptedChannel(protocol = ProtocolType.MESHTASTIC, slotIndex = EncryptedChannel.AUTO_SLOT, name = "West7th",
-        keyBase64Url = hexToB64Url("88ce3a56bbbf893611266e0d6b2492748785ace4cf1209478c4e409b7b2a87ec"))
-    fun meshCoreChannel() = EncryptedChannel(protocol = ProtocolType.MESHCORE, slotIndex = EncryptedChannel.AUTO_SLOT, name = "West Seventh",
-        keyBase64Url = hexToB64Url("56c32ef69e219934286ef2982c2db0fb"))
+    private fun mt(name: String, hex: String) = EncryptedChannel(protocol = ProtocolType.MESHTASTIC, slotIndex = EncryptedChannel.AUTO_SLOT, name = name, keyBase64Url = hexToB64Url(hex))
+    private fun mc(name: String, hex: String) = EncryptedChannel(protocol = ProtocolType.MESHCORE, slotIndex = EncryptedChannel.AUTO_SLOT, name = name, keyBase64Url = hexToB64Url(hex))
+    fun meshtasticChannels(): List<EncryptedChannel> = listOf(
+        mt("West7th", "88ce3a56bbbf893611266e0d6b2492748785ace4cf1209478c4e409b7b2a87ec"),
+        mt("StPaul", "fb9d9bb740f228545167b027781e3f3298174f344d000b211faa1a66a6ca74d7"),
+    )
+    fun meshCoreChannels(): List<EncryptedChannel> = listOf(
+        mc("West Seventh", "56c32ef69e219934286ef2982c2db0fb"),
+        mc("St Paul", "38c409b78d876636ded00d0fd99a9a90"),
+    )
+    fun channels(p: ProtocolType): List<EncryptedChannel> = when (p) {
+        ProtocolType.MESHTASTIC -> meshtasticChannels()
+        ProtocolType.MESHCORE -> meshCoreChannels()
+        else -> emptyList()
+    }
 }
 
 data class MeshCoreRadioConfig(

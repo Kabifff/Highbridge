@@ -1,0 +1,1 @@
+Bridge any channels you like, private ones too: a private channel only pairs with another private one, so nothing private gets published. Pass on private messages between networks by starting them with @Name. Join Saint Paul Mesh now adds the StPaul (Meshtastic) and St Paul (MeshCore) channels too.
