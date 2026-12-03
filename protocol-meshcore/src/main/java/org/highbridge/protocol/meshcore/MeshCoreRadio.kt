@@ -310,8 +310,7 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     /** Passes an ordinary message on, remembers it for reactions, and delivers any reactions that were waiting for it. */
     private suspend fun deliver(p: MeshPacket, t: ReactionIndex.Target) {
         _incoming.emit(p)
-        reactions.add(t)
-        for (w in reactions.claim(t)) @Suppress("UNCHECKED_CAST") (w.payload as? (String, String) -> MeshPacket)?.let { _incoming.emit(it(w.reaction.emoji, t.packetId)) }
+        index(t)
     }
 
     /**
@@ -321,7 +320,7 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     private suspend fun onReaction(text: String, kind: MeshReactions.Kind, scope: String, reactor: String, made: (String, String) -> MeshPacket): Boolean {
         val r = MeshReactions.parse(text, kind) ?: return false
         val target = reactions.find(scope, r)
-        val key = when (r) { is MeshReactions.Parsed.Hashed -> r.hash; else -> target?.packetId ?: text }
+        val key = when (r) { is MeshReactions.Parsed.Hashed -> reactions.hashedKey(r); else -> target?.packetId ?: text }
         if (!reactions.firstTime(scope, key, reactor, r.emoji)) return true
         when {
             target != null -> _incoming.emit(made(r.emoji, target.packetId))
@@ -333,9 +332,11 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     /**
      * Messages the app already has, so reactions to them still find them after a restart. Ids carry the send
      * time ("mc-<slot or contact>-<time>-…", or "mc-out-<time>-…" for this app's own); others are skipped.
+     * Reactions that arrived first (the radio hands over its waiting messages while connecting, often before the app
+     * has read its history) are delivered here, once each, as soon as their message is known.
      */
     data class Stored(val packetId: String, val channel: Int?, val contactId: String?, val fromName: String, val text: String, val outgoing: Boolean)
-    fun rememberForReactions(messages: List<Stored>) {
+    suspend fun rememberForReactions(messages: List<Stored>) {
         val me = _self.value
         for (m in messages) {
             val parts = m.packetId.split('-')
@@ -343,15 +344,21 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
             val ts = parts[2].toLongOrNull()?.toInt() ?: continue
             if (m.channel != null) {
                 val sender = if (m.outgoing) me?.name ?: continue else m.fromName
-                reactions.add(ReactionIndex.Target(m.packetId, MeshReactions.Kind.CHANNEL, "ch:${m.channel}", sender, m.text, ts))
+                index(ReactionIndex.Target(m.packetId, MeshReactions.Kind.CHANNEL, "ch:${m.channel}", sender, m.text, ts))
             } else {
                 val c = m.contactId ?: continue
                 val room = _contacts.value[c]?.isRoom == true || (!m.outgoing && parts.size >= 4 && parts[3].length == 8)
                 val author = if (!room) null else if (m.outgoing) me?.publicKey?.let { MC.hex(it, 4) } else parts.getOrNull(3)?.takeIf { it.length == 8 }
-                reactions.add(ReactionIndex.Target(m.packetId, if (room) MeshReactions.Kind.ROOM else MeshReactions.Kind.DIRECT,
+                index(ReactionIndex.Target(m.packetId, if (room) MeshReactions.Kind.ROOM else MeshReactions.Kind.DIRECT,
                     (if (room) "room:" else "dm:") + c, author, m.text, ts))
             }
         }
+    }
+
+    /** Remembers a message for reactions and hands over, once each, the reactions that were waiting for it. */
+    private suspend fun index(t: ReactionIndex.Target) {
+        reactions.add(t)
+        for (w in reactions.claim(t)) @Suppress("UNCHECKED_CAST") (w.payload as? (String, String) -> MeshPacket)?.let { _incoming.emit(it(w.reaction.emoji, t.packetId)) }
     }
 
     /** Opens a group packet from the RX log with whichever channel key fits: the slot and the message. */

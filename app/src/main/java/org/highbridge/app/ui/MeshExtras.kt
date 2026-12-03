@@ -442,6 +442,12 @@ fun NodeHistoryCharts(history: NodeHistory, nodeId: String, refresh: Int, notify
 /** Senders the person blocked, as "PROTOCOL:id" ("MESHCORE:name:Bob" for a channel sender known only by name). */
 object BlockList {
     fun key(protocol: String, fromId: String) = "$protocol:$fromId"
+    /**
+     * Messages by id that a reply may quote or a reaction may come from, leaving out blocked senders' so a reply to
+     * one never shows their name or words. [sender] gives a message's block-list key, or null for your own.
+     */
+    fun <M> quotable(msgs: List<M>, blocked: Set<String>, id: (M) -> String, sender: (M) -> String?): Map<String, M> =
+        msgs.filter { m -> sender(m)?.let { it !in blocked } ?: true }.associateBy(id)
     /** What to show for a block-list entry. */
     fun label(key: String): String {
         val proto = key.substringBefore(':'); val id = key.substringAfter(':')
