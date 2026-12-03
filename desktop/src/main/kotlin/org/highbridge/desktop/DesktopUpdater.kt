@@ -48,6 +48,23 @@ object Install {
 }
 
 /**
+ * The Mac disk image for this Mac; never guesses for an unknown CPU. [os.arch] is the Java runtime's, so an Intel
+ * copy running through Rosetta on Apple silicon ([translated]) gets the Apple silicon version instead.
+ */
+internal fun macUpdateAsset(architecture: String, translated: Boolean = false): String? = when (architecture.lowercase(java.util.Locale.ROOT)) {
+    "aarch64", "arm64" -> "Highbridge-macos-apple-silicon.dmg"
+    "x86_64", "amd64", "x64" -> if (translated) "Highbridge-macos-apple-silicon.dmg" else "Highbridge-macos-intel.dmg"
+    else -> null
+}
+
+/** True when this process is an Intel program running through Rosetta on an Apple silicon Mac. */
+private fun runningUnderRosetta(): Boolean = runCatching {
+    val p = ProcessBuilder("/usr/sbin/sysctl", "-n", "sysctl.proc_translated").redirectErrorStream(true).start()
+    val out = p.inputStream.bufferedReader().readText().trim()
+    p.waitFor(5, TimeUnit.SECONDS) && out == "1"
+}.getOrDefault(false)
+
+/**
  * Checks GitHub for a newer Highbridge and installs it with the owner's consent: the MSI for installed copies
  * (Windows asks for administrator permission, as for any install), or the portable zip for the portable edition.
  * Highbridge closes, the update goes in, and Highbridge starts again.
@@ -57,19 +74,25 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
     val state: StateFlow<UpdateState> = _state
     val current: String = AppInfo.version
     private val dir = File(store.cacheDir, "updates")
-    private val assetName = if (Install.portable) "Highbridge-portable.zip" else "Highbridge-windows.msi"
+    private val assetName = if (Install.isMacOS) macUpdateAsset(System.getProperty("os.arch", ""), runningUnderRosetta())
+        else if (Install.portable) "Highbridge-portable.zip" else "Highbridge-windows.msi"
 
     val notHere: String? = when {
-        Install.isMacOS -> "Automatic installation is not available on macOS yet. Download the newest Mac version from stpaulmesh.com/highbridge."
+        Install.isMacOS && assetName == null -> "No Highbridge disk image is available for this Mac architecture."
         Install.exe == null -> "This copy runs from the source code, so it doesn't update itself. Pull the newest code instead."
-        !System.getProperty("os.name", "").startsWith("Windows") -> "Updates install on Windows only."
+        !Install.isMacOS && !System.getProperty("os.name", "").startsWith("Windows") -> "Updates are available on Windows and macOS only."
         else -> null
     }
 
     init { notHere?.let { _state.value = UpdateState.NotHere(it) } }
 
-    fun settings(): AppUpdater.Settings = AppUpdater.Settings.decode(store.settings.value.updates)
-    fun setSettings(s: AppUpdater.Settings) = store.updateSettings { it.copy(updates = s.encode()) }
+    // Preview Mac builds must always require consent. Keep manual disk images
+    // available for installation, even if previous Windows settings were imported.
+    private fun platformSettings(s: AppUpdater.Settings) =
+        if (Install.isMacOS) s.copy(installWithoutAsking = false, cleanUp = false) else s
+
+    fun settings(): AppUpdater.Settings = platformSettings(AppUpdater.Settings.decode(store.settings.value.updates))
+    fun setSettings(s: AppUpdater.Settings) = store.updateSettings { it.copy(updates = platformSettings(s).encode()) }
 
     fun start() {
         AppUpdater.userAgent = "Highbridge-${if (Install.isMacOS) "macOS" else "Windows"}/$current"
@@ -87,11 +110,13 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
 
     fun check(manual: Boolean = true) {
         if (notHere != null) return
+        val name = assetName ?: return
+        if (_state.value is UpdateState.Checking || _state.value is UpdateState.Downloading || _state.value is UpdateState.Installing) return
+        _state.value = UpdateState.Checking
         scope.launch {
-            _state.value = UpdateState.Checking
             runCatching { AppUpdater.latest() }.onSuccess { r ->
                 setSettings(settings().copy(lastCheckMs = System.currentTimeMillis()))
-                if (!AppUpdater.isNewer(r.version, current) || r.asset(assetName) == null) { _state.value = UpdateState.UpToDate(current); return@onSuccess }
+                if (!AppUpdater.isNewer(r.version, current) || r.asset(name) == null) { _state.value = UpdateState.UpToDate(current); return@onSuccess }
                 _state.value = UpdateState.Available(r)
                 if (!manual && settings().skipped != r.version) {
                     if (settings().installWithoutAsking) install(r) else log("Highbridge ${r.version} is available: Settings › Updates")
@@ -103,13 +128,29 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
     fun skip(version: String) { setSettings(settings().copy(skipped = version)); _state.value = UpdateState.UpToDate(current) }
 
     fun install(r: AppUpdater.Release, rememberConsent: Boolean = settings().installWithoutAsking) {
-        if (rememberConsent != settings().installWithoutAsking) setSettings(settings().copy(installWithoutAsking = rememberConsent))
+        if (notHere != null) return
+        if (_state.value is UpdateState.Downloading || _state.value is UpdateState.Installing || _state.value is UpdateState.Checking) return
+        val name = assetName ?: return
+        val asset = r.asset(name) ?: run { _state.value = UpdateState.Failed("This release has no $name"); return }
+        if (!Install.isMacOS && rememberConsent != settings().installWithoutAsking) setSettings(settings().copy(installWithoutAsking = rememberConsent))
+        _state.value = UpdateState.Downloading(r, 0f)
         scope.launch {
-            val asset = r.asset(assetName) ?: run { _state.value = UpdateState.Failed("This release has no $assetName"); return@launch }
             if (!settings().anyNetwork && metered()) { _state.value = UpdateState.Failed("This connection is metered. Tick \"Also download on metered connections\" to update now."); return@launch }
             runCatching {
                 _state.value = UpdateState.Downloading(r, 0f)
                 val file = AppUpdater.download(asset, dir) { _state.value = UpdateState.Downloading(r, it) }
+                if (Install.isMacOS) {
+                    // The checksum only proves the file is the one on the release page. A file Highbridge downloads
+                    // itself isn't marked as downloaded the way a browser's is, so macOS wouldn't check the new app
+                    // at all. Mark it the same way, so Gatekeeper checks the new version like any download.
+                    // Highbridge never replaces itself: the owner quits and drags the new version into Applications.
+                    withContext(Dispatchers.IO) {
+                        quarantine(file)
+                        openDiskImage(file)
+                    }
+                    _state.value = UpdateState.Ready(r, file)
+                    return@runCatching
+                }
                 _state.value = UpdateState.Installing(r)
                 launchInstaller(file)
                 log("Closing to install Highbridge ${r.version}")
@@ -118,6 +159,32 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
                 kotlin.system.exitProcess(0)
             }.onFailure { _state.value = UpdateState.Failed(it.message ?: "The update didn't download") }
         }
+    }
+
+    /** Mac: opens the downloaded, checked disk image again (after its Finder window was closed). */
+    fun openDownloaded() {
+        val ready = _state.value as? UpdateState.Ready ?: return
+        if (!Install.isMacOS) return
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { openDiskImage(ready.file) } }
+                .onFailure { _state.value = UpdateState.Failed(it.message ?: "Couldn't open the verified disk image") }
+        }
+    }
+
+    /** Marks [file] as downloaded from the internet (com.apple.quarantine), as browsers do. */
+    private fun quarantine(file: File) {
+        val value = "0081;" + java.lang.Long.toHexString(System.currentTimeMillis() / 1000) + ";Highbridge;"
+        val p = ProcessBuilder("/usr/bin/xattr", "-w", "com.apple.quarantine", value, file.absolutePath).redirectErrorStream(true).start()
+        check(p.waitFor(15, TimeUnit.SECONDS) && p.exitValue() == 0) { "Couldn't mark the disk image for macOS to check" }
+    }
+
+    private fun openDiskImage(file: File) {
+        val p = ProcessBuilder("/usr/bin/open", file.absolutePath).start()
+        if (!p.waitFor(15, TimeUnit.SECONDS)) {
+            p.destroy()
+            error("Opening the disk image timed out")
+        }
+        check(p.exitValue() == 0) { "Couldn't open the verified disk image" }
     }
 
     /** Writes a small script that waits for Highbridge to close, installs the update, cleans up and starts Highbridge again. */
@@ -177,6 +244,9 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
 
     /** True when Windows marks this connection as metered (a phone hotspot, a capped plan). */
     suspend fun metered(): Boolean = withContext(Dispatchers.IO) {
+        // macOS metered-network detection is not implemented. Automatic checks
+        // may run only if the owner opts in; downloads always require consent.
+        if (Install.isMacOS) return@withContext false
         runCatching {
             val p = ProcessBuilder("powershell.exe", "-NoProfile", "-Command",
                 "[void][Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime];" +

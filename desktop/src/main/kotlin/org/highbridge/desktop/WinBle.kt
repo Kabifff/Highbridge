@@ -62,10 +62,13 @@ object NusUuids {
  * One running copy of the Bluetooth helper (HighbridgeBle.exe). Each Bluetooth connection gets its own copy,
  * so two radios can be connected over Bluetooth at the same time.
  */
-class BleHelper {
+class BleHelper(private val command: (() -> List<String>)? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var process: Process? = null
-    private var writer: BufferedWriter? = null
+    @Volatile private var process: Process? = null
+    @Volatile private var writer: BufferedWriter? = null
+    /** Guards which helper process is current and the state its events change. */
+    private val stateLock = Any()
+    /** Keeps commands to the helper whole. Never held while handling the helper's events, so a slow write can't hold them up. */
     private val writeLock = Any()
     private val commandLock = Mutex()
     private val nextReq = AtomicInteger(1)
@@ -91,22 +94,35 @@ class BleHelper {
 
     val isRunning get() = process?.isAlive == true
 
-    fun start() {
-        if (isRunning) return
+    fun start() = synchronized(stateLock) {
+        if (isRunning) return@synchronized
         adapterProblem = null
-        val exe = helperExe() ?: throw BleError("The Bluetooth helper is missing. Reinstall Highbridge, or connect with USB or Wi-Fi instead.")
-        val p = ProcessBuilder(exe.absolutePath).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val cmd = command?.invoke() ?: listOf((helperExe() ?: throw BleError("The Bluetooth helper is missing. Reinstall Highbridge, or connect with USB or Wi-Fi instead.")).absolutePath)
+        val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         process = p
         writer = p.outputStream.bufferedWriter(Charsets.UTF_8)
         Thread({
             runCatching {
-                p.inputStream.bufferedReader(Charsets.UTF_8).forEachLine { line -> runCatching { onLine(JSONObject(line)) } }
+                p.inputStream.bufferedReader(Charsets.UTF_8).forEachLine { line ->
+                    synchronized(stateLock) {
+                        if (process === p) runCatching { onLine(JSONObject(line)) }
+                    }
+                }
             }
-            _connected.value = false
-            _scanning.value = false
-            pending.values.forEach { it.completeExceptionally(BleError("The Bluetooth helper stopped")) }
-            pending.clear()
+            synchronized(stateLock) {
+                // An old helper may exit after a new session has started. Never
+                // let it clear the new session's state or complete its requests.
+                if (process === p) {
+                    _connected.value = false
+                    _scanning.value = false
+                    pending.values.forEach { it.completeExceptionally(BleError("The Bluetooth helper stopped", "helper_stopped")) }
+                    pending.clear()
+                    process = null
+                    writer = null
+                }
+            }
         }, "ble-helper-reader").apply { isDaemon = true }.start()
+        Unit
     }
 
     private fun onLine(o: JSONObject) {
@@ -150,10 +166,17 @@ class BleHelper {
         val done = CompletableDeferred<JSONObject>()
         pending[req] = done
         cmd.put("req", req)
-        withContext(Dispatchers.IO) {
-            synchronized(writeLock) { writer!!.apply { write(cmd.toString()); newLine(); flush() } }
-        }
-        val reply = try { withTimeout(timeoutMs) { done.await() } } finally { pending.remove(req) }
+        val reply = try {
+            withContext(Dispatchers.IO) {
+                val output = writer ?: throw BleError("The Bluetooth helper stopped", "helper_stopped")
+                try {
+                    synchronized(writeLock) { output.apply { write(cmd.toString()); newLine(); flush() } }
+                } catch (_: java.io.IOException) {
+                    throw BleError("The Bluetooth helper stopped", "helper_stopped")   // it exited while we were writing
+                }
+            }
+            withTimeout(timeoutMs) { done.await() }
+        } finally { pending.remove(req) }
         if (reply.optString("ev") == "error") throw BleError(reply.optString("message", "Bluetooth error"), reply.optString("code"))
         return reply
     }
@@ -178,10 +201,17 @@ class BleHelper {
         Base64.getDecoder().decode(call(JSONObject().put("cmd", "read").put("service", service).put("char", char)).optString("data"))
 
     fun close() {
-        runCatching { synchronized(writeLock) { writer?.apply { write("{\"cmd\":\"quit\"}"); newLine(); flush() } } }
-        val p = process
-        process = null
-        _connected.value = false
+        val (p, w) = synchronized(stateLock) {
+            val old = process to writer
+            process = null
+            writer = null
+            _connected.value = false
+            _scanning.value = false
+            pending.values.forEach { it.completeExceptionally(BleError("Bluetooth session closed", "closed")) }
+            pending.clear()
+            old
+        }
+        runCatching { w?.let { out -> synchronized(writeLock) { out.apply { write("{\"cmd\":\"quit\"}"); newLine(); flush() } } } }
         notificationChannel.close()
         notificationJob.cancel()
         if (p != null) Thread { if (!p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) p.destroy() }.start()
