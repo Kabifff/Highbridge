@@ -163,8 +163,10 @@ fun MapScreen(hub: Hub, nav: Nav) {
     val mt = protocolColor(ProtocolType.MESHTASTIC); val mc = protocolColor(ProtocolType.MESHCORE)
     val aprs = protocolColor(ProtocolType.APRS); val rns = protocolColor(ProtocolType.RETICULUM)
     val homeColor = androidx.compose.ui.graphics.Color(0xFFF0A030)
-    val markers = remember(positions, nodes, selected, settings.homeLat, settings.homeLon, waypoints) {
+    val pinned by org.highbridge.app.ui.MapFocus.point.collectAsState()
+    val markers = remember(positions, nodes, selected, settings.homeLat, settings.homeLon, waypoints, pinned) {
         buildList {
+            pinned?.let { p -> add(MapMarker("msg-pin", p.lat, p.lon, "📍 " + p.label.ifBlank { "Place" }, androidx.compose.ui.graphics.Color(0xFFB0413E), selected == "msg-pin")) }
             positions.forEach { (key, pos) ->
                 val p = runCatching { ProtocolType.valueOf(key.substringBefore(':')) }.getOrNull() ?: return@forEach
                 val n = nodes[key]
@@ -175,9 +177,9 @@ fun MapScreen(hub: Hub, nav: Nav) {
             if (settings.homeLat != null && settings.homeLon != null) add(MapMarker("home", settings.homeLat!!, settings.homeLon!!, "You", homeColor, selected == "home"))
         }
     }
-    val focus = nav.mapFocus?.let { positions[it] }
+    val focus = nav.mapFocus?.let { positions[it] } ?: pinned?.takeIf { nav.mapFocus == null }?.let { NodePosition(it.lat, it.lon, 0) }
     Box(Modifier.fillMaxSize()) {
-        key(nav.mapFocus) {
+        key(nav.mapFocus, pinned) {
             TileMap(markers, focus?.lat ?: settings.mapLat, focus?.lon ?: settings.mapLon, if (focus != null) maxOf(settings.mapZoom, 13) else settings.mapZoom,
                 Modifier.fillMaxSize(),
                 onMove = { lat, lon, z -> hub.store.updateSettings { it.copy(mapLat = lat, mapLon = lon, mapZoom = z) } },

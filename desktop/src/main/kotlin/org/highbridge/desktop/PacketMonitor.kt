@@ -39,7 +39,10 @@ class PacketMonitor(private val capacity: Int = 500) {
         if (!_active.value) return
         // Low-level reports may be encrypted. Keep only aggregate RF metrics;
         // no sender, receiver, channel, path hash or decrypted data.
-        append(PacketObservation(event.protocol,"RF receive",event.timeMs,hops=event.pathLen,rssi=event.rssi,snr=event.snr))
+        val kind = if (event.protocol == ProtocolType.MESHCORE && event.routeType >= 0)
+            org.highbridge.protocol.meshcore.MC.payloadTypeName(event.payloadType) + " · " + org.highbridge.protocol.meshcore.MC.routeTypeName(event.routeType)
+        else "RF receive"
+        append(PacketObservation(event.protocol,kind,event.timeMs,bytes=event.bytes.takeIf { it > 0 },hops=event.pathLen,rssi=event.rssi,snr=event.snr))
     }
     private fun append(row: PacketObservation) { _rows.value = (_rows.value + row).takeLast(capacity) }
 }

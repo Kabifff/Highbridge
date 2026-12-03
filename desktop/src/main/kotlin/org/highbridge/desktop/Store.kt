@@ -41,11 +41,13 @@ data class ChatMsg(
     /** Repeaters a received message passed through, and (MeshCore) the bytes per hop its sender used. */
     val hops: Int? = null,
     val pathBytes: Int? = null,
+    /** MeshCore channel messages: each copy heard on air, as HeardCopy lines. */
+    val repeats: String? = null,
 ) {
     fun toJson() = JSONObject().put("id", id).put("conv", conv).put("from", fromId).put("name", fromName).put("text", text)
         .put("t", timeMs).put("mine", mine).put("st", status).put("br", bridged)
         .put("re", replyTo ?: JSONObject.NULL).put("rx", JSONObject(reactions.mapValues { JSONArray(it.value) })).put("img", image ?: JSONObject.NULL)
-        .put("hops", hops ?: JSONObject.NULL).put("pb", pathBytes ?: JSONObject.NULL)
+        .put("hops", hops ?: JSONObject.NULL).put("pb", pathBytes ?: JSONObject.NULL).put("rp", repeats ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(o: JSONObject) = ChatMsg(o.optString("id"), o.optString("conv"), o.optString("from"), o.optString("name"),
@@ -54,7 +56,8 @@ data class ChatMsg(
             reactions = o.optJSONObject("rx")?.let { r -> r.keySet().associateWith { k -> r.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList() } } ?: emptyMap(),
             image = if (o.isNull("img")) null else o.optString("img").ifBlank { null },
             hops = if (o.has("hops") && !o.isNull("hops")) o.optInt("hops") else null,
-            pathBytes = if (o.has("pb") && !o.isNull("pb")) o.optInt("pb") else null)
+            pathBytes = if (o.has("pb") && !o.isNull("pb")) o.optInt("pb") else null,
+            repeats = if (o.has("rp") && !o.isNull("rp")) o.optString("rp").ifBlank { null } else null)
     }
 }
 
@@ -144,6 +147,10 @@ data class Settings(
     val drafts: Map<String, String> = emptyMap(),
     /** Repeater and room server passwords you asked Highbridge to remember, by contact. */
     val repeaterPasswords: Map<String, String> = emptyMap(),
+    /** Fetch previews (title, picture) for web links in messages. Off unless turned on: the site sees this computer's address. */
+    val linkPreviews: Boolean = false,
+    /** Blocked senders, "PROTOCOL:id" (MeshCore channel senders as "MESHCORE:name:<name>"). */
+    val blocked: Set<String> = emptySet(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("longName", longName).put("shortName", shortName).put("theme", theme).put("accent", accent)
@@ -159,6 +166,7 @@ data class Settings(
         .put("pinRecord", pinRecord ?: JSONObject.NULL).put("duressRecord", duressRecord ?: JSONObject.NULL).put("language", language)
         .put("pinFailures", pinFailures).put("pinLockedUntil", pinLockedUntil)
         .put("chat", chat.toJson()).put("drafts", JSONObject(drafts)).put("repeaterPasswords", JSONObject(repeaterPasswords))
+        .put("linkPreviews", linkPreviews).put("blocked", JSONArray(blocked.toList()))
 
     companion object {
         private fun JSONObject.strMap(key: String): Map<String, String> =
@@ -196,6 +204,8 @@ data class Settings(
                 pinFailures = o.optInt("pinFailures", 0), pinLockedUntil = o.optLong("pinLockedUntil", 0L),
                 language = o.optString("language", ""),
                 chat = org.highbridge.app.ui.ChatOptions.fromJson(o.optString("chat", "")), drafts = o.strMap("drafts"), repeaterPasswords = o.strMap("repeaterPasswords"),
+                linkPreviews = o.optBoolean("linkPreviews", false),
+                blocked = o.optJSONArray("blocked")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() } ?: emptySet(),
             )
         }
     }

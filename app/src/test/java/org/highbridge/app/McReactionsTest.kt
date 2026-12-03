@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kabifff and the Highbridge contributors
+package org.highbridge.app
+
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.highbridge.core.protocol.MeshPayload
+import org.highbridge.core.protocol.RadioEvent
+import org.highbridge.protocol.meshcore.MC
+import org.highbridge.protocol.meshcore.MeshCoreLink
+import org.highbridge.protocol.meshcore.MeshCoreRadio
+import org.highbridge.protocol.meshcore.MeshReactions
+import org.highbridge.protocol.meshcore.MeshReactions.Kind
+import org.highbridge.protocol.meshcore.MeshReactions.Parsed
+import org.highbridge.protocol.meshcore.NodeHistory
+import org.highbridge.protocol.meshcore.ReactionIndex
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** A companion that also takes sends, hands out queued messages, and has a keyed channel in slot 1. */
+class MessagingCompanion : FakeCompanion() {
+    val secret = ByteArray(16) { (0x30 + it).toByte() }
+    val queue = ArrayDeque<ByteArray>()
+    val sentChannel = mutableListOf<Pair<Int, String>>()
+    val sentTimes = mutableListOf<Int>()
+    val sentDirect = mutableListOf<String>()
+    override fun handle(f: ByteArray): List<ByteArray> = when (f[0].toInt() and 0xFF) {
+        31 -> when (f[1].toInt()) {
+            1 -> listOf(le(50).put(18).put(1).put("#test".toByteArray().copyOf(32)).put(secret).array())
+            else -> super.handle(f)
+        }
+        3 -> { sentChannel += (f[2].toInt() to String(f, 7, f.size - 7)); sentTimes += u32(f, 3); listOf(ok()) }
+        2 -> { sentDirect += String(f, 13, f.size - 13); listOf(le(10).put(6).put(0).putInt(1234).putInt(3000).array()) }
+        10 -> listOf(queue.removeFirstOrNull() ?: byteArrayOf(10))
+        else -> super.handle(f)
+    }
+
+    fun channelMessage(ch: Int, ts: Int, text: String) =
+        le(11 + text.toByteArray().size).put(17).put(20).put(0).put(0).put(ch.toByte()).put(1).put(0).putInt(ts).put(text.toByteArray()).array()
+    fun directMessage(prefix: ByteArray, ts: Int, text: String, author: ByteArray? = null) =
+        le(16 + (author?.size ?: 0) + text.toByteArray().size).put(16).put(20).put(0).put(0).put(prefix, 0, 6).put(0xFF.toByte())
+            .put(if (author != null) 2 else 0).putInt(ts).apply { author?.let { put(it) } }.put(text.toByteArray()).array()
+    /** Hands [frame] to the radio the way firmware does: a "messages waiting" nudge, then the message on sync. */
+    suspend fun arrive(frame: ByteArray) { queue.addLast(frame); incoming.emit(byteArrayOf(0x83.toByte())) }
+}
+
+class McReactionsTest {
+    @Test fun hashesMatchOtherApps() {
+        // Worked out independently (Python hashlib) for the same inputs.
+        assertEquals("kkqqvesy", MeshReactions.hash("Hello mesh", 1_764_000_000))
+        assertEquals("9rzx17v5", MeshReactions.untimedHash("Room hello"))
+        assertEquals("5a03", MeshReactions.shortHash(1_764_000_000, "Alice", "Hello mesh"))
+        assertEquals(210078619L, MeshReactions.dartHash("Alice"))
+        assertEquals(1L, MeshReactions.dartHash(""))
+        assertEquals("0011abcd", MeshReactions.normalize("OOIlABCD"))
+        assertNull(MeshReactions.normalize("abcdefgu"))
+    }
+
+    @Test fun readsEveryForm() {
+        assertEquals(Parsed.Hashed("👍", "b45pc4ek", "AlphaNode"), MeshReactions.parse("@[AlphaNode]👍\nb45pc4ek", Kind.CHANNEL))
+        assertEquals(Parsed.Hashed("👍", "b45pc4ek", "AlphaNode"), MeshReactions.parse("👍@[AlphaNode]\nB45PC4EK", Kind.CHANNEL))
+        assertEquals(Parsed.Hashed("❤️", "b45pc4ek", null), MeshReactions.parse("❤️\nb45pc4ek", Kind.DIRECT))
+        assertEquals(Parsed.Hashed("👍🏽", "b45pc4ek", "a1b2c3d4"), MeshReactions.parse("@[a1b2c3d4]👍🏽\nb45pc4ek", Kind.ROOM))
+        assertEquals("👨‍👩‍👧", (MeshReactions.parse("👨‍👩‍👧\nb45pc4ek", Kind.DIRECT) as Parsed.Hashed).emoji)
+        assertEquals("🇳🇴", (MeshReactions.parse("🇳🇴\nb45pc4ek", Kind.DIRECT) as Parsed.Hashed).emoji)
+        assertEquals("🚀", (MeshReactions.parse("r:abcd:b7", Kind.CHANNEL) as Parsed.Short).emoji)
+        assertEquals("💪", MeshReactions.EMOJI_TABLE[0x66]); assertEquals("😶", MeshReactions.EMOJI_TABLE[0x45]); assertEquals("🎉", MeshReactions.EMOJI_TABLE[0x87])
+        assertEquals(Parsed.Stamped("🔥", 1_764_000_000, 5, 6), MeshReactions.parse("r:1764000000123_5_6:🔥", Kind.DIRECT))
+        // Ordinary messages that only look a little like reactions stay messages.
+        assertEquals(184, MeshReactions.EMOJI_TABLE.size)
+        for (k in Kind.entries) listOf("👍 nice\nb45pc4ek", "@[AlphaNode]great\nb45pc4ek", "👍\nhello", "hello\nb45pc4ek", "r:A1B2:00", "r:a1b2:b8",
+            "👍👍\nb45pc4ek", "@[]👍\nb45pc4ek", "Meet at 5\nsee you").forEach { assertNull("$k: $it", MeshReactions.parse(it, k)) }
+        assertNull("a private chat reaction never names anyone", MeshReactions.parse("@[x]👍\nb45pc4ek", Kind.DIRECT))
+        assertNull("rooms have no emoji-first form", MeshReactions.parse("👍@[a1b2c3d4]\nb45pc4ek", Kind.ROOM))
+    }
+
+    @Test fun indexWaitsForLateMessages() {
+        val ix = ReactionIndex()
+        val r = Parsed.Hashed("👍", MeshReactions.hash("hi", 5), "Bob")
+        assertNull(ix.find("ch:0", r))
+        ix.wait(ReactionIndex.Waiting("ch:0", r, "payload", 0))
+        val t = ReactionIndex.Target("p1", Kind.CHANNEL, "ch:0", "Bob", "hi", 5)
+        ix.add(t)
+        assertEquals("payload", ix.claim(t).single().payload)
+        assertEquals(0, ix.waitingCount())
+        assertEquals(t, ix.find("ch:0", r))
+        assertNull("other channels don't match", ix.find("ch:1", r))
+        assertTrue(ix.firstTime("ch:0", r.hash, "Ann", "👍")); assertTrue(!ix.firstTime("ch:0", r.hash, "Ann", "👍"))
+    }
+
+    @Test fun radioTranslatesReactionsBothWays() = runBlocking {
+        withTimeout(30_000) {
+            val fw = MessagingCompanion()
+            val bob = ByteArray(32) { 0x55 }
+            fw.contacts += FakeCompanion.C(bob, 1, 0, 0xFF, ByteArray(64), "Bob")
+            val mc = MeshCoreRadio(MeshCoreLink(fw, false))
+            assertTrue(mc.connect("fake").isSuccess)
+            mc.refreshChannels()
+            val me = mc.selfInfo.value!!.name
+
+            // A channel message, then someone's reaction to it, arrives as a reaction packet for that message.
+            val got = async(start = CoroutineStart.UNDISPATCHED) { mc.incomingPackets.take(2).toList() }
+            fw.arrive(fw.channelMessage(0, 1_764_000_000, "Ann: Hello mesh"))
+            fw.arrive(fw.channelMessage(0, 1_764_000_090, "Cy: @[Ann]👍\n" + MeshReactions.hash("Hello mesh", 1_764_000_000)))
+            val (msg, react) = got.await()
+            assertEquals("Hello mesh", (msg.payload as MeshPayload.Text).body)
+            val rt = react.payload as MeshPayload.Text
+            assertTrue(rt.emoji); assertEquals("👍", rt.body); assertEquals(msg.packetId, rt.replyTo); assertEquals("Cy", react.fromShortName)
+
+            // A reaction that beats its message waits, then attaches when the message comes.
+            val late = async(start = CoroutineStart.UNDISPATCHED) { mc.incomingPackets.take(2).toList() }
+            fw.arrive(fw.channelMessage(0, 1_764_000_200, "Dee: 🎉@[Eve]\n" + MeshReactions.hash("Party at 8", 1_764_000_100)))
+            fw.arrive(fw.channelMessage(0, 1_764_000_100, "Eve: Party at 8"))
+            val (party, cheer) = late.await()
+            assertEquals("Party at 8", (party.payload as MeshPayload.Text).body)
+            assertEquals(party.packetId, (cheer.payload as MeshPayload.Text).replyTo)
+
+            // Reacting sends the form other apps read, naming the sender and the message's hash.
+            assertTrue(mc.sendText(0, "❤️", null, msg.packetId, true).isSuccess)
+            assertEquals("@[Ann]❤️\n" + MeshReactions.hash("Hello mesh", 1_764_000_000), fw.sentChannel.last().second)
+
+            // Our own channel message can be reacted to by others, and its hash uses the time we sent with.
+            val id = mc.sendText(0, "Net check-in", null).getOrThrow()
+            val ts = fw.sentTimes.last()
+            val back = async(start = CoroutineStart.UNDISPATCHED) { mc.incomingPackets.first() }
+            fw.arrive(fw.channelMessage(0, ts + 30, "Ann: @[$me]👋\n" + MeshReactions.hash("Net check-in", ts)))
+            assertEquals(id, (back.await().payload as MeshPayload.Text).replyTo)
+
+            // Private chats: no sender in the reaction.
+            val dm = async(start = CoroutineStart.UNDISPATCHED) { mc.incomingPackets.take(2).toList() }
+            fw.arrive(fw.directMessage(bob, 1_764_000_300, "Coffee?"))
+            fw.arrive(fw.directMessage(bob, 1_764_000_330, "☕\n" + MeshReactions.hash("Coffee?", 1_764_000_300)))
+            val (coffee, cup) = dm.await()
+            assertEquals(coffee.packetId, (cup.payload as MeshPayload.Text).replyTo)
+            assertTrue(mc.sendText(0, "👍", MC.hex(bob, 6), coffee.packetId, true).isSuccess)
+            assertEquals("👍\n" + MeshReactions.hash("Coffee?", 1_764_000_300), fw.sentDirect.last())
+
+            // After a restart the app hands back what it stored, and reactions to those still land.
+            mc.disconnect()
+            val mc2 = MeshCoreRadio(MeshCoreLink(fw, false))
+            assertTrue(mc2.connect("fake").isSuccess)
+            mc2.rememberForReactions(listOf(MeshCoreRadio.Stored(msg.packetId, 0, null, "Ann", "Hello mesh", false)))
+            val again = async(start = CoroutineStart.UNDISPATCHED) { mc2.incomingPackets.first() }
+            fw.arrive(fw.channelMessage(0, 1_764_000_400, "Fay: @[Ann]😂\n" + MeshReactions.hash("Hello mesh", 1_764_000_000)))
+            assertEquals(msg.packetId, (again.await().payload as MeshPayload.Text).replyTo)
+            mc2.disconnect()
+        }
+    }
+
+    @Test fun repeatsOfOurMessagesAreHeard() = runBlocking {
+        withTimeout(30_000) {
+            val fw = MessagingCompanion()
+            val mc = MeshCoreRadio(MeshCoreLink(fw, false))
+            assertTrue(mc.connect("fake").isSuccess)
+            mc.refreshChannels()
+            val id = mc.sendText(1, "Testing 1 2 3", null).getOrThrow()
+            val ts = fw.sentTimes.last()
+            val payload = MC.sealGroupText(fw.secret, ts, mc.selfInfo.value!!.name + ": Testing 1 2 3")
+            assertEquals(ts, MC.openGroupText(payload, fw.secret)?.timestamp)
+            assertNull("a wrong key doesn't open it", MC.openGroupText(payload, ByteArray(16)))
+            val heard = async(start = CoroutineStart.UNDISPATCHED) { mc.events.filterIsInstance<RadioEvent.Repeat>().first() }
+            // Flood, two-hop path (1-byte hashes), as the RX log push carries it.
+            val raw = byteArrayOf((MC.PAYLOAD_GRP_TXT shl 2 or 1).toByte(), 2, 0x1a, 0x2b) + payload
+            fw.incoming.emit(byteArrayOf(0x88.toByte(), 26, (-97).toByte()) + raw)
+            val r = heard.await()
+            assertEquals(id, r.packetId); assertTrue(r.outgoing); assertEquals(listOf("1a", "2b"), r.path); assertEquals(6.5f, r.snr)
+            mc.disconnect()
+        }
+    }
+
+    @Test fun historyKeepsReadingsAndRates() {
+        val dir = kotlin.io.path.createTempDirectory("hist").toFile()
+        val h = NodeHistory(dir, maxLines = 5)
+        repeat(8) { i -> h.record("a1b2c3d4e5f6", mapOf(NodeHistory.RECEIVED to i * 100.0, NodeHistory.BATTERY to 4.0 - i * 0.01), timeMs = i * 3_600_000L) }
+        val s = h.samples("a1b2c3d4e5f6")
+        assertEquals(5, s.size)
+        assertEquals(listOf(100.0, 100.0, 100.0, 100.0), NodeHistory.ratePerHour(s, NodeHistory.RECEIVED).map { it.second })
+        assertTrue(h.csv("a1b2c3d4e5f6").startsWith("time_utc,rx_packets,battery_v"))
+        assertNotNull(NodeHistory.fromStatus(MC.RepeaterStatus(4100, 0, -110, -90, 10L, 5L, 3L, 60L, 4.5f))[NodeHistory.NOISE])
+        dir.deleteRecursively()
+    }
+}
+
+@Suppress("unused") private fun le32(v: Int) = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array()
+@Suppress("unused") private suspend fun settle() = delay(50)

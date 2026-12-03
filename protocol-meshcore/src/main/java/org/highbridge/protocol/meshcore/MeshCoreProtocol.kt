@@ -98,7 +98,8 @@ object MC {
     const val PAYLOAD_GRP_TXT = 0x05
 
     /** One on-air packet from the RX log push: SNR/RSSI plus the parts of the raw packet we need. */
-    data class RxPacket(val snr: Float, val rssi: Int, val routeType: Int, val payloadType: Int, val hops: Int, val lastHop: String?, val channelHash: Int?)
+    data class RxPacket(val snr: Float, val rssi: Int, val routeType: Int, val payloadType: Int, val hops: Int, val lastHop: String?, val channelHash: Int?,
+                        val path: List<String> = emptyList(), val payload: ByteArray = ByteArray(0), val bytes: Int = 0)
 
     /**
      * PUSH_LOG_RX_DATA: [0x88][snr×4 int8][rssi int8][raw packet]. Raw packet: header (route type bits 0–1,
@@ -120,10 +121,53 @@ object MC {
         val hashSize = (pl shr 6) + 1
         val pathBytes = hops * hashSize
         if (i + pathBytes > f.size) return null
-        val last = if (hops > 0) f.copyOfRange(i + pathBytes - hashSize, i + pathBytes).joinToString("") { "%02x".format(it) } else null
+        val path = (0 until hops).map { h -> hex(f.copyOfRange(i + h * hashSize, i + (h + 1) * hashSize)) }
         i += pathBytes
         val ch = if (ptype == PAYLOAD_GRP_TXT && i < f.size) f[i].toInt() and 0xFF else null
-        return RxPacket(snr, rssi, route, ptype, hops, last, ch)
+        return RxPacket(snr, rssi, route, ptype, hops, path.lastOrNull(), ch, path, f.copyOfRange(i, f.size), f.size - 3)
+    }
+
+    /** What the payload type bits of a packet header mean, for the packet log. */
+    fun payloadTypeName(t: Int): String = when (t) {
+        0x00 -> "Request"; 0x01 -> "Response"; 0x02 -> "Direct message"; 0x03 -> "Ack"; 0x04 -> "Advert"; 0x05 -> "Channel message"
+        0x06 -> "Channel data"; 0x07 -> "Anonymous request"; 0x08 -> "Path"; 0x09 -> "Trace"; 0x0A -> "Multipart"; 0x0B -> "Control"
+        0x0F -> "Raw"; else -> "Type $t"
+    }
+    fun routeTypeName(r: Int): String = when (r) { 0 -> "Flood (region)"; 1 -> "Flood"; 2 -> "Direct"; 3 -> "Direct (region)"; else -> "?" }
+
+    /** A channel message opened from its on-air bytes: the sender's time, the text type and "Name: text". */
+    data class GroupText(val timestamp: Int, val txtType: Int, val text: String)
+
+    /**
+     * Opens a group text payload ([channel hash][2-byte MAC][AES-128 blocks]) with a channel's 16-byte [secret]:
+     * the MAC is the first two bytes of HMAC-SHA256 over the blocks, and the blocks hold
+     * [time, 4 LE][flags][text], padded with zeros. Null when the key doesn't fit.
+     */
+    fun openGroupText(payload: ByteArray, secret: ByteArray): GroupText? {
+        if (payload.size < 3 + 16 || (payload.size - 3) % 16 != 0 || secret.size < 16) return null
+        val key = secret.copyOf(16)
+        if ((payload[0].toInt() and 0xFF) != channelHash(key)) return null
+        val blocks = payload.copyOfRange(3, payload.size)
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256").apply { init(javax.crypto.spec.SecretKeySpec(key.copyOf(32), "HmacSHA256")) }.doFinal(blocks)
+        if (mac[0] != payload[1] || mac[1] != payload[2]) return null
+        val plain = runCatching {
+            javax.crypto.Cipher.getInstance("AES/ECB/NoPadding").apply { init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES")) }.doFinal(blocks)
+        }.getOrNull() ?: return null
+        if (plain.size < 5) return null
+        val ts = ByteBuffer.wrap(plain, 0, 4).order(ByteOrder.LITTLE_ENDIAN).int
+        var end = plain.size
+        while (end > 5 && plain[end - 1].toInt() == 0) end--
+        return GroupText(ts, (plain[4].toInt() and 0xFF) shr 2, String(plain, 5, end - 5, Charsets.UTF_8))
+    }
+
+    /** Builds the on-air payload [openGroupText] reads (used by tests and the radio simulator). */
+    fun sealGroupText(secret: ByteArray, timestamp: Int, text: String, txtType: Int = TXT_PLAIN): ByteArray {
+        val key = secret.copyOf(16)
+        val body = ByteBuffer.allocate(5).order(ByteOrder.LITTLE_ENDIAN).putInt(timestamp).put((txtType shl 2).toByte()).array() + text.toByteArray()
+        val padded = body.copyOf((body.size + 15) / 16 * 16)
+        val blocks = javax.crypto.Cipher.getInstance("AES/ECB/NoPadding").apply { init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES")) }.doFinal(padded)
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256").apply { init(javax.crypto.spec.SecretKeySpec(key.copyOf(32), "HmacSHA256")) }.doFinal(blocks)
+        return byteArrayOf(channelHash(key).toByte(), mac[0], mac[1]) + blocks
     }
 
     /** Hop count from a packed path-length byte (low 6 bits; the top 2 are the hash size). 0xFF = sent direct, not flooded: null. */
@@ -165,9 +209,9 @@ object MC {
             .put(recipientPrefix6, 0, 6).put(t).array()
     }
 
-    fun sendChannelText(channelIdx: Int, text: String): ByteArray {
+    fun sendChannelText(channelIdx: Int, text: String, timestamp: Int = now()): ByteArray {
         val t = utf8Cap(text, MAX_TEXT_LEN)
-        return buf(7 + t.size).put(CMD_SEND_CHANNEL_TXT_MSG.toByte()).put(TXT_PLAIN.toByte()).put(channelIdx.toByte()).putInt(now()).put(t).array()
+        return buf(7 + t.size).put(CMD_SEND_CHANNEL_TXT_MSG.toByte()).put(TXT_PLAIN.toByte()).put(channelIdx.toByte()).putInt(timestamp).put(t).array()
     }
 
     /** Binary datagram on a group channel, flooded (path 0xFF). Used for photo / voice chunks. */

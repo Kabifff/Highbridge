@@ -266,6 +266,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         composable("tracks") { TracksScreen() }
                         composable("rangetest") { RangeTestScreen() }
                         composable("airtime") { AirtimeScreen() }
+                        composable("packetlog") { org.highbridge.app.ui.screens.PacketLogScreen() }
                         composable("checkin") { CheckInScreen() }
                         composable("micron") { MicronScreen() }
                         composable("repeater/{id}") { RepeaterAdminScreen(Uri.decode(it.arguments?.getString("id") ?: "")) }

@@ -123,6 +123,12 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     private val ackToPacket = LinkedHashMap<Int, String>()
     private val syncLock = Mutex()
     private var presetForAirtime: LoRaAirtime.Params? = null
+    /** Messages reactions can point at, and reactions still waiting for theirs. */
+    val reactions = ReactionIndex()
+    /** Channel messages this app sent, by "slot|time|text", so their repeats can be told apart from others' messages. */
+    private val sentOnChannel = object : LinkedHashMap<String, String>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 300 }
+    /** Repeater and room status answers and sensor readings, kept for the history charts (when the app gives it a folder). */
+    @Volatile var history: NodeHistory? = null
 
     companion object {
         const val WARDRIVE_CHANNEL = "#wardriving"
@@ -200,14 +206,18 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
             MC.RESP_CHANNEL_INFO -> {} // read by refreshChannels() from the command reply
             MC.PUSH_TELEMETRY_RESPONSE -> MC.parseTelemetry(f)?.let { (prefix, t) ->
                 val id = _contacts.value.keys.firstOrNull { it.startsWith(prefix) } ?: prefix
+                history?.record(id, NodeHistory.fromTelemetry(t))
                 _events.emit(RadioEvent.Telemetry(protocol, id, System.currentTimeMillis(), voltage = t.voltage, temperatureC = t.temperatureC,
                     humidityPct = t.humidityPct, pressureHpa = t.pressureHpa))
                 _events.emit(RadioEvent.AdminReply(protocol, id, "Telemetry: " + listOfNotNull(t.voltage?.let { "%.2f V".format(it) },
                     t.temperatureC?.let { "%.1f °C".format(it) }, t.humidityPct?.let { "%.0f%% RH".format(it) }, t.pressureHpa?.let { "%.1f hPa".format(it) }).joinToString(" · ").ifEmpty { "no sensors" }))
             }
             MC.PUSH_LOG_RX_DATA -> MC.parseRxLog(f)?.let {
-                _events.emit(RadioEvent.RxLog(protocol, it.snr, it.rssi, it.payloadType, it.hops, it.lastHop, it.channelHash))
+                val opened = if (it.payloadType == MC.PAYLOAD_GRP_TXT) openChannelPacket(it) else null
+                _events.emit(RadioEvent.RxLog(protocol, it.snr, it.rssi, it.payloadType, it.hops, it.lastHop, it.channelHash,
+                    routeType = it.routeType, path = it.path, bytes = it.bytes, channelIdx = opened?.first))
                 it.lastHop?.let { hop -> _events.emit(RadioEvent.Heard(protocol, "rpt:$hop", it.snr, it.rssi, 0)) }
+                opened?.let { (idx, g) -> onChannelCopy(idx, g, it) }
             }
             MC.RESP_BATT_AND_STORAGE -> MC.parseBattStorage(f)?.let { b ->
                 _settings.update { it.copy(battery = b) }
@@ -241,6 +251,7 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
             MC.PUSH_STATUS_RESPONSE -> if (f.size >= 8) {
                 val who = MC.hex(f.copyOfRange(2, 8))
                 MC.parseStatus(f)?.let { s ->
+                    history?.record(_contacts.value.keys.firstOrNull { it.startsWith(who) } ?: who, NodeHistory.fromStatus(s))
                     _repeaterStatus.emit(who to s)
                     _events.emit(RadioEvent.AdminReply(protocol, who, "Battery ${s.battMv / 1000.0} V · noise ${s.noiseFloor} dBm · up ${s.upTimeSec / 3600} h · rx ${s.recv} / tx ${s.sent}"))
                     _events.emit(RadioEvent.Telemetry(protocol, who, System.currentTimeMillis(), voltage = s.battMv / 1000f))
@@ -261,8 +272,13 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
             val sep = m.text.indexOf(": ")
             val sender = if (sep in 1..32) m.text.substring(0, sep) else "?"
             val body = if (sep in 1..32) m.text.substring(sep + 2) else m.text
-            _incoming.emit(MeshPacket("mc-${m.channelIdx}-${m.timestamp}-${sender.hashCode()}", protocol, "name:$sender", sender, null, m.channelIdx, MeshPayload.Text(body), now,
-                hops = m.hops, pathHashBytes = m.hashSize))
+            val id = channelPacketId(m.channelIdx, m.timestamp, sender)
+            val scope = "ch:${m.channelIdx}"
+            val made: (String, String) -> MeshPacket = { emoji, target -> MeshPacket(id, protocol, "name:$sender", sender, null, m.channelIdx,
+                MeshPayload.Text(emoji, replyTo = target, emoji = true), now, hops = m.hops, pathHashBytes = m.hashSize) }
+            if (!onReaction(body, MeshReactions.Kind.CHANNEL, scope, sender, made))
+                deliver(MeshPacket(id, protocol, "name:$sender", sender, null, m.channelIdx, MeshPayload.Text(body), now, hops = m.hops, pathHashBytes = m.hashSize),
+                    ReactionIndex.Target(id, MeshReactions.Kind.CHANNEL, scope, sender, body, m.timestamp))
             if (m.pathLen != 0xFF || m.snr != null) _events.emit(RadioEvent.Heard(protocol, "name:$sender", m.snr, null, MC.hopCount(m.pathLen)))
         } else {
             val prefix = m.senderPrefixHex ?: return
@@ -273,11 +289,96 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
                     // Room server posts are signed with the author's 4-byte key prefix: show who wrote them.
                     val author = m.authorPrefixHex?.let { a -> _contacts.value.values.firstOrNull { MC.hex(it.publicKey).startsWith(a) }?.name ?: "@$a" }
                     val name = if (author != null) "$author · ${contact?.name ?: "room"}" else contact?.name ?: prefix.take(4)
-                    _incoming.emit(MeshPacket("mc-$prefix-${m.timestamp}-${m.authorPrefixHex ?: ""}", protocol, prefix, name, _myId.value ?: "me", 0, MeshPayload.Text(m.text), now,
-                        hops = m.hops, pathHashBytes = m.hashSize))
+                    val id = "mc-$prefix-${m.timestamp}-${m.authorPrefixHex ?: ""}"
+                    val room = m.authorPrefixHex != null || contact?.isRoom == true
+                    val kind = if (room) MeshReactions.Kind.ROOM else MeshReactions.Kind.DIRECT
+                    val scope = (if (room) "room:" else "dm:") + prefix
+                    val made: (String, String) -> MeshPacket = { emoji, target -> MeshPacket(id, protocol, prefix, name, _myId.value ?: "me", 0,
+                        MeshPayload.Text(emoji, replyTo = target, emoji = true), now, hops = m.hops, pathHashBytes = m.hashSize) }
+                    if (!onReaction(m.text, kind, scope, m.authorPrefixHex ?: prefix, made))
+                        deliver(MeshPacket(id, protocol, prefix, name, _myId.value ?: "me", 0, MeshPayload.Text(m.text), now, hops = m.hops, pathHashBytes = m.hashSize),
+                            ReactionIndex.Target(id, kind, scope, m.authorPrefixHex, m.text, m.timestamp))
                 }
             }
             _events.emit(RadioEvent.Heard(protocol, prefix, m.snr, null, MC.hopCount(m.pathLen)))
+        }
+    }
+
+    /** The id a channel message gets, worked out the same way from its on-air copy (for repeats) as from the message itself. */
+    private fun channelPacketId(idx: Int, ts: Int, sender: String) = "mc-$idx-$ts-${sender.hashCode()}"
+
+    /** Passes an ordinary message on, remembers it for reactions, and delivers any reactions that were waiting for it. */
+    private suspend fun deliver(p: MeshPacket, t: ReactionIndex.Target) {
+        _incoming.emit(p)
+        reactions.add(t)
+        for (w in reactions.claim(t)) @Suppress("UNCHECKED_CAST") (w.payload as? (String, String) -> MeshPacket)?.let { _incoming.emit(it(w.reaction.emoji, t.packetId)) }
+    }
+
+    /**
+     * True if [text] is a reaction (then it's never shown as a message). It goes out as a reaction packet when its
+     * message is known, or waits for the message. [reactor] is who reacted; [made] builds the packet from emoji and target id.
+     */
+    private suspend fun onReaction(text: String, kind: MeshReactions.Kind, scope: String, reactor: String, made: (String, String) -> MeshPacket): Boolean {
+        val r = MeshReactions.parse(text, kind) ?: return false
+        val target = reactions.find(scope, r)
+        val key = when (r) { is MeshReactions.Parsed.Hashed -> r.hash; else -> target?.packetId ?: text }
+        if (!reactions.firstTime(scope, key, reactor, r.emoji)) return true
+        when {
+            target != null -> _incoming.emit(made(r.emoji, target.packetId))
+            r is MeshReactions.Parsed.Hashed -> reactions.wait(ReactionIndex.Waiting(scope, r, made, System.currentTimeMillis()))
+        }
+        return true
+    }
+
+    /**
+     * Messages the app already has, so reactions to them still find them after a restart. Ids carry the send
+     * time ("mc-<slot or contact>-<time>-…", or "mc-out-<time>-…" for this app's own); others are skipped.
+     */
+    data class Stored(val packetId: String, val channel: Int?, val contactId: String?, val fromName: String, val text: String, val outgoing: Boolean)
+    fun rememberForReactions(messages: List<Stored>) {
+        val me = _self.value
+        for (m in messages) {
+            val parts = m.packetId.split('-')
+            if (parts.size < 4 || parts[0] != "mc") continue
+            val ts = parts[2].toLongOrNull()?.toInt() ?: continue
+            if (m.channel != null) {
+                val sender = if (m.outgoing) me?.name ?: continue else m.fromName
+                reactions.add(ReactionIndex.Target(m.packetId, MeshReactions.Kind.CHANNEL, "ch:${m.channel}", sender, m.text, ts))
+            } else {
+                val c = m.contactId ?: continue
+                val room = _contacts.value[c]?.isRoom == true || (!m.outgoing && parts.size >= 4 && parts[3].length == 8)
+                val author = if (!room) null else if (m.outgoing) me?.publicKey?.let { MC.hex(it, 4) } else parts.getOrNull(3)?.takeIf { it.length == 8 }
+                reactions.add(ReactionIndex.Target(m.packetId, if (room) MeshReactions.Kind.ROOM else MeshReactions.Kind.DIRECT,
+                    (if (room) "room:" else "dm:") + c, author, m.text, ts))
+            }
+        }
+    }
+
+    /** Opens a group packet from the RX log with whichever channel key fits: the slot and the message. */
+    private fun openChannelPacket(p: MC.RxPacket): Pair<Int, MC.GroupText>? {
+        val ch = p.channelHash ?: return null
+        val keys = synchronized(channelInfo) { channelInfo.values.filter { it.name.isNotBlank() }.map { it.idx to it.secret } }
+        for ((idx, secret) in keys) {
+            if (MC.channelHash(secret.copyOf(16)) != ch) continue
+            MC.openGroupText(p.payload, secret)?.let { return idx to it }
+        }
+        return null
+    }
+
+    /** A copy of a channel message heard on air: a repeat of one this app sent, or another path for one received. */
+    private suspend fun onChannelCopy(idx: Int, g: MC.GroupText, p: MC.RxPacket) {
+        if (g.txtType != MC.TXT_PLAIN) return
+        val sep = g.text.indexOf(": ")
+        if (sep !in 1..32) return
+        val sender = g.text.substring(0, sep)
+        val body = g.text.substring(sep + 2)
+        val mine = synchronized(sentOnChannel) { sentOnChannel["$idx|${g.timestamp}|$body"] }
+            ?.takeIf { sender == _self.value?.name }
+        if (mine != null) {
+            // The radio never hears its own first send; every copy is a repeater passing it on.
+            if (p.path.isNotEmpty()) _events.emit(RadioEvent.Repeat(protocol, mine, true, p.path, p.snr, p.rssi))
+        } else if (MeshReactions.parse(body, MeshReactions.Kind.CHANNEL) == null) {
+            _events.emit(RadioEvent.Repeat(protocol, channelPacketId(idx, g.timestamp, sender), false, p.path, p.snr, p.rssi))
         }
     }
 
@@ -399,25 +500,47 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
 
     private fun airtime(bytes: Int) { presetForAirtime?.let { _events.tryEmit(RadioEvent.Airtime(protocol, LoRaAirtime.timeOnAirMs(bytes + 20, it).toLong())) } }
 
-    override suspend fun sendText(channelIndex: Int, text: String, toNodeId: String?): Result<String> = runCatching {
+    override suspend fun sendText(channelIndex: Int, text: String, toNodeId: String?): Result<String> = send(channelIndex, text, toNodeId, true)
+
+    /** A reaction goes out in the text form other MeshCore apps read; replies go as plain text. */
+    override suspend fun sendText(channelIndex: Int, text: String, toNodeId: String?, replyTo: String?, emoji: Boolean): Result<String> {
+        val target = if (emoji && replyTo != null) reactions.target(replyTo) else null
+        return if (target != null) send(channelIndex, MeshReactions.wireText(target, text), toNodeId, false) else send(channelIndex, text, toNodeId, !emoji)
+    }
+
+    /** [remember]: index the message so replies' reactions find it (not for reactions themselves). */
+    private suspend fun send(channelIndex: Int, text: String, toNodeId: String?, remember: Boolean): Result<String> = runCatching {
+        val sent = String(MC.utf8Cap(text, MC.MAX_TEXT_LEN), Charsets.UTF_8)
+        val ts = stamp()
         if (toNodeId == null) {
-            val r = command(MC.sendChannelText(channelIndex, text))
+            val r = command(MC.sendChannelText(channelIndex, text, ts))
             // Firmware answers OK or SENT depending on version.
             check(r[0].toInt() == MC.RESP_OK || r[0].toInt() == MC.RESP_SENT) { "Radio refused the channel message" }
             airtime(text.toByteArray().size + 16)
-            "mc-out-${System.nanoTime()}"
+            val id = "mc-out-$ts-${System.nanoTime()}"
+            synchronized(sentOnChannel) { sentOnChannel["$channelIndex|$ts|$sent"] = id }
+            if (remember) _self.value?.let { reactions.add(ReactionIndex.Target(id, MeshReactions.Kind.CHANNEL, "ch:$channelIndex", it.name, sent, ts)) }
+            id
         } else {
             val key = prefixOf(toNodeId)
-            val ts = stamp()
             val r = command(MC.sendText(key, text, timestamp = ts))
             check(r[0].toInt() == MC.RESP_SENT) { if (r[0].toInt() == MC.RESP_ERR) "Contact not found" else "Send failed" }
-            val id = "mc-out-${System.nanoTime()}"
+            val id = "mc-out-$ts-${System.nanoTime()}"
             expectAck(r, id)
             airtime(text.toByteArray().size + 16)
+            if (remember) {
+                val c = MC.hex(key, 6)
+                val room = _contacts.value[c]?.isRoom == true
+                reactions.add(ReactionIndex.Target(id, if (room) MeshReactions.Kind.ROOM else MeshReactions.Kind.DIRECT, (if (room) "room:" else "dm:") + c,
+                    if (room) _self.value?.publicKey?.let { MC.hex(it, 4) } else null, sent, ts))
+            }
             scope.launch { followUp(id, toNodeId, key, text, ts, r) }
             id
         }
     }
+
+    /** The radio's own noise floor and last signal, read now (null on firmware without radio stats). */
+    suspend fun radioStats(): MC.Stats? = runCatching { MC.parseStats(command(MC.getStats(MC.STATS_RADIO), 3_000)) }.getOrNull()
 
     override suspend fun sendBinary(channelIndex: Int, portId: Int, data: ByteArray, toNodeId: String?): Result<String> = runCatching {
         // The companion protocol can send text to one contact but data only to a channel, so data meant

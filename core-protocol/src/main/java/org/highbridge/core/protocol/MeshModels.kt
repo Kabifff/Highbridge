@@ -111,7 +111,22 @@ sealed interface RadioEvent {
      * the repeater that sent it to us, null if it came straight from its origin. [channelHash] is set for group messages.
      */
     data class RxLog(override val protocol: ProtocolType, val snr: Float, val rssi: Int, val payloadType: Int, val pathLen: Int,
-                     val lastHop: String?, val channelHash: Int?, val timeMs: Long = System.currentTimeMillis()) : RadioEvent
+                     val lastHop: String?, val channelHash: Int?, val timeMs: Long = System.currentTimeMillis(),
+                     /** 0 transport flood, 1 flood, 2 direct, 3 transport direct; -1 unknown. */
+                     val routeType: Int = -1,
+                     /** Repeater hash prefixes the packet passed through, first to last. */
+                     val path: List<String> = emptyList(),
+                     /** Size of the whole packet on air, in bytes. */
+                     val bytes: Int = 0,
+                     /** The channel slot a group packet belongs to, when this radio holds its key. */
+                     val channelIdx: Int? = null) : RadioEvent
+    /**
+     * A copy of a channel message heard on air (MeshCore RX log, decrypted with the channel key). For a message
+     * you sent, each copy is a repeater passing it on: the last entry of [path] is the repeater heard. For a
+     * received one, each copy is another way it reached you. [packetId] matches the message's own id.
+     */
+    data class Repeat(override val protocol: ProtocolType, val packetId: String, val outgoing: Boolean, val path: List<String>,
+                      val snr: Float, val rssi: Int, val timeMs: Long = System.currentTimeMillis()) : RadioEvent
 }
 
 /** A connected radio with the richer features the app's screens use. The bridge only needs [MeshTransport]. */

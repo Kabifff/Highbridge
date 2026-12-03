@@ -65,6 +65,14 @@ There is also a Windows app with most of these features (everything that doesn't
 | Notifications for room posts, new contacts and a full contact list | ✓ | |
 | Antenna coverage prediction tool | ✓ | Link budget, radio horizon, Okumura-Hata; plus measured coverage via wardriving |
 | Map of contacts | ✓ | |
+| Emoji reactions other MeshCore apps understand | ✓ | Channels, private chats and room servers; a reaction that arrives before its message waits for it |
+| Repeats heard for your channel messages | ✓ | Which repeaters passed it on, with signal; received messages list each route they took |
+| Link previews, pictures and GIFs from links | ✓ | Off until you turn it on; secure links only, never your own network's devices |
+| Places in messages | ✓ | Coordinates, geo: and map links show the distance and open on the map |
+| Block contacts and channel senders | ✓ | On every network; unblock in Settings |
+| Live packet log | ✓ | Type, route, repeaters, signal and size; Windows and Mac show type and route in the packet monitor |
+| Noise floor chart | ✓ | Live, every 3 seconds |
+| Repeater, room server and sensor history charts | ✓ | Battery, noise floor, signal, traffic and sensors, from saved status and telemetry answers; copy as CSV |
 
 ## Field, mapping and media features
 

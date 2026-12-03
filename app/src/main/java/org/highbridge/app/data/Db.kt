@@ -43,6 +43,8 @@ data class MessageEntity(
     /** Repeaters a received message passed through, and (MeshCore) the bytes per hop its sender used. */
     val hops: Int? = null,
     val pathBytes: Int? = null,
+    /** MeshCore channel messages: each copy heard on air, as [org.highbridge.app.ui.HeardCopy] lines. */
+    val repeats: String? = null,
 )
 
 @Entity(tableName = "nodes")
@@ -139,6 +141,11 @@ interface MeshDao {
     @Query("UPDATE messages SET packetId = :newId, status = :status WHERE rowId = :rowId") suspend fun setSent(rowId: Long, newId: String, status: Int)
     @Query("SELECT * FROM messages WHERE conversation = :c ORDER BY timeMs ASC") fun messages(c: String): Flow<List<MessageEntity>>
     @Query("SELECT COUNT(*) FROM messages WHERE packetId = :packetId AND protocol = :protocol") suspend fun countPacket(packetId: String, protocol: String): Int
+    @Query("SELECT repeats FROM messages WHERE packetId = :packetId AND protocol = 'MESHCORE' LIMIT 1") suspend fun repeatsOf(packetId: String): String?
+    @Query("UPDATE messages SET repeats = :repeats WHERE packetId = :packetId AND protocol = 'MESHCORE'") suspend fun setRepeats(packetId: String, repeats: String): Int
+    /** Recent MeshCore texts with ids that carry their send time, for matching reactions after a restart. */
+    @Query("SELECT * FROM messages WHERE protocol = 'MESHCORE' AND emoji = 0 AND mediaType IS NULL AND packetId LIKE 'mc-%' ORDER BY timeMs DESC LIMIT :n")
+    suspend fun recentMeshCoreTexts(n: Int): List<MessageEntity>
     @Query("UPDATE messages SET read = 1 WHERE conversation = :c") suspend fun markRead(c: String)
     @Query("SELECT COUNT(*) FROM messages WHERE read = 0") fun unreadCount(): Flow<Int>
     @Query("""SELECT m.conversation AS conversation, m.protocol AS protocol, m.text AS lastText, m.fromName AS lastFrom, m.timeMs AS lastTime,
@@ -207,7 +214,7 @@ interface MeshDao {
 }
 
 @Database(entities = [MessageEntity::class, NodeEntity::class, TelemetryEntity::class, RangeTestEntity::class, TrackPointEntity::class,
-    RouteEntity::class, GeofenceEntity::class, ChannelEntity::class, WaypointEntity::class, WardriveSampleEntity::class], version = 3, exportSchema = true)
+    RouteEntity::class, GeofenceEntity::class, ChannelEntity::class, WaypointEntity::class, WardriveSampleEntity::class], version = 4, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): MeshDao
     companion object {
@@ -234,8 +241,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 3 → 4: repeats heard for MeshCore channel messages. */
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `repeats` TEXT")
+            }
+        }
+
         // Never wipe people's messages on an app update: every schema change gets a migration.
         fun build(ctx: Context) = Room.databaseBuilder(ctx, AppDatabase::class.java, NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3).fallbackToDestructiveMigrationOnDowngrade().build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).fallbackToDestructiveMigrationOnDowngrade().build()
     }
 }

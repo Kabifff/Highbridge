@@ -79,7 +79,11 @@ fun McRemoteAdminPanel(
     var confirm by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
 
     LaunchedEffect(id) { mc.loginResults.collect { (who, ok) -> if (prefix.startsWith(who) || who.startsWith(prefix.take(12))) { loggedIn = ok; if (!ok) admin = false } } }
-    LaunchedEffect(id) { mc.repeaterStatus.collect { (who, s) -> if (prefix.startsWith(who) || who.startsWith(prefix.take(12))) status = s } }
+    var answers by remember(id) { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(id) { mc.repeaterStatus.collect { (who, s) -> if (prefix.startsWith(who) || who.startsWith(prefix.take(12))) { status = s; answers++ } } }
+    LaunchedEffect(id) { mc.events.filterIsInstance<RadioEvent.Telemetry>().collect { e -> if (e.nodeId.startsWith(prefix) || prefix.startsWith(e.nodeId)) answers++ } }
+    var autoCheck by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(autoCheck, id) { while (autoCheck) { mc.requestStatus(id); kotlinx.coroutines.delay(15 * 60_000L) } }
     LaunchedEffect(id) {
         mc.events.filterIsInstance<RadioEvent.AdminReply>().collect { e ->
             if (e.fromId == prefix || prefix.startsWith(e.fromId)) {
@@ -128,6 +132,14 @@ fun McRemoteAdminPanel(
                 tr("Time transmitting") to rdur(s.airTimeSec),
                 tr("Waiting to send") to "${s.queueLen}",
             ))
+            mc.history?.let { h ->
+                Text(tr("History"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Switch(autoCheck, { autoCheck = it })
+                    Text(tr("Ask for status every 15 minutes while this is open"), fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+                }
+                NodeHistoryCharts(h, prefix, answers, notify)
+            }
             if (log.isNotEmpty()) {
                 Text(tr("Answers"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 SelectionContainer { Column { log.take(12).forEach { Text(it, fontSize = 12.sp, fontFamily = FontFamily.Monospace) } } }

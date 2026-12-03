@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -176,6 +177,24 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     /** Coverage recording for the stpaulmesh.com wardriving maps. */
     val wardriver by lazy { Wardriver(ctx, dao, prefs, scope, { radio(it) }, { !airtime.mustHold() }) }
+
+    /** Readings from repeaters, rooms and sensors over time, for the history charts. */
+    val nodeHistory by lazy { org.highbridge.protocol.meshcore.NodeHistory(java.io.File(ctx.filesDir, "node-history")) }
+
+    /** The last packets the MeshCore radio heard on air, newest first, while the packet log is switched on. */
+    private val _packetLog = MutableStateFlow<List<RadioEvent.RxLog>>(emptyList())
+    val packetLog: StateFlow<List<RadioEvent.RxLog>> = _packetLog
+    @Volatile var packetLogOn = false
+    fun clearPacketLog() { _packetLog.value = emptyList() }
+
+    /** Repeats heard before their message was saved (a received message's copies can beat the message itself). */
+    private val earlyRepeats = object : LinkedHashMap<String, String>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 200 }
+    private val repeatLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Stops showing messages from someone (by protocol and sender id); they're dropped from then on. */
+    fun block(protocol: String, fromId: String) { prefs.setBlocked(prefs.blocked.value + org.highbridge.app.ui.BlockList.key(protocol, fromId)) }
+    fun unblock(key: String) { prefs.setBlocked(prefs.blocked.value - key) }
+    fun isBlocked(protocol: String, fromId: String) = org.highbridge.app.ui.BlockList.key(protocol, fromId) in prefs.blocked.value
     val meshtastic get() = radio(ProtocolType.MESHTASTIC) as? MeshtasticRadio
     val meshcore get() = radio(ProtocolType.MESHCORE) as? MeshCoreRadio
     val reticulum get() = radio(ProtocolType.RETICULUM) as? ReticulumRadio
@@ -320,7 +339,16 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             }
         }
         _radios.value = _radios.value + (radio.protocol to radio)
-        (radio as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.let { it.batteryPollMs = pollFor(prefs.powerProfile.value); prefs.chatOptions.value.applyTo(it) }
+        (radio as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.let { mc ->
+            mc.batteryPollMs = pollFor(prefs.powerProfile.value); prefs.chatOptions.value.applyTo(mc)
+            mc.history = nodeHistory
+            // Reactions from other apps name messages by a hash, so hand back recent messages for them to find.
+            scope.launch { runCatching { mc.rememberForReactions(dao.recentMeshCoreTexts(1500).asReversed().map { m ->
+                val target = parse(m.conversation)
+                org.highbridge.protocol.meshcore.MeshCoreRadio.Stored(m.packetId, if (target.toNodeId == null) target.channel else null, target.toNodeId,
+                    m.fromName, m.text, m.outgoing)
+            }) } }
+        }
         jobs.remove(radio.protocol)?.forEach { it.cancel() } // collectors of a radio that dropped
         jobs[radio.protocol] = listOf(
             scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { runCatching { onPacket(it) } } },
@@ -417,11 +445,15 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         val text = tp.body
         if (dao.countPacket(p.packetId, p.protocol.name) > 0) return
         if (dao.node("${p.protocol.name}:${p.fromNodeId}")?.ignored == true) return
+        if (isBlocked(p.protocol.name, p.fromNodeId)) return
         val conv = conversationOf(p)
         val bridged = Regex("^\\[(MT|MC|RNS)]").containsMatchIn(text)
-        dao.insertMessage(MessageEntity(packetId = p.packetId, protocol = p.protocol.name, conversation = conv, fromId = p.fromNodeId,
-            fromName = p.fromShortName, text = text, timeMs = p.timestampMs, outgoing = false, status = 4, viaBridge = bridged,
-            read = tp.emoji || (conv == openConversation && foreground), replyTo = tp.replyTo, emoji = tp.emoji, hops = p.hops, pathBytes = p.pathHashBytes))
+        repeatLock.withLock {
+            dao.insertMessage(MessageEntity(packetId = p.packetId, protocol = p.protocol.name, conversation = conv, fromId = p.fromNodeId,
+                fromName = p.fromShortName, text = text, timeMs = p.timestampMs, outgoing = false, status = 4, viaBridge = bridged,
+                read = tp.emoji || (conv == openConversation && foreground), replyTo = tp.replyTo, emoji = tp.emoji, hops = p.hops, pathBytes = p.pathHashBytes,
+                repeats = if (p.protocol == ProtocolType.MESHCORE) synchronized(earlyRepeats) { earlyRepeats.remove(p.packetId) } else null))
+        }
         if (!tp.emoji && !(foreground && conv == openConversation)) notifyMessage(conv, p.fromShortName, text)
         if (!tp.emoji) fireAutomations(Automations.matchMessage(automationRules(), conv, text, System.currentTimeMillis()),
             Automations.Event(p.fromShortName, text, p.protocol.shortTag, conv))
@@ -444,7 +476,13 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                     if (isNew) notify("Waypoint: ${e.name.ifBlank { "pin" }}", "Shared by ${dao.node("$proto:${e.fromId}")?.shortName ?: e.fromId}", "wp$key".hashCode(), NotifyKind.WAYPOINT)
                 }
             }
-            is RadioEvent.RxLog -> {}
+            is RadioEvent.RxLog -> if (packetLogOn) _packetLog.update { (listOf(e) + it).take(500) }
+            is RadioEvent.Repeat -> repeatLock.withLock {
+                val copy = org.highbridge.app.ui.HeardCopy(e.path, e.snr, e.rssi, e.timeMs)
+                val now = dao.repeatsOf(e.packetId)
+                if (dao.setRepeats(e.packetId, org.highbridge.app.ui.HeardCopy.add(now, copy)) == 0)
+                    synchronized(earlyRepeats) { earlyRepeats[e.packetId] = org.highbridge.app.ui.HeardCopy.add(earlyRepeats[e.packetId], copy) }
+            }
             is RadioEvent.NodeUpdated -> saveNode(e.node)
             is RadioEvent.Position -> {
                 val key = "$proto:${e.nodeId}"

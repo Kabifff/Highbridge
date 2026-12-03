@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.launch
 import org.highbridge.app.ui.theme.protocolColor
 import org.highbridge.core.protocol.ProtocolType
@@ -81,7 +83,7 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
         VerticalDivider()
         val open = nav.chat
         if (open == null) EmptyState(Icons.Default.Forum, "Pick a chat", "Channel chats appear when a radio is connected. Start a private chat from the Nodes screen.")
-        else ConversationPane(hub, open, onDeleted = { nav.chat = null })
+        else ConversationPane(hub, open, onDeleted = { nav.chat = null }, onShowOnMap = { la, lo, label -> nav.showPoint(la, lo, label) })
     }
 }
 
@@ -122,7 +124,7 @@ private fun ChatRow(title: String, p: ProtocolType?, isChannel: Boolean, last: C
 }
 
 @Composable
-private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
+private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onShowOnMap: (Double, Double, String) -> Unit = { _, _, _ -> }) {
     val messages by hub.store.messages.collectAsState()
     val settings by hub.store.settings.collectAsState()
     val radios by hub.radios.collectAsState()
@@ -149,8 +151,14 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
     var searching by remember(conv) { mutableStateOf(false) }
     var search by remember(conv) { mutableStateOf("") }
     var quick by remember { mutableStateOf(false) }
-    val shownList = remember(list, search) {
-        if (search.isBlank()) list else list.filter { m -> search.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.all { w -> m.text.lowercase().contains(w) || m.fromName.lowercase().contains(w) } }
+    val blocked = settings.blocked
+    val repeaterNames = remember(nodes) {
+        nodes.filterKeys { it.startsWith("MESHCORE:") && !it.startsWith("MESHCORE:name:") }.map { (k, n) -> k.substringAfter("MESHCORE:").lowercase() to n.longName.ifBlank { n.shortName } }.toMap()
+    }
+    val nameOfHop: (String) -> String? = { h -> repeaterNames.entries.firstOrNull { it.key.startsWith(h.lowercase()) }?.value }
+    val shownList = remember(list, search, blocked) {
+        val visible = list.filter { it.mine || org.highbridge.app.ui.BlockList.key(conv.substringBefore(':'), it.fromId) !in blocked }
+        if (search.isBlank()) visible else visible.filter { m -> search.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.all { w -> m.text.lowercase().contains(w) || m.fromName.lowercase().contains(w) } }
     }
 
     DisposableEffect(conv) { hub.openChat = conv; onDispose { if (hub.openChat == conv) hub.openChat = null } }
@@ -250,7 +258,14 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit) {
                                 scope.launch { error = radio.requestTraceroute(m.fromId).exceptionOrNull()?.message ?: tr("Traceroute sent. The route shows in the sender's details when it comes back.") }
                             }) else null,
                             onResend = { scope.launch { error = hub.resend(conv, m.id) } },
-                            onDelete = { hub.deleteMessage(conv, m.id) })
+                            onDelete = { hub.deleteMessage(conv, m.id) },
+                            onBlock = if (!m.mine && m.fromId.isNotBlank() && p != null) ({ hub.block(p, m.fromId); error = tr("Blocked. Unblock in Settings › Blocked senders.") }) else null,
+                            inside = { if (m.image == null) org.highbridge.app.ui.MessagePreviews(m.text, settings.linkPreviews,
+                                settings.homeLat?.let { la -> settings.homeLon?.let { lo -> la to lo } }, java.util.Locale.getDefault().country !in setOf("US", "LR", "MM"),
+                                onShowOnMap = { la, lo -> onShowOnMap(la, lo, m.fromName.substringBefore(" · ")) },
+                                onOpen = { u -> runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(u)) } },
+                                image = { b, mod -> PreviewImage(b, mod) }) },
+                            below = { org.highbridge.app.ui.HeardRepeatsChip(m.repeats, m.mine, nameOfHop) })
                     }
                 }
             }
@@ -317,7 +332,8 @@ private val REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 @Composable
 private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boolean, route: String? = null, quickEmoji: List<String>, onReply: () -> Unit, onReact: (String) -> Unit,
-                   onMoreEmoji: () -> Unit, onMention: (() -> Unit)?, onTraceroute: (() -> Unit)?, onResend: () -> Unit, onDelete: () -> Unit) {
+                   onMoreEmoji: () -> Unit, onMention: (() -> Unit)?, onTraceroute: (() -> Unit)?, onResend: () -> Unit, onDelete: () -> Unit,
+                   onBlock: (() -> Unit)? = null, inside: @Composable () -> Unit = {}, below: @Composable () -> Unit = {}) {
     val mine = m.mine
     var menu by remember { mutableStateOf(false) }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -340,8 +356,10 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
                         if (bmp != null) androidx.compose.foundation.Image(bmp, "Photo", Modifier.width(240.dp).padding(bottom = 4.dp), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
                     }
                     RawText(m.text)
+                    inside()
                 }
             }
+            below()
             if (m.reactions.isNotEmpty()) Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 m.reactions.forEach { (e, who) ->
                     Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.clickable(enabled = canSend) { onReact(e) }) {
@@ -378,11 +396,35 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
                         DropdownMenuItem(text = { Text("Copy text") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
                             onClick = { menu = false; clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)) })
                         DropdownMenuItem(text = { Text("Delete from this computer") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = { menu = false; onDelete() })
+                        onBlock?.let { f -> DropdownMenuItem(text = { RawText(tr("Block") + " " + m.fromName.substringBefore(" · "), color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Default.Block, null) }, onClick = { menu = false; f() }) }
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * A picture from a link preview. Moving GIFs play (up to a memory budget); everything else is drawn once.
+ */
+@Composable
+private fun PreviewImage(bytes: ByteArray, modifier: Modifier) {
+    val decoded = remember(bytes) {
+        runCatching {
+            val codec = org.jetbrains.skia.Codec.makeFromData(org.jetbrains.skia.Data.makeFromBytes(bytes))
+            val info = codec.imageInfo
+            val budget = (48_000_000L / maxOf(1L, info.width.toLong() * info.height * 4)).toInt().coerceIn(1, 150)
+            if (codec.frameCount > 1 && budget > 1) (0 until minOf(codec.frameCount, budget)).map { i ->
+                val bmp = org.jetbrains.skia.Bitmap(); bmp.allocPixels(info); codec.readPixels(bmp, i)
+                bmp.asComposeImageBitmap() to codec.getFrameInfo(i).duration.coerceAtLeast(20)
+            } else listOf(org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() to 0)
+        }.getOrNull()
+    } ?: return
+    var frame by remember(bytes) { mutableStateOf(0) }
+    if (decoded.size > 1) LaunchedEffect(bytes) { while (true) { kotlinx.coroutines.delay(decoded[frame].second.toLong()); frame = (frame + 1) % decoded.size } }
+    androidx.compose.foundation.Image(decoded[frame.coerceIn(0, decoded.lastIndex)].first, null, modifier.clip(RoundedCornerShape(8.dp)),
+        contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
 }
 
 /** Which emoji this PC's emoji font can draw: found by probing Segoe UI Emoji for one emoji from each Unicode emoji version. */

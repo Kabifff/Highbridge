@@ -49,7 +49,7 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/update/AppUpdater.kt", "org/highbridge/app/ui/UpdateUi.kt",
             "org/highbridge/app/ui/ChatOptions.kt", "org/highbridge/app/ui/McRemoteAdmin.kt", "org/highbridge/app/ui/I18nAdmin.kt",
             "org/highbridge/app/ui/MtSettingsPanel.kt", "org/highbridge/app/ui/MtFieldSpec.kt", "org/highbridge/app/ui/BugReport.kt",
-            "org/highbridge/app/ui/I18nMt.kt", "org/highbridge/app/pro/MorseKeying.kt", "org/highbridge/app/ui/MorseTyper.kt", "org/highbridge/app/ui/I18nButtons.kt")
+            "org/highbridge/app/ui/I18nMt.kt", "org/highbridge/app/pro/MorseKeying.kt", "org/highbridge/app/ui/MorseTyper.kt", "org/highbridge/app/ui/I18nButtons.kt", "org/highbridge/app/ui/MeshExtras.kt", "org/highbridge/app/ui/I18nExtras.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }

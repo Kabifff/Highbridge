@@ -74,6 +74,12 @@ class Prefs(ctx: Context) {
     fun setAprsBeacon(v: Boolean) { aprsBeacon.value = v; save { putBoolean("aprsBeacon", v) } }
     fun setAprsGateway(v: Boolean) { aprsGateway.value = v; save { putBoolean("aprsGateway", v) } }
     fun setAprsGatewayRegs(v: String) { aprsGatewayRegs.value = v; save { putString("aprsGwRegs", v) } }
+    /** Fetch previews (title, picture) for web links in messages. Off by default: fetching tells the site your address. */
+    val linkPreviews = state(sp.getBoolean("linkPreviews", false))
+    fun setLinkPreviews(v: Boolean) { linkPreviews.value = v; save { putBoolean("linkPreviews", v) } }
+    /** Blocked senders, "PROTOCOL:id" (MeshCore channel senders as "MESHCORE:name:<name>"). Their messages are dropped. */
+    val blocked = state(sp.getStringSet("blocked", emptySet())?.toSet() ?: emptySet())
+    fun setBlocked(v: Set<String>) { blocked.value = v; save { putStringSet("blocked", v) } }
     /** Networks still to set up for Saint Paul Mesh once their radio connects. */
     val stPaulPending = state(sp.getStringSet("stPaulPending", emptySet())?.toSet() ?: emptySet())
     fun setStPaulPending(v: Set<String>) { stPaulPending.value = v; save { putStringSet("stPaulPending", v) } }

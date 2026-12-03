@@ -228,7 +228,15 @@ fun ChatScreen(conversation: String) {
     var replyTo by remember { mutableStateOf<MessageEntity?>(null) }
     var actionsFor by remember { mutableStateOf<MessageEntity?>(null) }
     var quick by remember { mutableStateOf(false) }
-    val shown = remember(msgs) { msgs.filter { !it.emoji } }
+    val blocked by app.prefs.blocked.collectAsState()
+    val shown = remember(msgs, blocked) { msgs.filter { !it.emoji && (it.outgoing || org.highbridge.app.ui.BlockList.key(it.protocol, it.fromId) !in blocked) } }
+    val linkPreviews by app.prefs.linkPreviews.collectAsState()
+    val metric by app.prefs.metric.collectAsState()
+    val here by app.radios.myLocation.collectAsState()
+    val repeaterNames = remember(nodes, target.protocol) {
+        nodes.filter { it.protocol == ProtocolType.MESHCORE.name && it.id.length >= 2 && !it.id.startsWith("name:") }.associate { it.id.lowercase() to it.longName.ifBlank { it.shortName } }
+    }
+    val nameOfHop: (String) -> String? = { h -> repeaterNames.entries.firstOrNull { it.key.startsWith(h.lowercase()) }?.value }
     val reactions = remember(msgs) { msgs.filter { it.emoji && it.replyTo != null }.groupBy { it.replyTo!! } }
     val byPacket = remember(msgs) { msgs.associateBy { it.packetId } }
     var recording by remember { mutableStateOf(false) }
@@ -317,7 +325,12 @@ fun ChatScreen(conversation: String) {
             item { org.highbridge.app.ui.Gap(8) }
             items(shown, key = { it.rowId }) { m ->
                 MessageBubble(m, progress, reactions[m.packetId].orEmpty(), m.replyTo?.let { byPacket[it] }, !m.outgoing && app.radios.mentionsMe(m.text),
-                    if (m.outgoing) null else opts.routeNote(m.hops, m.pathBytes)) { actionsFor = m }
+                    if (m.outgoing) null else opts.routeNote(m.hops, m.pathBytes),
+                    inside = { if (m.mediaType == null) org.highbridge.app.ui.MessagePreviews(m.text, linkPreviews, here, metric,
+                        onShowOnMap = { la, lo -> org.highbridge.app.ui.MapFocus.show(la, lo, m.fromName.substringBefore(" · ")); nav.navigate("map") },
+                        onOpen = { u -> runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(u))) } },
+                        image = { b, mod -> PreviewImage(b, mod) }) },
+                    below = { org.highbridge.app.ui.HeardRepeatsChip(m.repeats, m.outgoing, nameOfHop) }) { actionsFor = m }
             }
         }
         replyTo?.let { q ->
@@ -443,6 +456,11 @@ fun ChatScreen(conversation: String) {
                     actionsFor = null
                 }) { Text(tr("Mention") + " " + m.fromName.substringBefore(" · ")) }
                 TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); actionsFor = null }) { Text(tr("Copy text")) }
+                if (!m.outgoing && m.fromId.isNotBlank() && m.fromId != "me") TextButton(onClick = {
+                    actionsFor = null
+                    app.radios.block(m.protocol, m.fromId)
+                    ctx.toast(tr("Blocked. Unblock in Settings › Blocked senders."), long = true)
+                }) { Text(tr("Block") + " " + m.fromName.substringBefore(" · "), color = MaterialTheme.colorScheme.error) }
                 if (m.status == 3) TextButton(onClick = { actionsFor = null; scope.launch {
                     app.db.dao().deleteMessage(m.rowId); app.radios.sendText(conversation, m.text, m.replyTo).onFailure { ctx.toast(it.message, long = true) } } }) { Text(tr("Send again")) }
                 TextButton(onClick = { actionsFor = null; scope.launch { app.db.dao().deleteMessage(m.rowId) } }) { Text(tr("Delete from this phone")) }
@@ -457,7 +475,7 @@ private val QUICK_REPLIES = listOf("OK", "Copy that", "On my way", "Where are yo
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun MessageBubble(m: MessageEntity, progress: Map<Int, Pair<Int, Int>>, reactions: List<MessageEntity>, quoted: MessageEntity?, mentionsMe: Boolean,
-                          route: String? = null, onLongPress: () -> Unit) {
+                          route: String? = null, inside: @Composable () -> Unit = {}, below: @Composable () -> Unit = {}, onLongPress: () -> Unit) {
     val mine = m.outgoing
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -487,6 +505,7 @@ private fun MessageBubble(m: MessageEntity, progress: Map<Int, Pair<Int, Int>>, 
                 }
                 else -> Text(m.text, style = MaterialTheme.typography.bodyLarge)
             }
+            inside()
             if (mine && m.packetId.startsWith("media-out-")) m.packetId.removePrefix("media-out-").toIntOrNull()?.let { id ->
                 progress[id]?.let { (d, t) -> if (d < t) { LinearProgressIndicator(progress = { d / t.toFloat() }, Modifier.fillMaxWidth().padding(top = 6.dp)); Text("Sending $d of $t chunks", fontSize = 11.sp) } }
             }
@@ -497,6 +516,7 @@ private fun MessageBubble(m: MessageEntity, progress: Map<Int, Pair<Int, Int>>, 
                     .padding(6.dp, 2.dp), fontSize = 13.sp)
             }
         }
+        below()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(m.timeMs)), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (mine) Icon(when (m.status) { 0 -> Icons.Filled.Schedule; 2 -> Icons.Filled.DoneAll; 3 -> Icons.Filled.ErrorOutline; else -> Icons.Filled.Done },
@@ -504,6 +524,33 @@ private fun MessageBubble(m: MessageEntity, progress: Map<Int, Pair<Int, Int>>, 
                 tint = if (m.status == 3) StPaulMeshPalette.Danger else MaterialTheme.colorScheme.primary)
         }
     }
+}
+
+/**
+ * A picture from a link preview: moving GIFs play (Android 9 and newer), others are scaled down to fit before
+ * decoding so a large photo can't use up memory.
+ */
+@Composable
+private fun PreviewImage(bytes: ByteArray, modifier: Modifier) {
+    val gif = bytes.size > 3 && bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte()
+    if (gif && Build.VERSION.SDK_INT >= 28) {
+        val drawable = remember(bytes) { runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))) }.getOrNull() }
+        if (drawable != null) {
+            androidx.compose.ui.viewinterop.AndroidView({ c -> android.widget.ImageView(c).apply { adjustViewBounds = true; scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } },
+                modifier.clip(RoundedCornerShape(8.dp)), update = { v -> v.setImageDrawable(drawable); (drawable as? android.graphics.drawable.AnimatedImageDrawable)?.start() })
+            return
+        }
+    }
+    val bmp = remember(bytes) {
+        runCatching {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            var sample = 1
+            while (o.outWidth / (sample * 2) >= 640 && o.outHeight / (sample * 2) >= 360) sample *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+        }.getOrNull()
+    }
+    if (bmp != null) Image(bmp, null, modifier.clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.FillWidth)
 }
 
 /** Reads the 16-bit PCM back out of a .wav written by VoiceIO.toWav. */
@@ -520,7 +567,10 @@ private object ChatPredictor {
     private val lock = kotlinx.coroutines.sync.Mutex()
     suspend fun get(app: HighbridgeApp): org.highbridge.app.pro.WordPredictor = lock.withLock {
         cached ?: org.highbridge.app.pro.WordPredictor.seeded().also { p ->
-            app.db.dao().recentMessages(3000).asReversed().forEach { m -> if (!m.emoji) p.learn(m.text, if (m.outgoing) 2.0 else 1.0) }
+            val blocked = app.prefs.blocked.value
+            app.db.dao().recentMessages(3000).asReversed().forEach { m ->
+                if (!m.emoji && (m.outgoing || org.highbridge.app.ui.BlockList.key(m.protocol, m.fromId) !in blocked)) p.learn(m.text, if (m.outgoing) 2.0 else 1.0)
+            }
             cached = p
         }
     }
