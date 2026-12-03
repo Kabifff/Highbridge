@@ -47,12 +47,22 @@ object Install {
     }
 }
 
-/** Select the native Mac disk image; never guess for an unsupported CPU architecture. */
-internal fun macUpdateAsset(architecture: String): String? = when (architecture.lowercase(java.util.Locale.ROOT)) {
+/**
+ * The Mac disk image for this Mac; never guesses for an unknown CPU. [os.arch] is the Java runtime's, so an Intel
+ * copy running through Rosetta on Apple silicon ([translated]) gets the Apple silicon version instead.
+ */
+internal fun macUpdateAsset(architecture: String, translated: Boolean = false): String? = when (architecture.lowercase(java.util.Locale.ROOT)) {
     "aarch64", "arm64" -> "Highbridge-macos-apple-silicon.dmg"
-    "x86_64", "amd64", "x64" -> "Highbridge-macos-intel.dmg"
+    "x86_64", "amd64", "x64" -> if (translated) "Highbridge-macos-apple-silicon.dmg" else "Highbridge-macos-intel.dmg"
     else -> null
 }
+
+/** True when this process is an Intel program running through Rosetta on an Apple silicon Mac. */
+private fun runningUnderRosetta(): Boolean = runCatching {
+    val p = ProcessBuilder("/usr/sbin/sysctl", "-n", "sysctl.proc_translated").redirectErrorStream(true).start()
+    val out = p.inputStream.bufferedReader().readText().trim()
+    p.waitFor(5, TimeUnit.SECONDS) && out == "1"
+}.getOrDefault(false)
 
 /**
  * Checks GitHub for a newer Highbridge and installs it with the owner's consent: the MSI for installed copies
@@ -64,7 +74,7 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
     val state: StateFlow<UpdateState> = _state
     val current: String = AppInfo.version
     private val dir = File(store.cacheDir, "updates")
-    private val assetName = if (Install.isMacOS) macUpdateAsset(System.getProperty("os.arch", ""))
+    private val assetName = if (Install.isMacOS) macUpdateAsset(System.getProperty("os.arch", ""), runningUnderRosetta())
         else if (Install.portable) "Highbridge-portable.zip" else "Highbridge-windows.msi"
 
     val notHere: String? = when {
@@ -130,15 +140,13 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
                 _state.value = UpdateState.Downloading(r, 0f)
                 val file = AppUpdater.download(asset, dir) { _state.value = UpdateState.Downloading(r, it) }
                 if (Install.isMacOS) {
-                    // Do not overwrite an unsigned running app or bypass Gatekeeper.
-                    // The owner installs the verified DMG manually after quitting.
+                    // The checksum only proves the file is the one on the release page. A file Highbridge downloads
+                    // itself isn't marked as downloaded the way a browser's is, so macOS wouldn't check the new app
+                    // at all. Mark it the same way, so Gatekeeper checks the new version like any download.
+                    // Highbridge never replaces itself: the owner quits and drags the new version into Applications.
                     withContext(Dispatchers.IO) {
-                        val p = ProcessBuilder("/usr/bin/open", file.absolutePath).start()
-                        if (!p.waitFor(15, TimeUnit.SECONDS)) {
-                            p.destroy()
-                            error("Opening the disk image timed out")
-                        }
-                        check(p.exitValue() == 0) { "Couldn't open the verified disk image" }
+                        quarantine(file)
+                        openDiskImage(file)
                     }
                     _state.value = UpdateState.Ready(r, file)
                     return@runCatching
@@ -151,6 +159,32 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
                 kotlin.system.exitProcess(0)
             }.onFailure { _state.value = UpdateState.Failed(it.message ?: "The update didn't download") }
         }
+    }
+
+    /** Mac: opens the downloaded, checked disk image again (after its Finder window was closed). */
+    fun openDownloaded() {
+        val ready = _state.value as? UpdateState.Ready ?: return
+        if (!Install.isMacOS) return
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { openDiskImage(ready.file) } }
+                .onFailure { _state.value = UpdateState.Failed(it.message ?: "Couldn't open the verified disk image") }
+        }
+    }
+
+    /** Marks [file] as downloaded from the internet (com.apple.quarantine), as browsers do. */
+    private fun quarantine(file: File) {
+        val value = "0081;" + java.lang.Long.toHexString(System.currentTimeMillis() / 1000) + ";Highbridge;"
+        val p = ProcessBuilder("/usr/bin/xattr", "-w", "com.apple.quarantine", value, file.absolutePath).redirectErrorStream(true).start()
+        check(p.waitFor(15, TimeUnit.SECONDS) && p.exitValue() == 0) { "Couldn't mark the disk image for macOS to check" }
+    }
+
+    private fun openDiskImage(file: File) {
+        val p = ProcessBuilder("/usr/bin/open", file.absolutePath).start()
+        if (!p.waitFor(15, TimeUnit.SECONDS)) {
+            p.destroy()
+            error("Opening the disk image timed out")
+        }
+        check(p.exitValue() == 0) { "Couldn't open the verified disk image" }
     }
 
     /** Writes a small script that waits for Highbridge to close, installs the update, cleans up and starts Highbridge again. */

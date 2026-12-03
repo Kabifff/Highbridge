@@ -44,26 +44,32 @@ fun UpdatePanel(
     anyNetworkLabel: String,
     installNote: String,
     manualInstall: Boolean = false,
+    /** For [manualInstall]: opens the downloaded, verified installer again (the Mac's disk image). */
+    onOpenDownloaded: (() -> Unit)? = null,
 ) {
     var confirm by remember { mutableStateOf<AppUpdater.Release?>(null) }
     var rememberChoice by remember { mutableStateOf(settings.installWithoutAsking) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(tr("This version") + ": $currentVersion")
         when (state) {
-            is UpdateState.NotHere -> { Text(state.message, fontSize = 13.sp); return@Column }
+            is UpdateState.NotHere -> { Text(tr(state.message), fontSize = 13.sp); return@Column }
             UpdateState.Checking -> Text(tr("Checking GitHub…"))
             is UpdateState.UpToDate -> Text(tr("You have the newest version."), color = MaterialTheme.colorScheme.primary)
             is UpdateState.Available -> Text(tr("Version") + " ${state.release.version} " + tr("is available."), fontWeight = FontWeight.SemiBold)
             is UpdateState.Downloading -> { Text(tr("Downloading version") + " ${state.release.version}…"); LinearProgressIndicator(progress = { state.progress }, Modifier.fillMaxWidth()) }
             is UpdateState.Ready -> Text(tr("Version") + " ${state.release.version} " + tr("is downloaded and its checksum matches."), fontWeight = FontWeight.SemiBold)
             is UpdateState.Installing -> Text(tr("Installing version") + " ${state.release.version}…")
-            is UpdateState.Failed -> Text(state.message, color = MaterialTheme.colorScheme.error)
+            is UpdateState.Failed -> Text(tr(state.message), color = MaterialTheme.colorScheme.error)
             UpdateState.Idle -> {}
         }
         WrapRow {
             OutlinedButton(onClick = onCheck, enabled = state !is UpdateState.Checking && state !is UpdateState.Downloading && state !is UpdateState.Installing) { Text(tr("Check for updates")) }
             val rel = (state as? UpdateState.Available)?.release ?: (state as? UpdateState.Ready)?.release
-            if (rel != null) {
+            if (rel != null && manualInstall && state is UpdateState.Ready && onOpenDownloaded != null) {
+                // Already downloaded and checked: open it again rather than downloading it twice.
+                Button(onClick = onOpenDownloaded) { Text(tr("Open disk image")) }
+                TextButton(onClick = { onSkip(rel.version) }) { Text(tr("Skip this version")) }
+            } else if (rel != null) {
                 Button(onClick = { if (!manualInstall && settings.installWithoutAsking) onInstall(true) else confirm = rel }) { Text(tr(if (manualInstall) "Download" else "Download and install")) }
                 TextButton(onClick = { onSkip(rel.version) }) { Text(tr("Skip this version")) }
             }

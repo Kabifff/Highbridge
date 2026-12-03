@@ -19,6 +19,11 @@ class MacUpdateAssetTest {
         }
     }
 
+    @Test fun intelCopyUnderRosettaGetsAppleSilicon() {
+        assertEquals("Highbridge-macos-apple-silicon.dmg", macUpdateAsset("x86_64", translated = true))
+        assertEquals("Highbridge-macos-apple-silicon.dmg", macUpdateAsset("aarch64", translated = true))
+    }
+
     @Test fun unknownArchitectureFailsClosed() {
         for (arch in listOf("", "x86", "arm", "riscv64", "unknown")) {
             assertNull(macUpdateAsset(arch))
