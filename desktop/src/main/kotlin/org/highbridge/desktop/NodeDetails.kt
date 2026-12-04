@@ -69,6 +69,17 @@ fun NodeDetails(hub: Hub, nav: Nav, key: String, onClose: () -> Unit) {
         }
         if (results.isNotEmpty()) ResultLines(results)
 
+        if (radio?.myNodeId?.value != id) SectionCard("Your name for this node", "Only on this computer. The node keeps its own name on the mesh.") {
+            val current = settings.nicknames[key]
+            var nick by remember(key, current) { mutableStateOf(current.orEmpty()) }
+            if (current != null) hub.ownName(key)?.takeIf { it.isNotBlank() }?.let { RawText(tr("Its own name: %s").format(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(nick, { nick = it.take(org.highbridge.app.ui.Nicknames.MAX) }, Modifier.weight(1f), singleLine = true)
+                OutlinedButton(onClick = { hub.setNickname(key, nick) }, enabled = nick.trim() != current.orEmpty()) { Text("Save") }
+                if (current != null) OutlinedButton(onClick = { nick = ""; hub.setNickname(key, "") }) { Text("Clear") }
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { nav.openChat(hub.dmKey(p, id)) }) { Icon(Icons.AutoMirrored.Filled.Chat, null); Spacer(Modifier.width(6.dp)); Text("Message") }
             if (positions[key] != null) OutlinedButton(onClick = { nav.showOnMap(key) }) { Icon(Icons.Default.Place, null); Spacer(Modifier.width(6.dp)); Text("Map") }
@@ -114,6 +125,11 @@ fun NodeDetails(hub: Hub, nav: Nav, key: String, onClose: () -> Unit) {
                     t.pressureHpa?.let { "pressure %.1f hPa".format(it) })
                 Text(bits.joinToString(" · "))
                 Text("Latest: ${ago(t.timeMs)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val sensors = remember(readings) { hub.latestReadings(key) }
+            if (sensors.isNotEmpty()) {
+                Text("Sensor readings", fontWeight = FontWeight.SemiBold)
+                sensors.forEach { r -> SelectionContainer { RawText(org.highbridge.app.ui.Readings.line(r)) } }
             }
             Spark("Battery %", readings.mapNotNull { r -> r.batteryPct?.takeIf { it in 0..100 }?.toFloat() }, Color(0xFF2E7D32))
             Spark("Temperature °C", readings.mapNotNull { it.temperatureC }, Color(0xFFD84315))

@@ -208,9 +208,9 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
                 val id = _contacts.value.keys.firstOrNull { it.startsWith(prefix) } ?: prefix
                 history?.record(id, NodeHistory.fromTelemetry(t))
                 _events.emit(RadioEvent.Telemetry(protocol, id, System.currentTimeMillis(), voltage = t.voltage, temperatureC = t.temperatureC,
-                    humidityPct = t.humidityPct, pressureHpa = t.pressureHpa))
+                    humidityPct = t.humidityPct, pressureHpa = t.pressureHpa, readings = t.readings))
                 _events.emit(RadioEvent.AdminReply(protocol, id, "Telemetry: " + listOfNotNull(t.voltage?.let { "%.2f V".format(it) },
-                    t.temperatureC?.let { "%.1f °C".format(it) }, t.humidityPct?.let { "%.0f%% RH".format(it) }, t.pressureHpa?.let { "%.1f hPa".format(it) }).joinToString(" · ").ifEmpty { "no sensors" }))
+                    t.temperatureC?.let { "%.1f °C".format(it) }, t.humidityPct?.let { "%.0f%% RH".format(it) }, t.pressureHpa?.let { "%.1f hPa".format(it) }).plus(t.readings.map { "${it.name} ${it.valueText()}" }).joinToString(" · ").ifEmpty { "no sensors" }))
             }
             MC.PUSH_LOG_RX_DATA -> MC.parseRxLog(f)?.let {
                 val opened = if (it.payloadType == MC.PAYLOAD_GRP_TXT) openChannelPacket(it) else null

@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.16.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.17.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README.
 
@@ -18,6 +18,10 @@ There is also a Windows app with most of these features (everything that doesn't
 | Notifications: every kind customizable (DMs, channels, mentions, SOS, geofences, waypoints, automations), per-chat level and sound, quiet hours, lock-screen privacy, reply and mark read from the notification | ✓ | |
 | Node list, favorites, ignore (synced to radio) | ✓ | |
 | Node detail: signal, hops, battery, altitude, telemetry graphs | ✓ | Battery, voltage, channel use, temperature |
+| Every sensor reading | ✓ | Air quality (PM1.0 to PM10, CO₂, VOC, NOx, formaldehyde), light and UV, wind, rain, soil moisture and temperature, soil and water chemistry, lightning, radiation, weight, distance, temperature probes, analog inputs, power channels, heart rate and blood oxygen; the newest of each on the node's page |
+| Your own names for nodes | ✓ | Only on your device; the node keeps its own name on the mesh, shown on its page |
+| Pinned chats | ✓ | Press and hold a chat (Windows and Mac: its ⋮ menu) |
+| Swipe a message to reply | ✓ | Android |
 | Traceroute and traceroute history | ✓ | Also drawn on the map; start one from any message |
 | Map: nodes, waypoints (send, receive, delete), offline areas | ✓ | Street, topo, USGS topo, satellite, hybrid, terrain, water, night, .mbtiles |
 | Range test, with heatmap | ✓ | |
@@ -54,7 +58,8 @@ There is also a Windows app with most of these features (everything that doesn't
 | Repeater and room server login, status, remote commands | ✓ | Room server posts show who wrote them |
 | Repeater, room server and sensor management | ✓ | Health, every setting (name, position, owner info, radio, path hash size, forwarding limits, loop detection, delays, adverts, passwords, read-only rooms, battery multiplier), clock, power saving, identity, neighbours, access list, regions and a command line |
 | Path reset and path editing, trace path | ✓ | Trace from any message too |
-| Telemetry requests | ✓ | Cayenne LPP: battery, temperature, humidity, pressure |
+| Telemetry requests | ✓ | Cayenne LPP: battery, temperature, humidity, pressure, and every other sensor type (light, current, power, energy, distance, analog and digital pins and more), each sensor channel separately |
+| Delete old channel messages automatically | ✓ | Keep them 1 day to a year, or forever; direct messages and pinned chats are kept |
 | Radio presets, power, regions (frequency bands) | ✓ | The same preset list as the MeshCore app, including the path hash size some presets set; region scope too |
 | Default path hash size (1, 2 or 3 bytes) | ✓ | Shown with the hop limit each size allows |
 | Radio name and every companion setting | ✓ | Custom frequency, bandwidth, spreading factor and coding rate, client repeat, position sharing, auto-add rules, telemetry sharing, extra delivery receipts, path hash size, default region, Bluetooth PIN, clock and time zone, Wi-Fi, tuning, front-end gain, statistics, identity export and import, command line, clearing contacts, shut down and factory reset |
@@ -74,6 +79,29 @@ There is also a Windows app with most of these features (everything that doesn't
 | Live packet log | ✓ | Type, route, repeaters, signal and size; Windows and Mac show type and route in the packet monitor |
 | Noise floor chart | ✓ | Live, every 3 seconds |
 | Repeater, room server and sensor history charts | ✓ | Battery, noise floor, signal, traffic and sensors, from saved status and telemetry answers; copy as CSV |
+
+## Still to come
+
+Found in the official Meshtastic and MeshCore apps and other free apps (December 2026), and not in Highbridge yet.
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| The relay node a message came through, in its details | ✗ | Meshtastic |
+| Share contacts and channels by NFC | ✗ | Meshtastic |
+| Search in Settings | ✗ | Meshtastic |
+| Compact node list | ✗ | Meshtastic |
+| Message formatting (bold, italic) | ✗ | Meshtastic |
+| Map layer opacity | ✗ | Meshtastic |
+| Find meshes nearby before setup | ✗ | Meshtastic |
+| Firmware lockdown mode | ✗ | Meshtastic |
+| Node list export (JSON) | ✗ | Meshtastic |
+| Quick Settings tile to connect a radio | ◐ | Highbridge has a bridge tile |
+| Contact groups | ✗ | MeshCore |
+| Who is in a channel | ✗ | MeshCore |
+| Ping with a chosen size | ✗ | MeshCore |
+| Contacts export and import (JSON) | ✗ | MeshCore |
+| Low-battery and node-gone-quiet alerts | ◐ | Automations can do this per node |
+| More languages | ◐ | Spanish and Norwegian today |
 
 ## Field, mapping and media features
 

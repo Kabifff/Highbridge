@@ -224,7 +224,8 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
                 if (dm != null) touch(p.from, null, null, null) { it.copy(batteryPct = dm.battery_level ?: it.batteryPct, voltage = dm.voltage ?: it.voltage) }
                 _events.emit(RadioEvent.Telemetry(protocol, from, if (t.time > 0) t.time * 1000L else System.currentTimeMillis(),
                     batteryPct = dm?.battery_level, voltage = dm?.voltage ?: em?.voltage, channelUtil = dm?.channel_utilization, airUtilTx = dm?.air_util_tx,
-                    temperatureC = em?.temperature, humidityPct = em?.relative_humidity, pressureHpa = em?.barometric_pressure))
+                    temperatureC = em?.temperature, humidityPct = em?.relative_humidity, pressureHpa = em?.barometric_pressure,
+                    readings = TelemetryReadings.of(t)))
             }
             PortNum.ROUTING_APP -> runCatching { Routing.ADAPTER.decode(bytes) }.getOrNull()?.let { r ->
                 if (d.request_id != 0) {

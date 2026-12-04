@@ -157,6 +157,10 @@ data class Settings(
     val bridgeRelay: Boolean = false,
     /** Crash and problem reports: "ask" (the default), "auto" or "off". */
     val reportPolicy: String = "ask",
+    /** Chats pinned to the top of the chat list, in pin order. */
+    val pinned: List<String> = emptyList(),
+    /** Your own names for nodes, "PROTOCOL:id" to nickname. Only on this computer. */
+    val nicknames: Map<String, String> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("longName", longName).put("shortName", shortName).put("theme", theme).put("accent", accent)
@@ -174,6 +178,7 @@ data class Settings(
         .put("chat", chat.toJson()).put("drafts", JSONObject(drafts)).put("repeaterPasswords", JSONObject(repeaterPasswords))
         .put("linkPreviews", linkPreviews).put("blocked", JSONArray(blocked.toList()))
         .put("bridgeRules", bridgeRules).put("bridgeRelay", bridgeRelay).put("reportPolicy", reportPolicy)
+        .put("pinned", JSONArray(pinned)).put("nicknames", JSONObject(nicknames))
 
     companion object {
         private fun JSONObject.strMap(key: String): Map<String, String> =
@@ -215,6 +220,8 @@ data class Settings(
                 blocked = o.optJSONArray("blocked")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() } ?: emptySet(),
                 bridgeRules = o.optString("bridgeRules", ""), bridgeRelay = o.optBoolean("bridgeRelay", false),
                 reportPolicy = o.optString("reportPolicy", "ask"),
+                pinned = o.optJSONArray("pinned")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList(),
+                nicknames = o.strMap("nicknames"),
             )
         }
     }
