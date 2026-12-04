@@ -581,7 +581,8 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         val pcm = NativeCodec2(mode).use { it.decodeToPcm8k(m.data.copyOfRange(3, m.data.size)) }
         val conv = conversationKey(m.protocol, m.channelIndex, m.toNodeId, m.senderId)
         if (prefs.notifyLevel(conv) != "NONE") livePlayer.enqueue(pcm)
-        val key = "live-${m.senderId}-$session"
+        // The key names a file, so keep only characters that can't step outside the media folder.
+        val key = "live-${m.senderId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(64)}-$session"
         val all = liveIn.getOrPut(key) { mutableListOf() }
         val first = all.isEmpty()
         all.addAll(pcm.toList())

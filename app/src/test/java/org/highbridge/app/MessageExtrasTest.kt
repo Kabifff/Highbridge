@@ -50,8 +50,9 @@ class MessageExtrasTest {
 
     @Test fun previewsStayOffThisNetwork() {
         listOf("http://example.com/", "https://127.0.0.1/", "https://192.168.1.1/admin", "https://10.0.0.5/", "https://[::1]/", "https://169.254.1.1/",
-            "https://user:pw@1.1.1.1/", "ftp://1.1.1.1/").forEach { assertFalse(it, LinkPreviews.allowed(it)) }
+            "https://user:pw@1.1.1.1/", "ftp://1.1.1.1/", "https://100.64.0.1/", "https://100.127.255.254/", "https://0.1.2.3/").forEach { assertFalse(it, LinkPreviews.allowed(it)) }
         assertTrue(LinkPreviews.allowed("https://1.1.1.1/"))
+        assertTrue(LinkPreviews.allowed("https://100.128.0.1/"))
     }
 
     @Test fun repeatsKeepOneCopyPerPath() {

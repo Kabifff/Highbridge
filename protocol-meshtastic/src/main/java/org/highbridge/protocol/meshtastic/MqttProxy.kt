@@ -16,6 +16,7 @@ import java.io.DataInputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
 /**
@@ -72,6 +73,25 @@ class MqttProxy(
         }
     }
 
+    /**
+     * A TLS connection to the broker that checks the certificate is for [host]. A bare SSLSocket only checks that the
+     * certificate chains to a trusted CA, not whose it is, so without this anyone on the network path could present
+     * their own valid certificate and read the login and the mesh traffic.
+     */
+    private fun tlsSocket(host: String, port: Int): Socket {
+        val raw = Socket().apply { connect(InetSocketAddress(host, port), 10_000) }
+        try {
+            val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw, host, port, true) as SSLSocket
+            ssl.sslParameters = ssl.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+            ssl.soTimeout = 10_000
+            ssl.startHandshake()
+            return ssl
+        } catch (e: Exception) {
+            runCatching { raw.close() }
+            throw e
+        }
+    }
+
     private suspend fun session(c: Config, gen: Int) {
         _status.value = "Connecting to ${c.host}"
         var s: Socket? = null
@@ -79,7 +99,7 @@ class MqttProxy(
         try {
             // Everything up to the broker's OK uses this session's own socket; it's only shared
             // (for publish and ping) once the login worked and the session is still current.
-            val sock = if (c.tls) SSLSocketFactory.getDefault().createSocket(c.host, c.port) as Socket
+            val sock = if (c.tls) tlsSocket(c.host, c.port)
                 else Socket().apply { connect(InetSocketAddress(c.host, c.port), 10_000) }
             s = sock
             sock.soTimeout = 0
