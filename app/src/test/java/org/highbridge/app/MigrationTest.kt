@@ -54,4 +54,16 @@ class MigrationTest {
         db.execSQL("UPDATE messages SET repeats = '1|6.5|-97|1a,2b'")
         db.query("SELECT repeats FROM messages").use { c -> c.moveToFirst(); assertEquals("1|6.5|-97|1a,2b", c.getString(0)) }
     }
+
+    @Test fun v4ToV5AddsRelayAndKeepsMessages() {
+        val db = helper.createDatabase("mig5.db", 4).apply {
+            execSQL("INSERT INTO messages (packetId, protocol, conversation, fromId, fromName, text, timeMs, outgoing, status, viaBridge, read, emoji, hops, repeats) " +
+                "VALUES ('!5', 'MESHTASTIC', 'MESHTASTIC:ch:0', '!a', 'IRVP', 'Hello from v4', 1, 0, 4, 0, 1, 0, 1, NULL)")
+        }
+        AppDatabase.MIGRATION_4_5.migrate(db)
+        db.query("SELECT text, hops, relay FROM messages").use { c -> c.moveToFirst(); assertEquals("Hello from v4", c.getString(0)); assertEquals(1, c.getInt(1)); assertEquals(true, c.isNull(2)) }
+        db.execSQL("UPDATE messages SET relay = 'a7'")
+        db.query("SELECT relay FROM messages").use { c -> c.moveToFirst(); assertEquals("a7", c.getString(0)) }
+        db.close()
+    }
 }
