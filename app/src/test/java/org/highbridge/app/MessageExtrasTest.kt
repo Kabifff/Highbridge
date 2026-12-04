@@ -21,7 +21,15 @@ class MessageExtrasTest {
         assertEquals(44.9537 to -93.09, at("https://www.google.com/maps/@44.9537,-93.0900,15z"))
         assertEquals(44.9537 to -93.09, at("https://www.openstreetmap.org/#map=15/44.9537/-93.0900"))
         assertEquals(44.9537 to -93.09, at("Camp: 44.9537° N, 93.0900° W"))
-        listOf("Net at 19.30, 7.45 tonight", "Version 1.18, build 2", "Freq 910.525, 62.5 kHz", "0.000, 0.000", "95.12345, 10.12345", "call 651-555-0101")
+        assertEquals(44.9537 to -93.09, at("44.9537, -93.0900"))
+        // With compass letters, two decimals are enough (the form the manual shows).
+        assertEquals(44.95 to -93.09, at("44.95°N 93.09°W"))
+        assertEquals(44.95 to -93.09, at("Picnic at 44.95° N, 93.09° W"))
+        assertEquals(-33.87 to 151.21, at("33.87°S 151.21°E"))
+        assertEquals(59.91 to 10.75, at("Oslo 59.91º N 10.75º E"))
+        listOf("Net at 19.30, 7.45 tonight", "Version 1.18, build 2", "Freq 910.525, 62.5 kHz", "0.000, 0.000", "95.12345, 10.12345", "call 651-555-0101",
+            "Version 2.40, 5.10 notes", "Back at 10.30 now, 11.45 west side", "Tune 146.52 N 7.45 W", "95.12°N 10.12°E", "45.12°N 190.12°W",
+            "44.9°N 93.1°W", "19.30, 7.45", "Freq 910.53 N, 62.50 E")
             .forEach { assertNull(it, MessageLocations.find(it)) }
     }
 
@@ -81,6 +89,13 @@ class MessageExtrasTest {
         assertEquals("Lunch at noon?", msgs[3].replyTo?.let { q[it] }?.text)
         assertEquals("your own messages are always quotable", setOf("1", "2", "3", "4", "5", "6", "7") - setOf("1", "6"), q.keys)
         assertEquals("only reactions from people you haven't blocked", listOf("👍"), q.values.filter { it.emoji && it.replyTo == "3" }.map { it.text })
-        assertEquals("nobody blocked: everything", msgs.size, BlockList.quotable(msgs, emptySet(), { it.id }) { BlockList.key("MESHCORE", it.from) }.size)
+        // Unblocking brings the stored message back into the quote, unchanged.
+        val after = BlockList.quotable(msgs, emptySet(), { it.id }) { if (it.mine) null else BlockList.key("MESHCORE", it.from) }
+        assertEquals(msgs.size, after.size)
+        assertEquals("Something nasty", msgs[1].replyTo?.let { after[it] }?.text)
+        // The lookup doesn't depend on a text search: a search that hides "Lunch" from the list still lets Bob's reply quote it.
+        val searched = msgs.filter { "sure" in it.text.lowercase() }
+        assertEquals(1, searched.size)
+        assertEquals("Lunch at noon?", searched[0].replyTo?.let { q[it] }?.text)
     }
 }

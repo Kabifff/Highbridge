@@ -6,7 +6,9 @@ import java.io.File
 
 /**
  * Readings from repeaters, room servers and sensors over time, one small text file per node in [dir], so the
- * history charts survive restarts. Each line is "time,name=value;name=value". Files are trimmed to [maxLines].
+ * history charts survive restarts. Each line is "time,name=value;name=value". Only the newest [maxLines] readings
+ * are kept and shown, however short each one is. The file is trimmed back to [maxLines] in batches (when it is a
+ * tenth over), so a new reading doesn't rewrite the whole file every time.
  */
 class NodeHistory(private val dir: File, private val maxLines: Int = 5_000) {
     data class Sample(val timeMs: Long, val values: Map<String, Double>)
@@ -40,24 +42,30 @@ class NodeHistory(private val dir: File, private val maxLines: Int = 5_000) {
     }
 
     private fun file(nodeId: String) = File(dir, nodeId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(64).ifEmpty { "node" } + ".csv")
+    private val slack = maxOf(1, maxLines / 10)
+    /** Lines in each file this session, counted once when a file is first touched. */
+    private val lineCounts = HashMap<File, Int>()
 
     @Synchronized fun record(nodeId: String, values: Map<String, Double>, timeMs: Long = System.currentTimeMillis()) {
         if (values.isEmpty()) return
         runCatching {
             dir.mkdirs()
             val f = file(nodeId)
+            val before = lineCounts.getOrPut(f) { if (f.exists()) f.useLines { it.count() } else 0 }
             f.appendText("$timeMs," + values.entries.joinToString(";") { "${it.key}=${it.value}" } + "\n")
-            if (f.length() > maxLines * 40L) {
-                val lines = f.readLines()
-                if (lines.size > maxLines) f.writeText(lines.takeLast(maxLines).joinToString("\n", postfix = "\n"))
+            lineCounts[f] = before + 1
+            if (before + 1 > maxLines + slack) {
+                val kept = f.readLines().takeLast(maxLines)
+                f.writeText(kept.joinToString("\n", postfix = "\n"))
+                lineCounts[f] = kept.size
             }
-        }
+        }.onFailure { lineCounts.remove(file(nodeId)) }
     }
 
     @Synchronized fun samples(nodeId: String, sinceMs: Long = 0): List<Sample> = runCatching {
         val f = file(nodeId)
         if (!f.exists()) return emptyList()
-        f.readLines().mapNotNull { line ->
+        f.readLines().takeLast(maxLines).mapNotNull { line ->
             val comma = line.indexOf(',')
             val t = line.substring(0, comma.coerceAtLeast(0)).toLongOrNull() ?: return@mapNotNull null
             if (t < sinceMs) return@mapNotNull null
@@ -67,7 +75,7 @@ class NodeHistory(private val dir: File, private val maxLines: Int = 5_000) {
         }
     }.getOrDefault(emptyList())
 
-    @Synchronized fun clear(nodeId: String) { runCatching { file(nodeId).delete() } }
+    @Synchronized fun clear(nodeId: String) { runCatching { file(nodeId).let { lineCounts.remove(it); it.delete() } } }
 
     /** The history as a spreadsheet-friendly CSV with one column per reading. */
     fun csv(nodeId: String): String {

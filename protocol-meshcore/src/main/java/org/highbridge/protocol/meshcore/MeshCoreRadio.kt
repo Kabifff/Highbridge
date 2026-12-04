@@ -324,7 +324,7 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         if (!reactions.firstTime(scope, key, reactor, r.emoji)) return true
         when {
             target != null -> _incoming.emit(made(r.emoji, target.packetId))
-            r is MeshReactions.Parsed.Hashed -> reactions.wait(ReactionIndex.Waiting(scope, r, made, System.currentTimeMillis()))
+            r is MeshReactions.Parsed.Hashed -> reactions.wait(ReactionIndex.Waiting(scope, r, made, reactions.clock()))
         }
         return true
     }
