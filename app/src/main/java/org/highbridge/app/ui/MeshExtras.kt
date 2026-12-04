@@ -128,7 +128,9 @@ object MessageLocations {
     private val mapsLink = Regex("""(?:[?&](?:q|query|ll)=|/@)(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)""")
     private val osm = Regex("""#map=\d+/(-?\d{1,2}\.\d+)/(-?\d{1,3}\.\d+)""")
     private val plain = Regex("""(?<![\d.])(-?\d{1,2}\.\d{3,})\s*[,;]\s*(-?\d{1,3}\.\d{3,})(?![\d.])""")
-    private val hemi = Regex("""(\d{1,2}\.\d{3,})\s*°?\s*([NS])[\s,]+(\d{1,3}\.\d{3,})\s*°?\s*([EW])""", RegexOption.IGNORE_CASE)
+    // Compass letters make it plainly a place, so two decimals are enough ("44.95°N 93.09°W"); a bare pair of
+    // numbers needs three, so times, versions and frequencies aren't read as places.
+    private val hemi = Regex("""(?<![\d.])(\d{1,2}\.\d{2,})\s*[°º]?\s*([NS])(?![a-z])[\s,]+(\d{1,3}\.\d{2,})\s*[°º]?\s*([EW])(?![a-z])""", RegexOption.IGNORE_CASE)
 
     /** The first place written in [text]: "44.9537, -93.0900", "44.95°N 93.09°W", a geo: link or a map link. */
     fun find(text: String): Spot? {

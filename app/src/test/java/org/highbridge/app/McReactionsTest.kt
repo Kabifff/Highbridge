@@ -89,7 +89,7 @@ class McReactionsTest {
     }
 
     @Test fun indexWaitsForLateMessages() {
-        val ix = ReactionIndex()
+        val ix = ReactionIndex(clock = { 1_000L })
         val r = Parsed.Hashed("👍", MeshReactions.hash("hi", 5), "Bob")
         assertNull(ix.find("ch:0", r))
         ix.wait(ReactionIndex.Waiting("ch:0", r, "payload", 0))
@@ -159,6 +159,69 @@ class McReactionsTest {
             assertEquals(msg.packetId, (again.await().payload as MeshPayload.Text).replyTo)
             mc2.disconnect()
         }
+    }
+
+    @Test fun waitingReactionsLastSixHours() {
+        val hour = 3_600_000L
+        var now = 0L
+        val ix = ReactionIndex(clock = { now })
+        fun target(text: String) = ReactionIndex.Target(text, Kind.CHANNEL, "ch:0", "Bob", text, 5)
+        fun waitFor(t: ReactionIndex.Target, payload: String) = ix.wait(ReactionIndex.Waiting("ch:0", Parsed.Hashed("👍", t.hash, "Bob"), payload, now))
+
+        val a = target("a"); waitFor(a, "pa")
+        now = 5 * hour
+        assertEquals("after five hours it still lands", listOf("pa"), ix.claim(a).map { it.payload })
+        val b = target("b"); waitFor(b, "pb")
+        now += 6 * hour
+        assertEquals("exactly six hours is still in time", listOf("pb"), ix.claim(b).map { it.payload })
+        val c = target("c"); waitFor(c, "pc")
+        now += 6 * hour + 1
+        // Nothing else has waited since, and the reaction is still too old to show.
+        assertTrue(ix.claim(c).isEmpty())
+        assertEquals(0, ix.waitingCount())
+
+        // At most 300 wait: the oldest go first. A repeat is still a repeat.
+        val many = (0 until 301).map { target("m$it") }
+        many.forEach { waitFor(it, it.text) }
+        assertEquals(300, ix.waitingCount())
+        assertTrue(ix.claim(many.first()).isEmpty())
+        assertEquals(listOf("m300"), ix.claim(many.last()).map { it.payload })
+        assertTrue(ix.firstTime("ch:0", "k", "Ann", "👍")); assertTrue(!ix.firstTime("ch:0", "k", "Ann", "👍"))
+    }
+
+    @Test fun historyKeepsExactlyTheNewest() {
+        val dir = kotlin.io.path.createTempDirectory("hist").toFile()
+        val h = NodeHistory(dir)
+        // 5,001 very short readings (well under 40 bytes a line) still stop at 5,000.
+        for (i in 1..5_001) h.record("short", mapOf(NodeHistory.QUEUE to 1.0), timeMs = i.toLong())
+        var s = h.samples("short")
+        assertEquals(5_000, s.size)
+        assertEquals("the oldest went", 2L, s.first().timeMs); assertEquals("the newest stayed", 5_001L, s.last().timeMs)
+        // The file is trimmed in batches, never past 5,500 lines, and back to exactly 5,000 when it is.
+        val file = dir.listFiles()!!.single { it.name.startsWith("short") }
+        for (i in 5_002..5_500) h.record("short", mapOf(NodeHistory.QUEUE to 1.0), timeMs = i.toLong())
+        assertEquals(5_500, file.readLines().size)
+        h.record("short", mapOf(NodeHistory.QUEUE to 1.0), timeMs = 5_501L)
+        assertEquals(5_000, file.readLines().size)
+        // After a restart the same 5,000 are there, and the CSV export has them all.
+        val again = NodeHistory(dir)
+        s = again.samples("short")
+        assertEquals(5_000, s.size); assertEquals(502L, s.first().timeMs); assertEquals(5_501L, s.last().timeMs)
+        assertEquals(5_001, again.csv("short").trimEnd().lines().size)
+        // Longer readings with many values, written by an earlier session (a file the old trimming left long).
+        val status = NodeHistory.fromStatus(MC.RepeaterStatus(4100, 0, -110, -90, 10L, 5L, 3L, 60L, 4.5f))
+        dir.resolve("long.csv").writeText((1..6_000).joinToString("\n", postfix = "\n") { "$it," + status.entries.joinToString(";") { e -> "${e.key}=${e.value}" } })
+        val third = NodeHistory(dir)
+        assertEquals(5_000, third.samples("long").size)
+        third.record("long", status, timeMs = 6_001L)
+        assertEquals(5_000, dir.resolve("long.csv").readLines().size)
+        assertEquals(6_001L, third.samples("long").last().timeMs)
+        // Clearing still works, and counting starts over.
+        third.clear("short")
+        assertTrue(third.samples("short").isEmpty())
+        third.record("short", mapOf(NodeHistory.QUEUE to 2.0), timeMs = 9L)
+        assertEquals(1, third.samples("short").size)
+        dir.deleteRecursively()
     }
 
     @Test fun indexKeepsIdenticalRoomPostsApart() {

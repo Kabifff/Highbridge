@@ -184,7 +184,7 @@ object MeshReactions {
  * The messages a reaction can point at, newest last, and the reactions still waiting for theirs (on a mesh a
  * reaction often arrives before the message it answers). Thread-safe.
  */
-class ReactionIndex(private val capacity: Int = 4000, private val waitMs: Long = 6 * 3_600_000L) {
+class ReactionIndex(private val capacity: Int = 4000, private val waitMs: Long = 6 * 3_600_000L, val clock: () -> Long = System::currentTimeMillis) {
     /** [scope] is "ch:<slot>", "dm:<contact>" or "room:<contact>"; [sender] the channel sender name or the room author's key prefix. */
     data class Target(val packetId: String, val kind: MeshReactions.Kind, val scope: String, val sender: String?, val text: String, val timestamp: Int) {
         val hash: String by lazy { if (kind == MeshReactions.Kind.ROOM) MeshReactions.untimedHash(text) else MeshReactions.hash(text, timestamp) }
@@ -244,19 +244,22 @@ class ReactionIndex(private val capacity: Int = 4000, private val waitMs: Long =
     /** The [firstTime] key of a hashed reaction: its hash and whose message it names (rooms share hashes across authors). */
     fun hashedKey(r: MeshReactions.Parsed.Hashed): String = r.hash + "|" + r.targetSender?.lowercase().orEmpty()
 
+    /** Keeps the newest 300 waiting reactions; each waits up to [waitMs] (six hours) for its message. */
     @Synchronized fun wait(w: Waiting<*>) {
-        val now = w.atMs
-        waiting.removeAll { now - it.atMs > waitMs }
+        expire()
         waiting.add(w)
         while (waiting.size > 300) waiting.removeAt(0)
     }
 
-    /** Takes the waiting reactions [t] answers. */
+    /** Takes the waiting reactions [t] answers. One that waited longer than [waitMs] is dropped instead. */
     @Synchronized fun claim(t: Target): List<Waiting<*>> {
+        expire()
         val hit = waiting.filter { it.scope == t.scope && it.reaction.hash == t.hash && senderMatches(t, it.reaction.targetSender) }
         waiting.removeAll(hit.toSet())
         return hit
     }
 
-    @Synchronized fun waitingCount() = waiting.size
+    @Synchronized fun waitingCount(): Int { expire(); return waiting.size }
+
+    private fun expire() { val now = clock(); waiting.removeAll { now - it.atMs > waitMs } }
 }
