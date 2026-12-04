@@ -198,9 +198,20 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         }
         // Scheduled automations, checked every 20 seconds.
         scope.launch {
+            var lastQuiet = System.currentTimeMillis()
             while (true) {
                 delay(20_000)
                 runCatching { fireAutomations(org.highbridge.app.pro.Automations.dueOnSchedule(automationRules(), java.time.LocalDateTime.now(), System.currentTimeMillis()), org.highbridge.app.pro.Automations.Event()) }
+                // "A node goes quiet": one alert when a watched node's silence reaches the rule's minutes.
+                val now = System.currentTimeMillis(); val since = lastQuiet; lastQuiet = now
+                runCatching {
+                    val nodes = _nodes.value
+                    org.highbridge.app.pro.Automations.quietNodes(automationRules(), nodes.mapValues { it.value.lastHeardMs }, store.settings.value.favorites, since, now)
+                        .forEach { (r, k) ->
+                            val n = nodes[k] ?: return@forEach
+                            fireAutomations(listOf(r), org.highbridge.app.pro.Automations.Event(n.longName.ifBlank { n.shortName }, "quiet for ${(now - n.lastHeardMs) / 60_000} min", n.protocol.shortTag, nodeKey = k))
+                        }
+                }
             }
         }
         // ATAK / WinTAK: node positions as Cursor-on-Target every 30 seconds while turned on.
@@ -493,7 +504,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         if (store.settings.value.aprsGateway && pk.toNodeId != null && (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE))
             scope.launch { runCatching { handleGateway(pk, text) } }
         val msg = ChatMsg(pk.packetId.ifBlank { "rx-${System.nanoTime()}" }, conv, pk.fromNodeId, name, text, pk.timestampMs, false, bridged = pk.isBridged, replyTo = tp.replyTo,
-            hops = pk.hops, pathBytes = pk.pathHashBytes,
+            hops = pk.hops, pathBytes = pk.pathHashBytes, relay = pk.relayNode,
             repeats = if (p == ProtocolType.MESHCORE) synchronized(earlyRepeats) { earlyRepeats.remove(pk.packetId) } else null)
         // Decide from the state after the update: a losing StateFlow CAS retry must not notify.
         packetLock.withLock {
@@ -546,7 +557,12 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             is RadioEvent.NodeUpdated -> {
                 val k = "${e.protocol.name}:${e.node.id}"
                 val before = _nodes.value[k]?.lastHeardMs
+                val batteryBefore = _nodes.value[k]?.batteryPct
                 _nodes.update { it + (k to e.node) }
+                if (before != null) {
+                    val low = org.highbridge.app.pro.Automations.lowNodeBattery(automationRules(), k, batteryBefore, e.node.batteryPct, System.currentTimeMillis())
+                    if (low.isNotEmpty()) fireAutomations(low, org.highbridge.app.pro.Automations.Event(e.node.longName.ifBlank { e.node.shortName }, "battery ${e.node.batteryPct}%", e.protocol.shortTag, nodeKey = k))
+                }
                 if (before != null) {
                     val awayMin = (e.node.lastHeardMs - before) / 60_000
                     val due = automationRules().filter { r -> r.enabled && r.trigger == org.highbridge.app.pro.Automations.Trigger.NODE_BACK &&

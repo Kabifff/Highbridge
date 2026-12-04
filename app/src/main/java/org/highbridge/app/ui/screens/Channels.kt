@@ -71,7 +71,16 @@ fun ChannelsScreen(importUri: String?) {
     val slotNum = slot.toIntOrNull() ?: EncryptedChannel.AUTO_SLOT
     val error = EncryptedChannel.validate(proto, slotNum, name.trim())
 
-    LaunchedEffect(importUri) { importUri?.let { EncryptedChannel.fromShareUri(it)?.let { c -> pendingImport = c } ?: ctx.toast(tr("That channel link isn't valid"), long = true) } }
+    LaunchedEffect(importUri) {
+        val u = importUri ?: return@LaunchedEffect
+        if (u.startsWith("meshcore://contact/", true)) {
+            // A MeshCore contact from an NFC tag: add it to the radio's contacts, as a scanned code does.
+            val mc = app.radios.meshcore ?: run { ctx.toast(tr("Connect your MeshCore radio to add contacts"), long = true); return@LaunchedEffect }
+            mc.importContact(u).onSuccess { ctx.toast("Added $it to your MeshCore contacts") }.onFailure { ctx.toast(it.message, long = true) }
+            return@LaunchedEffect
+        }
+        EncryptedChannel.fromShareUri(u)?.let { c -> pendingImport = c } ?: ctx.toast(tr("That channel link isn't valid"), long = true)
+    }
     val scan = rememberLauncherForActivityResult(ScanContract()) { r ->
         val text = r.contents
         if (text != null && text.startsWith("meshcore://contact/", true)) {

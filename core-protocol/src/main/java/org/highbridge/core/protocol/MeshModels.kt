@@ -63,6 +63,11 @@ data class MeshPacket(
     val hops: Int? = null,
     /** MeshCore: bytes per repeater in the packet's path (1–3), as its sender chose. */
     val pathHashBytes: Int? = null,
+    /**
+     * Meshtastic: the node that passed this packet on to us, when it came through a repeater. A node id ("!a1b2c3d4")
+     * when only one known node matches, otherwise the last byte of its node number in hex ("c3").
+     */
+    val relayNode: String? = null,
 ) {
     val isBroadcast: Boolean get() = toNodeId == null
 }

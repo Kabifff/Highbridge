@@ -45,6 +45,8 @@ data class MessageEntity(
     val pathBytes: Int? = null,
     /** MeshCore channel messages: each copy heard on air, as [org.highbridge.app.ui.HeardCopy] lines. */
     val repeats: String? = null,
+    /** Meshtastic: the repeater that passed a received message on to us (a node id, or the last byte of one in hex). */
+    val relay: String? = null,
 )
 
 @Entity(tableName = "nodes")
@@ -216,7 +218,7 @@ interface MeshDao {
 }
 
 @Database(entities = [MessageEntity::class, NodeEntity::class, TelemetryEntity::class, RangeTestEntity::class, TrackPointEntity::class,
-    RouteEntity::class, GeofenceEntity::class, ChannelEntity::class, WaypointEntity::class, WardriveSampleEntity::class], version = 4, exportSchema = true)
+    RouteEntity::class, GeofenceEntity::class, ChannelEntity::class, WaypointEntity::class, WardriveSampleEntity::class], version = 5, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): MeshDao
     companion object {
@@ -250,8 +252,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 4 → 5: the repeater that passed a Meshtastic message on. */
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `relay` TEXT")
+            }
+        }
+
         // Never wipe people's messages on an app update: every schema change gets a migration.
         fun build(ctx: Context) = Room.databaseBuilder(ctx, AppDatabase::class.java, NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).fallbackToDestructiveMigrationOnDowngrade().build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).fallbackToDestructiveMigrationOnDowngrade().build()
     }
 }

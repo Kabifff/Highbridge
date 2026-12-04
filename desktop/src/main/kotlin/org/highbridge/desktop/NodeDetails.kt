@@ -87,6 +87,8 @@ fun NodeDetails(hub: Hub, nav: Nav, key: String, onClose: () -> Unit) {
                 OutlinedButton(onClick = { run("Traceroute sent. The answer shows below when it arrives.") { radio.requestTraceroute(id) } }) { Text("Traceroute") }
         }
 
+        NodeGroupsAndPing(hub, key, p, id, radio?.myNodeId?.value == id)
+
         // Facts
         SectionCard("Details") {
             val facts = buildList {

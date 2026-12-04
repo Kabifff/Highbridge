@@ -48,6 +48,10 @@ jobs:
           ./gradlew --no-daemon :app:testLiteDebugUnitTest assembleLiteRelease assembleFullRelease
           # The Play bundle leaves out tip links (Google Play payments policy) and adds the watch link.
           ./gradlew --no-daemon -Phb.play=true bundleLiteRelease :wear:bundleRelease
+      # The database schema files Room wrote during the build, so a new schema version can be checked in.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: room-schemas, path: app/schemas/, if-no-files-found: ignore }
       - name: Collect
         run: |
           mkdir out

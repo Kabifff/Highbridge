@@ -43,11 +43,14 @@ data class ChatMsg(
     val pathBytes: Int? = null,
     /** MeshCore channel messages: each copy heard on air, as HeardCopy lines. */
     val repeats: String? = null,
+    /** Meshtastic: the repeater that passed a received message on (a node id, or the last byte of one in hex). */
+    val relay: String? = null,
 ) {
     fun toJson() = JSONObject().put("id", id).put("conv", conv).put("from", fromId).put("name", fromName).put("text", text)
         .put("t", timeMs).put("mine", mine).put("st", status).put("br", bridged)
         .put("re", replyTo ?: JSONObject.NULL).put("rx", JSONObject(reactions.mapValues { JSONArray(it.value) })).put("img", image ?: JSONObject.NULL)
         .put("hops", hops ?: JSONObject.NULL).put("pb", pathBytes ?: JSONObject.NULL).put("rp", repeats ?: JSONObject.NULL)
+        .put("rl", relay ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(o: JSONObject) = ChatMsg(o.optString("id"), o.optString("conv"), o.optString("from"), o.optString("name"),
@@ -57,7 +60,8 @@ data class ChatMsg(
             image = if (o.isNull("img")) null else o.optString("img").ifBlank { null },
             hops = if (o.has("hops") && !o.isNull("hops")) o.optInt("hops") else null,
             pathBytes = if (o.has("pb") && !o.isNull("pb")) o.optInt("pb") else null,
-            repeats = if (o.has("rp") && !o.isNull("rp")) o.optString("rp").ifBlank { null } else null)
+            repeats = if (o.has("rp") && !o.isNull("rp")) o.optString("rp").ifBlank { null } else null,
+            relay = if (o.has("rl") && !o.isNull("rl")) o.optString("rl").ifBlank { null } else null)
     }
 }
 
@@ -161,6 +165,14 @@ data class Settings(
     val pinned: List<String> = emptyList(),
     /** Your own names for nodes, "PROTOCOL:id" to nickname. Only on this computer. */
     val nicknames: Map<String, String> = emptyMap(),
+    /** One line per node in the node list. */
+    val compactNodes: Boolean = false,
+    /** Your node groups, in ContactGroups' format (shared with the Android app). */
+    val contactGroups: String = "",
+    /** Extra bytes in a node ping (see PingSizes). */
+    val pingSize: Int = 0,
+    /** How strongly map tiles show, 0.2 to 1 (1 = fully). */
+    val mapOpacity: Float = 1f,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("longName", longName).put("shortName", shortName).put("theme", theme).put("accent", accent)
@@ -179,6 +191,7 @@ data class Settings(
         .put("linkPreviews", linkPreviews).put("blocked", JSONArray(blocked.toList()))
         .put("bridgeRules", bridgeRules).put("bridgeRelay", bridgeRelay).put("reportPolicy", reportPolicy)
         .put("pinned", JSONArray(pinned)).put("nicknames", JSONObject(nicknames))
+        .put("compactNodes", compactNodes).put("contactGroups", contactGroups).put("pingSize", pingSize).put("mapOpacity", mapOpacity.toDouble())
 
     companion object {
         private fun JSONObject.strMap(key: String): Map<String, String> =
@@ -222,6 +235,9 @@ data class Settings(
                 reportPolicy = o.optString("reportPolicy", "ask"),
                 pinned = o.optJSONArray("pinned")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList(),
                 nicknames = o.strMap("nicknames"),
+                compactNodes = o.optBoolean("compactNodes", false), contactGroups = o.optString("contactGroups", ""),
+                pingSize = o.optInt("pingSize", 0).coerceIn(0, 200),
+                mapOpacity = o.optDouble("mapOpacity", 1.0).toFloat().takeIf { !it.isNaN() }?.coerceIn(0.2f, 1f) ?: 1f,
             )
         }
     }

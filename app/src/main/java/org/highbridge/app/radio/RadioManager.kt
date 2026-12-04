@@ -396,6 +396,14 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     suspend fun disconnectAll() { ProtocolType.entries.forEach { disconnect(it) } }
 
+    /** Radios you connected before, for the Quick Settings tile. */
+    fun hasRememberedRadios(): Boolean = prefs.lastDevices.value.any { it.split('|').size >= 3 }
+
+    /** For the Quick Settings tile: connects the radios you used last, or disconnects them all when any is connected. */
+    fun toggleFromTile(onDone: () -> Unit = {}) = scope.launch {
+        try { if (_radios.value.isEmpty()) reconnectRemembered() else disconnectAll() } finally { onDone() }
+    }
+
     private fun refreshService() {
         if (_radios.value.isNotEmpty() || BridgePrefs.isEnabled(ctx)) runCatching { MeshBridgeService.start(ctx) }
     }
@@ -460,7 +468,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         repeatLock.withLock {
             dao.insertMessage(MessageEntity(packetId = p.packetId, protocol = p.protocol.name, conversation = conv, fromId = p.fromNodeId,
                 fromName = p.fromShortName, text = text, timeMs = p.timestampMs, outgoing = false, status = 4, viaBridge = bridged,
-                read = tp.emoji || (conv == openConversation && foreground), replyTo = tp.replyTo, emoji = tp.emoji, hops = p.hops, pathBytes = p.pathHashBytes,
+                read = tp.emoji || (conv == openConversation && foreground), replyTo = tp.replyTo, emoji = tp.emoji, hops = p.hops, pathBytes = p.pathHashBytes, relay = p.relayNode,
                 repeats = if (p.protocol == ProtocolType.MESHCORE) synchronized(earlyRepeats) { earlyRepeats.remove(p.packetId) } else null))
         }
         if (!tp.emoji && !(foreground && conv == openConversation)) notifyMessage(conv, p.fromShortName, text)
@@ -549,6 +557,11 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             val due = automationRules().filter { r -> r.enabled && r.trigger == Automations.Trigger.NODE_BACK &&
                 (r.triggerScope.isBlank() || r.triggerScope == key) && away >= (r.triggerValue.toLongOrNull() ?: 60) && System.currentTimeMillis() - r.lastRunMs >= 60_000 }
             if (due.isNotEmpty()) fireAutomations(due, Automations.Event(n.longName.ifBlank { n.shortName }, "back after $away min", n.protocol.shortTag, nodeKey = key))
+        }
+        // "A node's battery gets low" automations.
+        if (old != null) {
+            val low = Automations.lowNodeBattery(automationRules(), key, old.battery, n.batteryPct, System.currentTimeMillis())
+            if (low.isNotEmpty()) fireAutomations(low, Automations.Event(old.longName.ifBlank { n.longName.ifBlank { n.shortName } }, "battery ${n.batteryPct}%", n.protocol.shortTag, nodeKey = key))
         }
         val nick = prefs.nicknames.value[key]
         if (nick != null && n.longName.isNotBlank() && n.longName != nick && prefs.nodeOwnNames.value[key] != n.longName)
@@ -717,6 +730,23 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     private fun conversationTitle(conv: String) = conv.substringAfterLast(':')
 
+    private var lastQuietCheck = System.currentTimeMillis()
+
+    /** "A node goes quiet" automations: one alert when a watched node's silence reaches the rule's minutes. */
+    private suspend fun checkQuietNodes(rules: List<Automations.Rule>) {
+        val now = System.currentTimeMillis()
+        val since = lastQuietCheck; lastQuietCheck = now
+        if (rules.none { it.enabled && it.trigger == Automations.Trigger.NODE_QUIET }) return
+        val nodes = dao.nodesNow().filter { !it.ignored }
+        val byKey = nodes.associateBy { it.key }
+        Automations.quietNodes(rules, nodes.associate { it.key to it.lastHeardMs }, nodes.filter { it.favorite }.map { it.key }.toSet(), since, now)
+            .forEach { (r, k) ->
+                val n = byKey[k] ?: return@forEach
+                fireAutomations(listOf(r), Automations.Event(n.longName.ifBlank { n.shortName }, "quiet for ${(now - n.lastHeardMs) / 60_000} min",
+                    runCatching { ProtocolType.valueOf(n.protocol).shortTag }.getOrDefault(n.protocol), nodeKey = k))
+            }
+    }
+
     /** Checks scheduled and battery rules twice a minute. */
     private suspend fun automationClock() {
         while (true) {
@@ -728,6 +758,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             val prev = lastBattery; lastBattery = b
             if (b != null && prev != null) fireAutomations(rules.filter { r -> r.enabled && r.trigger == Automations.Trigger.BATTERY &&
                 (r.triggerValue.toIntOrNull() ?: 20).let { lim -> b <= lim && prev > lim } }, Automations.Event(text = "battery $b%"))
+            checkQuietNodes(rules)
         }
     }
 

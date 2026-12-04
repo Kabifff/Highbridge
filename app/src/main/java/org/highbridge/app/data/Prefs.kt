@@ -143,6 +143,18 @@ class Prefs(ctx: Context) {
         nicknames.value = nicks; nodeOwnNames.value = own
         save { putString("nicknames", org.highbridge.app.ui.Nicknames.encode(nicks)); putString("nodeOwnNames", org.highbridge.app.ui.Nicknames.encode(own)) }
     }
+    /** One line per node in the node list. */
+    val compactNodes = state(sp.getBoolean("compactNodes", false))
+    fun setCompactNodes(v: Boolean) { compactNodes.value = v; save { putBoolean("compactNodes", v) } }
+
+    /** Your groups of nodes (name to "PROTOCOL:id" keys), in the order made. */
+    val contactGroups = state(org.highbridge.app.ui.ContactGroups.decode(sp.getString("contactGroups", null)))
+    fun setContactGroups(v: Map<String, List<String>>) { contactGroups.value = v; save { putString("contactGroups", org.highbridge.app.ui.ContactGroups.encode(v)) } }
+
+    /** Extra bytes on a ping from a node's page. */
+    val pingSize = state(sp.getInt("pingSize", 0))
+    fun setPingSize(v: Int) { pingSize.value = v; save { putInt("pingSize", v) } }
+
     /** Unsent text per conversation. */
     fun draft(conv: String): String = sp.getString("draft:$conv", "") ?: ""
     fun setDraft(conv: String, text: String) = save { if (text.isBlank()) remove("draft:$conv") else putString("draft:$conv", text) }
@@ -164,6 +176,9 @@ class Prefs(ctx: Context) {
     fun setPowerProfile(v: PowerProfile) { powerProfile.value = v; save { putString("power", v.name) } }
     fun setAutoLowBattery(v: Boolean) { autoLowBattery.value = v; save { putBoolean("autoLowBattery", v) } }
     fun setMapStyle(v: String) { mapStyle.value = v; save { putString("mapStyle", v) } }
+    /** How strongly map tiles show, 0.2 to 1: lower makes markers and lines stand out. */
+    val mapOpacity = state(sp.getFloat("mapOpacity", 1f).coerceIn(0.2f, 1f))
+    fun setMapOpacity(v: Float) { val c = v.coerceIn(0.2f, 1f); mapOpacity.value = c; save { putFloat("mapOpacity", c) } }
     fun setStaleMinutes(v: Int) { staleMinutes.value = v; save { putInt("staleMinutes", v) } }
     fun setAtak(v: Boolean) { atakEnabled.value = v; save { putBoolean("atak", v) } }
     fun setMetric(v: Boolean) { metric.value = v; save { putBoolean("metric", v) } }
