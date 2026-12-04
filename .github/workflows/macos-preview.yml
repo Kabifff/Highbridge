@@ -18,6 +18,12 @@ on:
 permissions:
   contents: read
 
+# A newer commit on the same branch or pull request replaces an older check that hasn't finished, so Mac runners
+# aren't spent on code that's already out of date.
+concurrency:
+  group: macos-preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     strategy:
