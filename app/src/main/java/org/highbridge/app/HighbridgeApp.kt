@@ -22,6 +22,8 @@ class HighbridgeApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // First, so even a crash while starting up is saved for a report.
+        AndroidReports.install(this)
         db = AppDatabase.build(this)
         prefs = Prefs(this)
         org.highbridge.app.ui.AppLanguage.apply(prefs)
@@ -36,6 +38,8 @@ class HighbridgeApp : Application() {
             osmdroidBasePath = File(filesDir, "osmdroid")
             osmdroidTileCache = File(cacheDir, "tiles")
         }
+        // Reports saved last time go now if the person chose "Send automatically" (otherwise the app asks).
+        org.highbridge.app.ui.CrashReports.sendSoon(10_000)
     }
 
     /** Duress PIN: erase messages, nodes, keys, settings and media, then close the app. It reopens looking new. */
@@ -46,6 +50,9 @@ class HighbridgeApp : Application() {
         File(filesDir, "media").deleteRecursively()
         File(filesDir, "reticulum").deleteRecursively()
         getSharedPreferences("bridge", MODE_PRIVATE).edit().clear().commit()
+        getSharedPreferences("reports", MODE_PRIVATE).edit().clear().commit()
+        org.highbridge.app.ui.ActivityLog.clear()
+        AndroidReports.dir(this).deleteRecursively()
         android.os.Process.killProcess(android.os.Process.myPid())
     }
 

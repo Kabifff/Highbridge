@@ -155,6 +155,8 @@ data class Settings(
     val bridgeRules: String = "",
     /** Pass on private messages that start with @Name. */
     val bridgeRelay: Boolean = false,
+    /** Crash and problem reports: "ask" (the default), "auto" or "off". */
+    val reportPolicy: String = "ask",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("longName", longName).put("shortName", shortName).put("theme", theme).put("accent", accent)
@@ -171,7 +173,7 @@ data class Settings(
         .put("pinFailures", pinFailures).put("pinLockedUntil", pinLockedUntil)
         .put("chat", chat.toJson()).put("drafts", JSONObject(drafts)).put("repeaterPasswords", JSONObject(repeaterPasswords))
         .put("linkPreviews", linkPreviews).put("blocked", JSONArray(blocked.toList()))
-        .put("bridgeRules", bridgeRules).put("bridgeRelay", bridgeRelay)
+        .put("bridgeRules", bridgeRules).put("bridgeRelay", bridgeRelay).put("reportPolicy", reportPolicy)
 
     companion object {
         private fun JSONObject.strMap(key: String): Map<String, String> =
@@ -212,6 +214,7 @@ data class Settings(
                 linkPreviews = o.optBoolean("linkPreviews", false),
                 blocked = o.optJSONArray("blocked")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() } ?: emptySet(),
                 bridgeRules = o.optString("bridgeRules", ""), bridgeRelay = o.optBoolean("bridgeRelay", false),
+                reportPolicy = o.optString("reportPolicy", "ask"),
             )
         }
     }

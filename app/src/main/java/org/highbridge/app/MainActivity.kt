@@ -179,6 +179,12 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
     // Where you are, for the menu: this screen if it has a menu entry, otherwise the screen it was opened from
     // (Morse code lights up Field tools), otherwise the nearest menu screen still open underneath.
     val current by nav.currentBackStackEntryAsState()
+    // For crash reports: which screen was open (its pattern, like "chat/{conv}", never what it showed).
+    LaunchedEffect(current?.destination?.route) {
+        current?.destination?.route?.let { AndroidReports.screen = it; org.highbridge.app.ui.ActivityLog.add("screen", it) }
+    }
+    val reportPolicy by AndroidReports.policy.collectAsState()
+    if (onboarded) org.highbridge.app.ui.CrashReportPrompt(asking = reportPolicy == org.highbridge.app.ui.CrashReports.Policy.ASK)
     val here = run {
         fun menu(r: String?) = r?.substringBefore('?')?.takeIf { it in menuRoutes }
         menu(current?.destination?.route) ?: menu(nav.previousBackStackEntry?.destination?.route)

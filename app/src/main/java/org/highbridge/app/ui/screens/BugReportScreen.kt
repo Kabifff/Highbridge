@@ -21,12 +21,8 @@ import org.highbridge.app.ui.BugReport
 import org.highbridge.app.ui.BugReportPanel
 import org.highbridge.app.ui.HbCard
 import org.highbridge.app.ui.HbHeader
-import org.highbridge.app.ui.I18n
 import org.highbridge.app.ui.toast
 import org.highbridge.app.ui.tr
-import org.highbridge.core.protocol.ConnectionState
-import org.highbridge.protocol.meshcore.MeshCoreRadio
-import org.highbridge.protocol.meshtastic.MeshtasticRadio
 
 /** Report a bug: sends it to the developer through stpaulmesh.com, or opens it in the person's email app. */
 @Composable
@@ -41,7 +37,7 @@ fun BugReportScreen() {
                 BugReportPanel(
                     version = BuildConfig.VERSION_NAME,
                     platform = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}",
-                    diagnostics = { androidDiagnostics(app) },
+                    diagnostics = { org.highbridge.app.AndroidReports.diagnostics(app) },
                     radioLog = { app.radios.log.replayCache.map { (p, l) -> "[${p.shortTag}] $l" } },
                     openMail = { subject, body ->
                         val i = Intent(Intent.ACTION_SENDTO, "mailto:".toUri()).putExtra(Intent.EXTRA_EMAIL, arrayOf(BugReport.TO))
@@ -52,26 +48,5 @@ fun BugReportScreen() {
                 )
             }
         }
-    }
-}
-
-/** App, device and radio facts for a bug report. Nothing personal: no names, keys, messages or positions. */
-private fun androidDiagnostics(app: HighbridgeApp): String = buildString {
-    appendLine("Highbridge ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.FLAVOR}${if (BuildConfig.DEBUG) ", debug" else ""})")
-    appendLine("Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT}, ${Build.MANUFACTURER} ${Build.MODEL}")
-    appendLine("Language: ${I18n.lang()}")
-    val radios = app.radios.radios.value
-    if (radios.isEmpty()) appendLine("No radio connected")
-    radios.forEach { (p, r) ->
-        val state = when (val s = r.connectionState.value) { is ConnectionState.Connected -> "connected"; is ConnectionState.Error -> "error: ${s.message.take(80)}"; else -> s.javaClass.simpleName }
-        append("$p: ${r.deviceInfo.value ?: "unknown device"}, $state")
-        if (app.radios.tcpHosts.containsKey(p)) append(", Wi-Fi")
-        when (r) {
-            is MeshtasticRadio -> r.settings.value.let { s ->
-                append(", role ${s.device?.role?.name ?: "?"}, region ${s.lora?.region?.name ?: "?"}, " + if (s.lora?.use_preset == false) "custom radio settings" else "preset ${s.lora?.modem_preset?.name ?: "?"}")
-            }
-            is MeshCoreRadio -> r.settings.value.device?.let { d -> append(", firmware code ${d.firmwareCode}") }
-        }
-        appendLine()
     }
 }

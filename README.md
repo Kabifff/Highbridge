@@ -209,7 +209,7 @@ that file is ever committed. Without them, release builds are unsigned.
 
 ## Privacy
 
-Highbridge has no accounts, ads, analytics or tracking. It connects to the internet only for features you use, such as map tiles, APRS-IS, firmware checks, link previews you turn on and, on Android, wardriving uploads you turn on. Details are in the [Highbridge privacy policy](https://stpaulmesh.com/highbridge-privacy), which covers both the Android and Windows apps.
+Highbridge has no accounts, ads, analytics or tracking. It connects to the internet only for features you use, such as map tiles, APRS-IS, firmware checks, link previews you turn on and, on Android, wardriving uploads you turn on. When it crashes, freezes or recovers from an unexpected error, it saves a report on the device and asks before sending it to bugs@stpaulmesh.com (or sends it in the background if you chose "Always send"); reports never hold names, messages, places, keys or addresses. Details are in the [Highbridge privacy policy](https://stpaulmesh.com/highbridge-privacy), which covers both the Android and Windows apps.
 
 ## Code signing policy
 

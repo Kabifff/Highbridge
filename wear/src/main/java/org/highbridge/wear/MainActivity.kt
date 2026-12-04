@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WatchCrashes.install(applicationContext)
         link = PhoneLink(applicationContext)
         setContent { MaterialTheme { WatchApp(link) } }
     }
@@ -79,7 +80,9 @@ fun WatchApp(link: PhoneLink) {
     val phone by link.phoneFound.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var sosConfirm by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { link.load() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { link.load(); WatchCrashes.sendWaiting(ctx, link) }
+    LaunchedEffect(open, sosConfirm) { WatchCrashes.note("screen: " + when { sosConfirm -> "sos"; open != null -> "conversation"; else -> "home" }) }
     LaunchedEffect(toast) { if (toast != null) { delay(3000); link.toast.value = null } }
 
     when {

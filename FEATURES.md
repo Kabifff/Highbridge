@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.15.1 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.16.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README.
 
@@ -39,6 +39,7 @@ There is also a Windows app with most of these features (everything that doesn't
 | Android Auto | ✓ | Messages read aloud and answered by voice |
 | Translations | ◐ | Spanish and Norwegian for most screens; a few messages stay in English |
 | Bug reports from the app | ✓ | Sent to the developer, or through your own email app |
+| Crash, freeze and problem reports | ✓ | Saved when they happen and sent after you say so (once, or always), with the error, the app's state and its recent activity, never anything personal; Wear OS crashes go through the phone |
 
 ## MeshCore (official companion app)
 
