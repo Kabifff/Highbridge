@@ -85,8 +85,12 @@ fun WardriveScreen() {
     val hideM by app.prefs.wardriveHideM.collectAsState()
     val me by app.radios.myLocation.collectAsState()
     val sessions by app.db.dao().wardriveSessions().collectAsState(emptyList())
-    val choices = listOf(ProtocolType.MESHTASTIC, ProtocolType.MESHCORE)
-    var proto by remember { mutableStateOf(st.protocol ?: choices.firstOrNull { it in radios } ?: ProtocolType.MESHTASTIC) }
+    val choices = org.highbridge.app.radio.Wardriver.PROTOCOLS
+    // Start on the network you wardrove last, when that radio is connected, so a MeshCore driver with both
+    // radios connected isn't quietly switched to Meshtastic.
+    val last = choices.firstOrNull { it.name == app.prefs.wardriveProto.value }
+    var proto by remember { mutableStateOf(st.protocol ?: last?.takeIf { it in radios } ?: choices.firstOrNull { it in radios } ?: last ?: ProtocolType.MESHTASTIC) }
+    val net = org.highbridge.app.radio.Wardriver::networkName
     val samples by remember(st.session) { app.db.dao().wardriveSession(st.session) }.collectAsState(emptyList())
     var askShare by remember { mutableStateOf(false) }
     // Prominent disclosure and consent before any location leaves the phone.
@@ -154,19 +158,20 @@ fun WardriveScreen() {
         }
         item {
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                choices.forEach { p -> FilterChip(proto == p, { if (!st.running) proto = p }, { Text(if (p == ProtocolType.MESHCORE) "MeshCore" else "Meshtastic") }) }
+                choices.forEach { p -> FilterChip(proto == p, { if (!st.running) proto = p }, { Text(net(p)) }) }
             }
         }
         item {
             HbCard(Modifier.padding(16.dp, 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(12.dp).background(if (st.running) Color(0xFF2EA043) else MaterialTheme.colorScheme.outline, CircleShape))
-                    Text(if (st.running) "  Recording · ${st.note}" else "  Not recording", fontWeight = FontWeight.Bold)
+                    Text(if (st.running) "  Recording ${net(st.protocol)} · ${st.note}" else "  Not recording", fontWeight = FontWeight.Bold)
                 }
                 if (st.running || st.samples > 0) {
-                    Text("${st.samples} samples · ${st.pings} pings, ${st.pingsHeard} heard" +
+                    // Name the network, since the chips above can be changed after a session ends.
+                    Text("${net(st.protocol)}: ${st.samples} samples · ${st.pings} pings, ${st.pingsHeard} heard" +
                         (st.bestSnr?.let { " · best SNR %.1f dB".format(it) } ?: "") + (st.accuracyM?.let { " · GPS ±%.0f m".format(it) } ?: ""), fontSize = 13.sp)
-                    if (upload) Text("Shared with stpaulmesh.com: ${st.uploaded}" + (st.uploadError?.let { " · last try failed: $it" } ?: ""), fontSize = 12.sp,
+                    if (upload) Text(tr("On the %s map at stpaulmesh.com: %d").format(net(st.protocol), st.uploaded) + (st.uploadError?.let { " · last try failed: $it" } ?: ""), fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,7 +181,7 @@ fun WardriveScreen() {
                         else runCatching { wd.start(proto) }.onFailure { ctx.toast(it.message, long = true) }
                     }) { Text(tr("Start")) }
                     else Button(onClick = { wd.stop() }) { Text(tr("Stop")) }
-                    if (upload) OutlinedButton(onClick = { scope.launch { wd.upload(proto).onSuccess { ctx.toast("Shared $it samples") }.onFailure { ctx.toast(it.message, long = true) } } }) { Text(tr("Share now")) }
+                    if (upload) OutlinedButton(onClick = { scope.launch { ctx.toast(shareMessage(wd.uploadAll()), long = true) } }) { Text(tr("Share now")) }
                 }
             }
         }
@@ -251,5 +256,19 @@ fun WardriveScreen() {
         }
         item { Text(tr("Deleting a session removes it from this phone. Coverage already shared stays on the map, mixed with everyone else's."),
             Modifier.padding(16.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+/** What "Share now" tells you: which map got how much, or that everything was already shared. */
+internal fun shareMessage(r: org.highbridge.app.radio.Wardriver.ShareResult): String {
+    val sent = r.sent.entries.joinToString("\n") { (p, n) ->
+        (if (n == 1) tr("Shared 1 sample with the %s map").format(org.highbridge.app.radio.Wardriver.networkName(p))
+         else tr("Shared %d samples with the %s map").format(n, org.highbridge.app.radio.Wardriver.networkName(p)))
+    }
+    return when {
+        r.error != null && sent.isNotEmpty() -> sent + "\n" + tr("Some couldn't be sent: %s").format(r.error)
+        r.error != null -> tr("Couldn't share with stpaulmesh.com: %s").format(r.error)
+        sent.isNotEmpty() -> sent
+        else -> tr("Nothing new to share: everything you recorded is already on the stpaulmesh.com map.")
     }
 }

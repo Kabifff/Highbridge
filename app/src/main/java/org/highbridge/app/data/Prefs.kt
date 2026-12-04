@@ -44,6 +44,8 @@ class Prefs(ctx: Context) {
     val wardriveHideM = state(sp.getInt("wdHideM", 400))
     /** Asked once, at the first Start, whether to share coverage. Until then nothing is uploaded. */
     val wardriveAsked = state(sp.getBoolean("wdAsked", false))
+    /** The network (ProtocolType name) of your last wardrive, picked again next time ("" = none yet). */
+    val wardriveProto = state(sp.getString("wdProto", "") ?: "")
     /** MeshCore region scope applied on every connect ("" = unscoped). */
     val mcRegion = state(sp.getString("mcRegion", "") ?: "")
     /** Per-conversation notifications: "ALL", "MENTIONS" or "NONE", stored as conv=level lines. */
@@ -162,6 +164,7 @@ class Prefs(ctx: Context) {
     fun setWardriveHome(v: String) { wardriveHome.value = v; save { putString("wdHome", v) } }
     fun setWardriveHideM(v: Int) { wardriveHideM.value = v; save { putInt("wdHideM", v) } }
     fun setWardriveAsked(v: Boolean) { wardriveAsked.value = v; save { putBoolean("wdAsked", v) } }
+    fun setWardriveProto(v: String) { wardriveProto.value = v; save { putString("wdProto", v) } }
     fun setMcRegion(v: String) { mcRegion.value = v; save { putString("mcRegion", v) } }
     /** This chat's own level, or null if it follows the default for its kind of chat. */
     fun notifyLevelSet(conv: String): String? = notifyLevels.value.lineSequence().firstOrNull { it.startsWith("$conv=") }?.substringAfter('=')
