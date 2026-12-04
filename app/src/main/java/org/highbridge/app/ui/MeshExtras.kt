@@ -212,7 +212,9 @@ object LinkPreviews {
         val uri = URI(u)
         if (!uri.scheme.equals("https", true) || uri.host.isNullOrBlank() || uri.userInfo != null) return false
         InetAddress.getAllByName(uri.host).all { a -> !(a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress ||
-            (a.address.size == 16 && (a.address[0].toInt() and 0xFE) == 0xFC)) }
+            (a.address.size == 16 && (a.address[0].toInt() and 0xFE) == 0xFC) ||
+            // 100.64.0.0/10: carrier-grade NAT and VPN overlays such as Tailscale; 0.0.0.0/8: "this network"
+            (a.address.size == 4 && ((a.address[0].toInt() and 0xFF) == 100 && (a.address[1].toInt() and 0xC0) == 64 || a.address[0].toInt() == 0))) }
     }.getOrDefault(false)
 
     private fun open(u: String): HttpURLConnection? {
