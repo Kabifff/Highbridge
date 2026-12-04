@@ -297,6 +297,11 @@ fun SettingsScreen() {
                     OutlinedButton(enabled = backupPw.length >= 8, onClick = { importDoc.launch(arrayOf("*/*")) }) { Text(tr("Restore")) }
                 }
             }
+            HbCard {
+                Text(tr("Crash and problem reports"), fontWeight = FontWeight.Bold)
+                val rp by org.highbridge.app.AndroidReports.policy.collectAsState()
+                org.highbridge.app.ui.CrashReportSetting(rp) { org.highbridge.app.AndroidReports.setPolicy(app, it) }
+            }
             SectionLabel(tr("Updates"), Modifier.padding(0.dp))
             run {
                 val up = app.updater

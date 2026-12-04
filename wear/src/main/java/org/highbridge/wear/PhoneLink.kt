@@ -78,6 +78,8 @@ class PhoneLink(private val ctx: Context) : DataClient.OnDataChangedListener, Me
         const val PATH_READ = "/highbridge/read"
         const val PATH_REFRESH = "/highbridge/refresh"
         const val PATH_RESULT = "/highbridge/result"
+        /** A crash report from the watch, for the phone to send on. */
+        const val PATH_REPORT = "/highbridge/report"
 
         fun decode(json: String): WState {
             val o = JSONObject(json)

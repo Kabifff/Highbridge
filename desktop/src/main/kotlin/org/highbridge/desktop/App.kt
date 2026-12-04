@@ -61,6 +61,7 @@ class Nav {
             past += current; if (past.size > 50) past.removeAt(0)
             ahead.clear()
             current = v
+            org.highbridge.app.ui.ActivityLog.add("screen", v.name.lowercase())
         }
     var chat by mutableStateOf<String?>(null)
     var mapFocus by mutableStateOf<String?>(null)
@@ -90,6 +91,7 @@ class Nav {
         val to = past.removeLastOrNull() ?: Screen.CHATS.takeIf { current != it } ?: return false
         ahead += current
         current = to
+        org.highbridge.app.ui.ActivityLog.add("screen", to.name.lowercase())
         return true
     }
 
@@ -97,6 +99,7 @@ class Nav {
         val to = ahead.removeLastOrNull() ?: return false
         past += current
         current = to
+        org.highbridge.app.ui.ActivityLog.add("screen", to.name.lowercase())
         return true
     }
 }
@@ -111,6 +114,7 @@ fun App(hub: Hub, nav: Nav, onQuit: () -> Unit) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val locked by hub.locked.collectAsState()
             if (locked) { LockScreen(hub); return@Surface }
+            org.highbridge.app.ui.CrashReportPrompt(asking = settings.reportPolicy == org.highbridge.app.ui.CrashReports.Policy.ASK.key)
             Row(Modifier.fillMaxSize()) {
                 SideRail(hub, nav)
                 VerticalDivider()

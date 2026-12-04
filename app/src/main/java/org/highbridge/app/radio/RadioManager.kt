@@ -93,7 +93,8 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     val battery = org.highbridge.app.pro.BatteryTracker(load = { prefs.batteryGet(it) }, save = { k, v -> prefs.batterySet(k, v) })
     private val powerGuard = org.highbridge.app.pro.PowerSaving.Guard()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // An unexpected error in a background task becomes a problem report instead of closing the app.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + org.highbridge.app.ui.CrashReports.handler)
     private val _radios = MutableStateFlow<Map<ProtocolType, MeshRadio>>(emptyMap())
     val radios: StateFlow<Map<ProtocolType, MeshRadio>> = _radios
     private val jobs = java.util.concurrent.ConcurrentHashMap<ProtocolType, List<Job>>()
@@ -327,9 +328,14 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     private suspend fun attach(radio: MeshRadio): Result<Unit> {
         jobs.remove(radio.protocol)?.forEach { it.cancel() } // collectors of a radio that dropped
         // Listen first: a MeshCore radio hands over its waiting messages while it connects.
+        org.highbridge.app.ui.ActivityLog.add("radio", "${radio.protocol.shortTag}: connecting (${radio.javaClass.simpleName})")
         val attached = RadioAttach.connect(radio, scope, ::onPacket, ::onEvent)
         val r = attached.result
-        if (r.isFailure) return r
+        if (r.isFailure) {
+            org.highbridge.app.ui.ActivityLog.add("radio", "${radio.protocol.shortTag}: couldn't connect: ${r.exceptionOrNull()?.let { it.javaClass.simpleName + ": " + it.message.orEmpty().take(120) }}")
+            return r
+        }
+        org.highbridge.app.ui.ActivityLog.add("radio", "${radio.protocol.shortTag}: connected, ${radio.deviceInfo.value ?: "device not identified yet"}")
         if (radio is MeshCoreRadio && prefs.mcRegion.value.isNotBlank()) scope.launch { radio.setRegionScope(prefs.mcRegion.value) }
         // "Join Saint Paul Mesh" tapped before this radio was connected: finish it now.
         if (radio.protocol.name in prefs.stPaulPending.value) scope.launch {
@@ -357,6 +363,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                 radio.connectionState.collect { s ->
                     if (s is ConnectionState.Error || s is ConnectionState.Disconnected) {
                         if (_radios.value[radio.protocol] === radio) {
+                            org.highbridge.app.ui.ActivityLog.add("radio", "${radio.protocol.shortTag}: " + if (s is ConnectionState.Error) "connection lost: ${s.message.take(120)}" else "disconnected")
                             _radios.value = _radios.value - radio.protocol; refreshService()
                             // Stop the dropped radio's own timers (battery polls, heartbeats); a reconnect makes a new one.
                             scope.launch { runCatching { radio.disconnect() } }

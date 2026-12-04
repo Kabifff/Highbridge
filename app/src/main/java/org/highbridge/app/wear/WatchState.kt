@@ -21,6 +21,7 @@ object WatchState {
     const val PATH_READ = "/highbridge/read"
     const val PATH_REFRESH = "/highbridge/refresh"
     const val PATH_RESULT = "/highbridge/result"
+    const val PATH_REPORT = "/highbridge/report"
     const val MAX_CONVS = 8
     const val MAX_MSGS = 6
 
@@ -59,6 +60,8 @@ object WatchState {
         PATH_CHECKIN -> app.radios.broadcastStatus(false).let { if (it.isEmpty()) "No radio connected" else "Checked in on ${it.joinToString()}" }
         PATH_SOS -> app.radios.broadcastStatus(true).let { if (it.isEmpty()) "No radio connected" else "SOS sent on ${it.joinToString()}" }
         PATH_READ -> { app.db.dao().markRead(JSONObject(body).getString("conv")); "" }
+        // A crash the watch saved: queued here under the phone's crash report choice.
+        PATH_REPORT -> { org.highbridge.app.AndroidReports.fromWatch(body); "" }
         else -> ""
     }
 }

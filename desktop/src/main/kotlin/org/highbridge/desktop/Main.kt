@@ -58,9 +58,11 @@ fun main(args: Array<String>) {
     val dataDir = Install.dataDir().apply { mkdirs() }
     if (SingleInstance.forward(dataDir, launch)) return
     if (launch == LaunchCommand.EXIT) return
+    DesktopReports.start(dataDir)
     val commands = MutableSharedFlow<LaunchCommand>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     SingleInstance.listen(dataDir) { commands.tryEmit(it) }
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // An unexpected error in a background task becomes a problem report instead of being lost.
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + org.highbridge.app.ui.CrashReports.handler)
     val store = Store(scope)
     Tiles.cacheDir = File(store.cacheDir, "tiles")
     Tiles.userAgent = "Highbridge-desktop/${AppInfo.version} (+${AppInfo.REPO})"
@@ -72,6 +74,8 @@ fun main(args: Array<String>) {
     val hub = Hub(store, scope) { title, text, conv -> notes.tryEmit(Note(title, text, conv)) }
     hub.updater.start()
     val nav = Nav()
+    DesktopReports.hub = hub; DesktopReports.nav = nav
+    DesktopReports.install(dataDir, store)
 
     // Windows: Open, Send check-in and Exit when you right-click the taskbar button or Highbridge on the Start menu.
     Install.exe?.let { exe ->

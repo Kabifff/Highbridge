@@ -214,6 +214,9 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 result?.let { ResultLines(listOf(it)) }
             }
 
+            SectionCard("Crash and problem reports") {
+                org.highbridge.app.ui.CrashReportSetting(org.highbridge.app.ui.CrashReports.Policy.of(s.reportPolicy)) { DesktopReports.setPolicy(hub.store, it) }
+            }
             SectionCard("Your data", "Settings and messages are saved on this computer only.") {
                 Text(hub.store.dir.absolutePath, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -340,7 +343,7 @@ private fun resourceText(path: String): String =
     AppInfo::class.java.getResourceAsStream(path)?.bufferedReader()?.readText() ?: "Not found in this build."
 
 /** App, computer and radio facts for a bug report. Nothing personal: no names, keys, messages or positions. */
-private fun desktopDiagnostics(hub: Hub): String = buildString {
+internal fun desktopDiagnostics(hub: Hub): String = buildString {
     appendLine("Highbridge ${AppInfo.version} for ${if (Install.isMacOS) "macOS" else "Windows"}" + if (Install.portable) " (portable)" else "")
     appendLine("${System.getProperty("os.name")} ${System.getProperty("os.version")}, ${System.getProperty("os.arch")}, Java ${System.getProperty("java.version")}")
     appendLine("Language: ${org.highbridge.app.ui.I18n.lang()}")

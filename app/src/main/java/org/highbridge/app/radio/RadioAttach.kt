@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.highbridge.core.protocol.MeshPacket
 import org.highbridge.core.protocol.MeshRadio
+import org.highbridge.app.ui.CrashReports
 import org.highbridge.core.protocol.RadioEvent
 
 /**
@@ -21,8 +22,12 @@ object RadioAttach {
     /** If the connection fails, the listeners started here are stopped again, so a retry never leaves two behind. */
     suspend fun connect(radio: MeshRadio, scope: CoroutineScope, onPacket: suspend (MeshPacket) -> Unit, onEvent: suspend (RadioEvent) -> Unit): Attached {
         val jobs = listOf(
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { runCatching { onPacket(it) } } },
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.events.collect { runCatching { onEvent(it) } } },
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                radio.incomingPackets.collect { runCatching { onPacket(it) }.onFailure { CrashReports.problem("Handling a received message", it) } }
+            },
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                radio.events.collect { runCatching { onEvent(it) }.onFailure { CrashReports.problem("Handling a radio event", it) } }
+            },
         )
         var ok = false
         try {

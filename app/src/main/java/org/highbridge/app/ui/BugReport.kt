@@ -34,36 +34,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Bug reports from the apps. A report goes to stpaulmesh.com, which emails it to the developer; nothing is kept
+ * Bug reports from the apps. A report goes to stpaulmesh.com, which emails it to the bug inbox; nothing is kept
  * there. If that fails, or the person prefers, the same text opens in their own email app addressed to [TO].
+ * Crash, freeze and problem reports the apps make by themselves use the same route (see [CrashReports]).
  */
 object BugReport {
-    const val TO = "Chris@stpaulradioauthority.com"
+    const val TO = "bugs@stpaulmesh.com"
     const val ENDPOINT = "https://stpaulmesh.com/api/highbridge/bug"
 
     data class Report(val version: String, val platform: String, val title: String, val details: String, val steps: String,
-                      val email: String, val diagnostics: String, val log: String)
-
-    private val B64 = Regex("[A-Za-z0-9+/]{20,}={0,2}")
-    private val HEX = Regex("\\b[0-9a-fA-F]{16,}\\b")
-    private val EMAIL = Regex("[^\\s@<>]+@[^\\s@<>]+\\.[A-Za-z]{2,}")
-    private val COORD = Regex("-?\\b\\d{1,3}\\.\\d{4,}\\b")
-    private val COORD_INT = Regex("(?i)\\b(lat|lon|latitude|longitude)(_i)?\\s*[=:]\\s*-?\\d+")
-    private val SECRET = Regex("(?i)\\b(password|passwd|psk|pin|private[_ ]?key|secret|token)\\b\\s*[=:]\\s*\\S+")
-    private val MESSAGE = Regex("(?i)\\b(msg|text|payload)\\s*[=:]\\s*.*$")
+                      val email: String, val diagnostics: String, val log: String, val activity: String = "")
 
     /**
      * Strips what a log line shouldn't carry off the device: keys and other long codes, email addresses, positions,
      * passwords and message text. Node IDs such as !a1b2c3d4 stay, because they're needed to make sense of a log.
      */
-    fun redact(line: String): String = line
-        .replace(SECRET) { it.groupValues[1] + "=[hidden]" }
-        .replace(MESSAGE) { it.groupValues[1] + "=[message]" }
-        .replace(COORD_INT) { it.groupValues[1] + (it.groupValues[2]) + "=[position]" }
-        .replace(EMAIL, "[email]")
-        .replace(B64, "[code]")
-        .replace(HEX, "[code]")
-        .replace(COORD, "[position]")
+    fun redact(line: String): String = Scrub.basic(line)
 
     private fun js(s: String): String = buildString {
         append('"')
@@ -75,7 +61,7 @@ object BugReport {
     }
 
     fun json(r: Report): String = "{\"v\":1,\"app\":\"Highbridge\"," + listOf("version" to r.version, "platform" to r.platform, "title" to r.title,
-        "details" to r.details, "steps" to r.steps, "email" to r.email, "diagnostics" to r.diagnostics, "log" to r.log)
+        "details" to r.details, "steps" to r.steps, "email" to r.email, "diagnostics" to r.diagnostics, "log" to r.log, "activity" to r.activity)
         .joinToString(",") { (k, v) -> js(k) + ":" + js(v) } + "}"
 
     /** The same report as an email body, shortened to fit what email apps accept in a link. */
@@ -90,13 +76,16 @@ object BugReport {
     }
 
     /** Posts the report. Returns the reference the server gives it, like HB-7Q2K. */
-    suspend fun send(r: Report): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun send(r: Report): Result<String> = post(json(r), r.version)
+
+    /** Posts a report already in the server's format. */
+    suspend fun post(json: String, version: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val c = java.net.URL(ENDPOINT).openConnection() as java.net.HttpURLConnection
             c.connectTimeout = 15_000; c.readTimeout = 30_000; c.requestMethod = "POST"; c.doOutput = true
             c.setRequestProperty("content-type", "application/json; charset=utf-8")
-            c.setRequestProperty("User-Agent", "Highbridge/${r.version}")
-            c.outputStream.use { it.write(json(r).encodeToByteArray()) }
+            c.setRequestProperty("User-Agent", "Highbridge/$version")
+            c.outputStream.use { it.write(json.encodeToByteArray()) }
             val code = c.responseCode
             val body = (if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes().decodeToString() } ?: ""
             c.disconnect()
@@ -131,7 +120,8 @@ fun BugReportPanel(
     val scope = rememberCoroutineScope()
     val hint = MaterialTheme.colorScheme.onSurfaceVariant
     fun build() = BugReport.Report(version, platform, title.trim(), details.trim(), steps.trim(), email.trim(),
-        if (withDiag) diagnostics() else "", if (withLog) radioLog().takeLast(150).joinToString("\n") { BugReport.redact(it) } else "")
+        if (withDiag) diagnostics() else "", if (withLog) radioLog().takeLast(150).joinToString("\n") { BugReport.redact(it) } else "",
+        if (withDiag) ActivityLog.recent(150).joinToString("\n") else "")
     val emailOk = email.isBlank() || Regex("^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$").matches(email.trim())
 
     sentRef?.let { ref ->
@@ -149,7 +139,7 @@ fun BugReportPanel(
         label = { Text(tr("How to make it happen again (optional)")) })
     OutlinedTextField(email, { email = it.trim().take(200) }, Modifier.widthIn(max = 640.dp).fillMaxWidth(), singleLine = true, isError = !emailOk,
         label = { Text(tr("Your email, if you'd like a reply (optional)")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-    Toggle(tr("Include app and radio details"), withDiag, tr("Versions, this device's model and system, and which radios are connected and how. No names, keys, messages or locations.")) { withDiag = it }
+    Toggle(tr("Include app and radio details"), withDiag, tr("Versions, this device's model and system, which radios are connected and how, and what the app did recently. No names, keys, messages or locations.")) { withDiag = it }
     Toggle(tr("Include the recent radio log"), withLog, tr("Helps with connection and radio problems. Keys, passwords, message text, email addresses and positions are removed first.")) { withLog = it }
     if (withDiag || withLog) TextButton(onClick = { preview = !preview }) { Text(tr(if (preview) "Hide what's included" else "See exactly what's included")) }
     if (preview) {
@@ -157,6 +147,7 @@ fun BugReportPanel(
         SelectionContainer {
             Column(Modifier.padding(start = 8.dp)) {
                 if (r.diagnostics.isNotBlank()) Text(r.diagnostics, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                if (r.activity.isNotBlank()) Text(r.activity, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 if (r.log.isNotBlank()) Text(r.log, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 if (withLog && r.log.isBlank()) Text(tr("The radio log is empty right now."), fontSize = 12.sp, color = hint)
             }

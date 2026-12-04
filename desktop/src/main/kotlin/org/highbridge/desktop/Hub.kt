@@ -250,7 +250,10 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                 if (connectToken == token) _busy.value = null
             }
         }
-    }.onFailure { log("Couldn't connect to ${spec.label}: ${it.message}") }
+    }.onFailure {
+        log("Couldn't connect to ${spec.label}: ${it.message}")
+        org.highbridge.app.ui.ActivityLog.add("radio", "Couldn't connect (${spec.javaClass.simpleName}): ${it.javaClass.simpleName}: ${it.message.orEmpty().take(120)}")
+    }
 
     fun specFor(s: SavedLink): LinkSpec? {
         val p = runCatching { ProtocolType.valueOf(s.protocol) }.getOrNull() ?: return null
@@ -301,6 +304,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         val p = radio.protocol
         disconnect(p, byUser = false)
         log("Connecting ${label(p)}…")
+        org.highbridge.app.ui.ActivityLog.add("radio", "${p.shortTag}: connecting (${radio.javaClass.simpleName})")
         val jobs = mutableListOf<Job>()
         jobs += scope.launch {
             var wasConnected = false
@@ -314,8 +318,12 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                 }
             }
         }
-        jobs += scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { runCatching { onPacket(radio, it) } } }
-        jobs += scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.events.collect { runCatching { onEvent(it) } } }
+        jobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            radio.incomingPackets.collect { runCatching { onPacket(radio, it) }.onFailure { org.highbridge.app.ui.CrashReports.problem("Handling a received message", it) } }
+        }
+        jobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            radio.events.collect { runCatching { onEvent(it) }.onFailure { org.highbridge.app.ui.CrashReports.problem("Handling a radio event", it) } }
+        }
         if (radio is AprsRadio) jobs += scope.launch { radio.heardMessages.collect { runCatching { onAprsHeard(it) } } }
         jobs += scope.launch {
             radio.discoveredNodes.collect { list ->
@@ -342,6 +350,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                 MeshCoreRadio.Stored(m.id, ch, if (ch == null) m.conv.substringAfter("MESHCORE:dm:") else null, m.fromName, m.text, m.mine)
             })
         log("${label(p)} connected")
+        org.highbridge.app.ui.ActivityLog.add("radio", "${p.shortTag}: connected, ${radio.deviceInfo.value ?: "device not identified yet"}")
         afterConnect(radio)
         if (resumeBridge && bridge == null && radio(ProtocolType.MESHTASTIC) != null && radio(ProtocolType.MESHCORE) != null) {
             resumeBridge = false
@@ -382,7 +391,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         _states.update { it - p }
         _nodes.update { m -> m.filterKeys { !it.startsWith("${p.name}:") } }
         _positions.update { m -> m.filterKeys { !it.startsWith("${p.name}:") } }
-        if (r != null) log("${label(p)} disconnected")
+        if (r != null) { log("${label(p)} disconnected"); org.highbridge.app.ui.ActivityLog.add("radio", "${p.shortTag}: disconnected" + if (byUser) " by the user" else "") }
     }
 
     /**
@@ -395,11 +404,12 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         _reconnecting.update { it + p }
         reconnectJobs[p] = scope.launch {
             log("${label(p)} dropped. Trying to reconnect…")
+            org.highbridge.app.ui.ActivityLog.add("radio", "${p.shortTag}: connection lost, reconnecting")
             try {
                 for (attempt in 1..24) {
                     delay(5_000)
                     if (lastSpecs[p] == null) return@launch
-                    if (connect(spec).isSuccess) { log("${label(p)} reconnected"); return@launch }
+                    if (connect(spec).isSuccess) { log("${label(p)} reconnected"); org.highbridge.app.ui.ActivityLog.add("radio", "${p.shortTag}: reconnected"); return@launch }
                 }
                 log("Couldn't reconnect to ${label(p)}. Connect it again on the Radios screen.")
             } finally {
@@ -986,6 +996,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         bridge = engine
         bridgeJob = scope.launch { engine.stats.collect { _bridgeStats.value = it } }
         log("Bridge on: " + mode.label)
+        org.highbridge.app.ui.ActivityLog.add("bridge", "Bridge on: ${mode.name}")
         return null
     }
 
@@ -996,6 +1007,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         bridge = null
         _bridgeStats.update { it.copy(isRunning = false, lastEvent = "Bridge stopped") }
         log("Bridge off")
+        org.highbridge.app.ui.ActivityLog.add("bridge", "Bridge off")
     }
 
     companion object {
