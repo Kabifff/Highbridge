@@ -74,7 +74,6 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
-import org.osmdroid.views.overlay.TilesOverlay
 import java.io.File
 
 private val SAINT_PAUL = GeoPoint(44.9370, -93.1050) // the High Bridge
@@ -90,6 +89,8 @@ fun MapScreen() {
     val fences by app.db.dao().geofences().collectAsState(emptyList())
     val me by app.radios.myLocation.collectAsState()
     val style by app.prefs.mapStyle.collectAsState()
+    val opacity by app.prefs.mapOpacity.collectAsState()
+    var opacityDialog by remember { mutableStateOf(false) }
     val stale by app.prefs.staleMinutes.collectAsState()
     var filter by remember { mutableStateOf<Set<ProtocolType>>(ProtocolType.entries.toSet()) }
     var rings by remember { mutableStateOf(true) }
@@ -124,6 +125,16 @@ fun MapScreen() {
         ctx.toast(tr("Offline map imported"))
     }
 
+    if (opacityDialog) androidx.compose.material3.AlertDialog(onDismissRequest = { opacityDialog = false },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { opacityDialog = false }) { Text(tr("Done")) } },
+        title = { Text(tr("Map opacity")) },
+        text = {
+            Column {
+                Text(tr("Fade the map so nodes, lines and coverage stand out."))
+                androidx.compose.material3.Slider(opacity, { app.prefs.setMapOpacity(it) }, valueRange = 0.2f..1f)
+                Text("%d%%".format((opacity * 100).toInt()))
+            }
+        })
     Column(Modifier.fillMaxSize()) {
         HbHeader(tr("Map"), "${nodes.count { it.lat != null }} nodes with a position", actions = {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.Layers, "Map style") }
@@ -133,6 +144,7 @@ fun MapScreen() {
                     "NIGHT" to "Night").forEach { (k, l) -> DropdownMenuItem({ Text(l) }, { app.prefs.setMapStyle(k); menu = false }) }
                 if (mbtiles != null) DropdownMenuItem({ Text(tr("Offline (.mbtiles)")) }, { app.prefs.setMapStyle("MBTILES"); menu = false })
                 DropdownMenuItem({ Text(tr("Import .mbtiles file…")) }, { menu = false; importer.launch(arrayOf("*/*")) })
+                DropdownMenuItem({ Text(tr("Map opacity…")) }, { menu = false; opacityDialog = true })
                 DropdownMenuItem({ Text(tr("Save this area for offline use")) }, {
                     menu = false
                     runCatching {
@@ -154,7 +166,7 @@ fun MapScreen() {
         }
         Box(Modifier.weight(1f).clipToBounds()) {   // osmdroid can draw outside its bounds and cover the chips above
             AndroidView({ mapView }, Modifier.fillMaxSize(), update = { mv ->
-                applyStyle(mv, style, mbtiles)
+                applyStyle(mv, style, mbtiles, opacity)
                 mv.overlays.clear()
                 val now = System.currentTimeMillis()
                 if (heatmap) drawRange(mv, range)
@@ -277,11 +289,14 @@ fun coverageColor(kind: Int, heard: Int, snr: Float?): Int = when {
     else -> AColor.argb(190, 200, 50, 40)
 }
 
-private fun applyStyle(mv: MapView, style: String, mbtiles: File?) {
+private fun applyStyle(mv: MapView, style: String, mbtiles: File?, opacity: Float = 1f) {
     val tag = mv.tag as? String
-    if (tag == style) return
-    mv.tag = style
-    mv.overlayManager.tilesOverlay.setColorFilter(null)
+    val want = "$style|$opacity"
+    if (tag == want) return
+    val styleChanged = tag?.substringBefore('|') != style
+    mv.tag = want
+    mv.overlayManager.tilesOverlay.setColorFilter(tileFilter(style == "NIGHT", opacity))
+    if (!styleChanged) { mv.invalidate(); return }
     when (style) {
         "MBTILES" -> if (mbtiles != null) runCatching {
             val provider = OfflineTileProvider(SimpleRegisterReceiver(mv.context), arrayOf(mbtiles))
@@ -295,9 +310,18 @@ private fun applyStyle(mv: MapView, style: String, mbtiles: File?) {
         "HYBRID" -> { mv.setUseDataConnection(true); mv.setTileSource(UsgsTiles("USGSImageryTopo")) }
         "TERRAIN" -> { mv.setUseDataConnection(true); mv.setTileSource(UsgsTiles("USGSShadedReliefOnly")) }
         "HYDRO" -> { mv.setUseDataConnection(true); mv.setTileSource(UsgsTiles("USGSHydroCached")) }
-        "NIGHT" -> { mv.setUseDataConnection(true); mv.setTileSource(TileSourceFactory.MAPNIK); mv.overlayManager.tilesOverlay.setColorFilter(TilesOverlay.INVERT_COLORS) }
+        "NIGHT" -> { mv.setUseDataConnection(true); mv.setTileSource(TileSourceFactory.MAPNIK) }
         else -> { mv.setUseDataConnection(true); mv.setTileSource(TileSourceFactory.MAPNIK) }
     }
+}
+
+/** The night style's inverted colors and the map opacity, as one filter for the tiles (null when neither applies). */
+private fun tileFilter(night: Boolean, opacity: Float): android.graphics.ColorFilter? {
+    if (!night && opacity >= 0.999f) return null
+    val m = android.graphics.ColorMatrix()
+    if (night) m.set(floatArrayOf(-1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f))
+    if (opacity < 0.999f) m.postConcat(android.graphics.ColorMatrix().apply { setScale(1f, 1f, 1f, opacity) })
+    return android.graphics.ColorMatrixColorFilter(m)
 }
 
 private fun dot(color: Int, sizePx: Int, square: Boolean = false) = GradientDrawable().apply {

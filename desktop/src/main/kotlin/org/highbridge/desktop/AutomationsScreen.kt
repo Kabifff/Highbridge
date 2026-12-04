@@ -21,7 +21,7 @@ import org.highbridge.app.pro.Automations.Rule
 import org.highbridge.app.pro.Automations.Trigger
 
 /** Triggers supported on desktop. */
-private val TRIGGERS = listOf(Trigger.DAILY, Trigger.EVERY, Trigger.KEYWORD, Trigger.NODE_BACK, Trigger.GEOFENCE)
+private val TRIGGERS = listOf(Trigger.DAILY, Trigger.EVERY, Trigger.KEYWORD, Trigger.NODE_BACK, Trigger.NODE_QUIET, Trigger.NODE_BATTERY, Trigger.GEOFENCE)
 private val ACTIONS = Action.entries
 private fun actionLabel(a: Action) = if (a == Action.NOTIFY) "Show a notification on this computer" else a.label
 
@@ -48,8 +48,14 @@ fun AutomationsTool(hub: Hub) {
                 TextButton(onClick = { hub.saveAutomations(rules.filter { it.id != r.id }) }) { Text("Delete") }
             }
         }
-        Button(onClick = { editing = Rule(name = "", trigger = Trigger.DAILY, triggerValue = "08:00", action = Action.SEND, text = "Good morning from {grid}") }) {
-            Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("New automation")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { editing = Rule(name = "", trigger = Trigger.DAILY, triggerValue = "08:00", action = Action.SEND, text = "Good morning from {grid}") }) {
+                Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("New automation")
+            }
+            Text("Or start from:", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Automations.templates().forEach { t ->
+                AssistChip({ editing = t.rule.copy(name = tr(t.rule.name), id = System.currentTimeMillis()) }, { Text(t.title) })
+            }
         }
         Text("In messages you can use {from}, {text}, {network}, {time} and {grid}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -64,6 +70,8 @@ private fun describe(r: Rule, hub: Hub): String {
         Trigger.EVERY -> "Every ${r.triggerValue} minutes"
         Trigger.KEYWORD -> "When a message says \"${r.triggerValue}\"" + if (r.triggerScope.isNotBlank()) " in ${hub.chatTitle(r.triggerScope)}" else ""
         Trigger.NODE_BACK -> "When a node is back after ${r.triggerValue} minutes away"
+        Trigger.NODE_QUIET -> "When ${if (r.triggerScope.isBlank()) "a favorite node" else hub.nodes.value[r.triggerScope]?.longName?.ifBlank { null } ?: r.triggerScope.substringAfter(':')} isn't heard for ${r.triggerValue} minutes"
+        Trigger.NODE_BATTERY -> "When ${if (r.triggerScope.isBlank()) "a node" else hub.nodes.value[r.triggerScope]?.longName?.ifBlank { null } ?: r.triggerScope.substringAfter(':')}'s battery drops below ${r.triggerValue}%"
         else -> r.trigger.label
     }
     val what = when (r.action) {
@@ -87,7 +95,7 @@ private fun RuleEditor(hub: Hub, start: Rule, onSave: (Rule) -> Unit, onCancel: 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(r.name, { r = r.copy(name = it.take(40)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") })
                 Picker("When", TRIGGERS.map { it to it.label }, r.trigger) { t ->
-                    r = r.copy(trigger = t, triggerScope = "", triggerValue = when (t) { Trigger.DAILY -> "08:00"; Trigger.EVERY -> "60"; Trigger.NODE_BACK -> "120"; else -> "" })
+                    r = r.copy(trigger = t, triggerScope = "", triggerValue = when (t) { Trigger.DAILY -> "08:00"; Trigger.EVERY -> "60"; Trigger.NODE_BACK, Trigger.NODE_QUIET -> "120"; Trigger.NODE_BATTERY -> "20"; else -> "" })
                 }
                 when (r.trigger) {
                     Trigger.DAILY -> {
@@ -109,6 +117,14 @@ private fun RuleEditor(hub: Hub, start: Rule, onSave: (Rule) -> Unit, onCancel: 
                         NumField("Away at least (minutes)", r.triggerValue) { r = r.copy(triggerValue = it) }
                         Picker("Node", listOf("" to "Any node") + nodes.entries.map { it.key to (it.value.longName.ifBlank { it.value.id }) }, r.triggerScope) { r = r.copy(triggerScope = it) }
                     }
+                    Trigger.NODE_QUIET -> {
+                        NumField("Not heard for (minutes, 15 or more)", r.triggerValue) { r = r.copy(triggerValue = it) }
+                        Picker("Node", listOf("" to "Your favorite nodes") + nodes.entries.map { it.key to (it.value.longName.ifBlank { it.value.id }) }, r.triggerScope) { r = r.copy(triggerScope = it) }
+                    }
+                    Trigger.NODE_BATTERY -> {
+                        NumField("Below this percent", r.triggerValue) { r = r.copy(triggerValue = it.take(2)) }
+                        Picker("Node", listOf("" to "Any node") + nodes.entries.map { it.key to (it.value.longName.ifBlank { it.value.id }) }, r.triggerScope) { r = r.copy(triggerScope = it) }
+                    }
                     Trigger.GEOFENCE -> Picker("Fence", listOf("" to "Any geofence") + DesktopFence.load(hub.store.settings.value.geofences).map { it.id to it.name }, r.triggerScope) { r = r.copy(triggerScope = it) }
                     else -> {}
                 }
@@ -123,6 +139,8 @@ private fun RuleEditor(hub: Hub, start: Rule, onSave: (Rule) -> Unit, onCancel: 
                     OutlinedTextField(r.text, { r = r.copy(text = it.take(200)) }, Modifier.fillMaxWidth(), label = { Text("Message") })
             }
         },
-        confirmButton = { TextButton(enabled = r.name.isNotBlank() && (r.action != Action.SEND || r.target.isNotBlank()), onClick = { onSave(r) }) { Text("Save") } },
+        confirmButton = { TextButton(enabled = r.name.isNotBlank() && (r.action != Action.SEND || r.target.isNotBlank()) &&
+            (r.trigger != Trigger.NODE_QUIET || (r.triggerValue.toIntOrNull() ?: 0) >= Automations.MIN_QUIET_MINUTES) &&
+            (r.trigger != Trigger.NODE_BATTERY || (r.triggerValue.toIntOrNull() ?: -1) in 1..99), onClick = { onSave(r) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } })
 }

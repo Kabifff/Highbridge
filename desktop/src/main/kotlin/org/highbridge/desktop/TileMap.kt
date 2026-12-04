@@ -156,6 +156,8 @@ fun TileMap(
     modifier: Modifier = Modifier,
     onMove: (lat: Double, lon: Double, zoom: Int) -> Unit = { _, _, _ -> },
     onSelect: (String?) -> Unit = {},
+    /** How strongly the map tiles show (markers stay fully drawn). */
+    tileAlpha: Float = 1f,
 ) {
     val density = LocalDensity.current.density
     val tile = 256.0 * density
@@ -227,7 +229,7 @@ fun TileMap(
                 val wx = ((tx % n) + n) % n
                 val dst = IntOffset((tx * tile - left).toInt(), (ty * tile - top).toInt())
                 val img = Tiles.get(zoom, wx, ty)
-                if (img != null) drawImage(img, dstOffset = dst, dstSize = IntSize(px, px))
+                if (img != null) drawImage(img, dstOffset = dst, dstSize = IntSize(px, px), alpha = tileAlpha.coerceIn(0.2f, 1f))
                 else drawRect(Color(0xFFDAD5C8), topLeft = Offset(dst.x.toFloat(), dst.y.toFloat()), size = androidx.compose.ui.geometry.Size(px - 1f, px - 1f))
             }
             for (m in markers) {

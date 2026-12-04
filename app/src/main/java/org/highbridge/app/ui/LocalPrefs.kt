@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.app.ui
 
+import kotlinx.coroutines.launch
 import org.highbridge.core.protocol.MeshNode
 import org.highbridge.core.protocol.SensorReading
 
@@ -80,4 +81,146 @@ object Readings {
     }
 
     fun line(r: SensorReading): String = "${label(r.name)}: ${r.valueText()}"
+}
+
+/** The repeater that passed a Meshtastic message on, as a name. Shared with the desktop app. */
+object RelayName {
+    /**
+     * [relay] is a node id ("!a1b2c3d4") or the last byte of one ("c3"); [names] maps Meshtastic node ids to names.
+     * A byte names a node when exactly one known node ends in it, and otherwise shows as "…c3".
+     */
+    fun label(relay: String?, names: Map<String, String>): String? {
+        val r = relay?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+        if (r.startsWith("!")) return names[r] ?: names.entries.firstOrNull { it.key.equals(r, true) }?.value ?: r
+        val hits = names.filterKeys { it.lowercase().endsWith(r) && it.startsWith("!") }
+        return if (hits.size == 1) hits.values.first() else "…$r"
+    }
+}
+
+/** Groups you sort nodes into on this device ("Family", "Repeaters"…), each a set of "PROTOCOL:id" keys. Shared with the desktop app. */
+object ContactGroups {
+    const val MAX_NAME = 30
+
+    /** Stored as one "name<TAB>key,key,…" line per group, in the order made. */
+    fun decode(s: String?): Map<String, List<String>> = LinkedHashMap<String, List<String>>().also { m ->
+        s.orEmpty().lineSequence().forEach { line ->
+            val name = clean(line.substringBefore('\t'))
+            if (name.isNotEmpty() && name !in m) m[name] = line.substringAfter('\t', "").split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        }
+    }
+
+    fun encode(m: Map<String, List<String>>): String = m.entries.joinToString("\n") { (k, v) -> clean(k) + "\t" + v.distinct().joinToString(",") }
+
+    fun clean(name: String): String = name.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim().take(MAX_NAME)
+
+    /** Adds an empty group (or leaves an existing one alone). */
+    fun create(m: Map<String, List<String>>, name: String): Map<String, List<String>> =
+        clean(name).let { n -> if (n.isEmpty() || m.keys.any { it.equals(n, true) }) m else m + (n to emptyList()) }
+
+    fun remove(m: Map<String, List<String>>, name: String): Map<String, List<String>> = m - name
+
+    fun rename(m: Map<String, List<String>>, from: String, to: String): Map<String, List<String>> {
+        val n = clean(to)
+        if (n.isEmpty() || from !in m || (n != from && m.keys.any { it.equals(n, true) && it != from })) return m
+        return LinkedHashMap<String, List<String>>().also { out -> m.forEach { (k, v) -> out[if (k == from) n else k] = v } }
+    }
+
+    /** Puts [key] in the group, or takes it out if it's already there. */
+    fun toggle(m: Map<String, List<String>>, name: String, key: String): Map<String, List<String>> {
+        val cur = m[name] ?: return m
+        return LinkedHashMap(m).also { it[name] = if (key in cur) cur - key else cur + key }
+    }
+
+    fun groupsOf(m: Map<String, List<String>>, key: String): List<String> = m.filterValues { key in it }.keys.toList()
+}
+
+/** Who has been heard on a channel, from its stored messages, newest first. Shared with the desktop app. */
+object ChannelMembers {
+    data class Msg(val fromId: String, val fromName: String, val timeMs: Long, val outgoing: Boolean)
+    data class Member(val fromId: String, val name: String, val lastMs: Long, val messages: Int)
+
+    /** One entry per sender (by id, or by name where there's no id), leaving out your own messages and anything before [sinceMs]. */
+    fun of(messages: List<Msg>, sinceMs: Long = 0): List<Member> =
+        messages.filter { !it.outgoing && it.timeMs >= sinceMs && (it.fromId.isNotBlank() || it.fromName.isNotBlank()) }
+            .groupBy { it.fromId.ifBlank { "name:" + it.fromName } }
+            .map { (id, l) -> val last = l.maxBy { it.timeMs }; Member(id, last.fromName.substringBefore(" · ").ifBlank { id }, last.timeMs, l.size) }
+            .sortedByDescending { it.lastMs }
+
+    /** Choices for how far back to look, in days (0 = every message kept). */
+    val WINDOWS = listOf(1, 7, 30, 0)
+    fun windowLabel(days: Int): String = when (days) { 0 -> tr("All messages"); 1 -> tr("Last day"); else -> tr("Last %d days").format(days) }
+}
+
+/** The node list as a JSON file, for a backup or another program. Shared with the desktop app. */
+object NodeExport {
+    data class Row(val protocol: String, val id: String, val shortName: String, val longName: String, val lastHeardMs: Long,
+                   val hops: Int? = null, val snr: Float? = null, val rssi: Int? = null, val batteryPct: Int? = null, val voltage: Float? = null,
+                   val lat: Double? = null, val lon: Double? = null, val altitudeM: Int? = null, val favorite: Boolean = false,
+                   val nickname: String? = null, val groups: List<String> = emptyList())
+
+    fun json(rows: List<Row>, appVersion: String): String {
+        val a = org.json.JSONArray()
+        rows.forEach { r ->
+            val o = org.json.JSONObject().put("protocol", r.protocol).put("id", r.id).put("short_name", r.shortName).put("long_name", r.longName)
+                .put("last_heard", java.time.Instant.ofEpochMilli(r.lastHeardMs).toString()).put("favorite", r.favorite)
+            r.hops?.let { o.put("hops", it) }; r.snr?.let { o.put("snr_db", it.toDouble()) }; r.rssi?.let { o.put("rssi_dbm", it) }
+            r.batteryPct?.let { o.put("battery_percent", it) }; r.voltage?.let { o.put("voltage", it.toDouble()) }
+            if (r.lat != null && r.lon != null) { o.put("latitude", r.lat).put("longitude", r.lon); r.altitudeM?.let { o.put("altitude_m", it) } }
+            r.nickname?.let { o.put("your_name", it) }
+            if (r.groups.isNotEmpty()) o.put("groups", org.json.JSONArray(r.groups))
+            a.put(o)
+        }
+        return org.json.JSONObject().put("format", "highbridge-nodes").put("v", 1).put("app", "Highbridge $appVersion")
+            .put("exported", java.time.Instant.now().toString()).put("nodes", a).toString(2)
+    }
+}
+
+/** Ping sizes to choose from, in bytes of filler text: a bigger ping tests whether longer messages get through. */
+object PingSizes {
+    val CHOICES = listOf(0, 16, 32, 64, 100, 150)
+    fun label(n: Int): String = if (n == 0) tr("Smallest") else tr("%d bytes").format(n)
+    /** "ping" plus filler to make [extra] more bytes, capped at [maxBytes]. */
+    fun text(extra: Int, maxBytes: Int, base: String = "ping"): String {
+        if (extra <= 0) return base
+        val room = (maxBytes - base.length - 1).coerceAtLeast(0)
+        val n = extra.coerceAtMost(room)
+        val filler = "0123456789abcdefghijklmnopqrstuvwxyz"
+        return base + " " + buildString { repeat(n) { append(filler[it % filler.length]) } }.trimEnd()
+    }
+}
+
+/** A ping to one node: a short direct message, timed until its delivery receipt comes back. Shared with the desktop app. */
+object NodePing {
+    /** Milliseconds until the node confirmed it; fails when it says no or nothing comes back within [timeoutMs]. */
+    suspend fun ping(radio: org.highbridge.core.protocol.MeshRadio, nodeId: String, extra: Int, timeoutMs: Long = 90_000): Result<Long> = runCatching {
+        kotlinx.coroutines.coroutineScope {
+            val acks = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+            val listen = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                radio.events.collect { e -> if (e is org.highbridge.core.protocol.RadioEvent.Ack) acks[e.packetId] = e.delivered }
+            }
+            try {
+                val t0 = System.currentTimeMillis()
+                val id = radio.sendText(0, PingSizes.text(extra, radio.maxPayloadBytes), nodeId).getOrThrow()
+                val ok = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { while (!acks.containsKey(id)) kotlinx.coroutines.delay(100); acks[id] }
+                    ?: error(tr("No answer"))
+                check(ok) { tr("Not delivered") }
+                System.currentTimeMillis() - t0
+            } finally { listen.cancel() }
+        }
+    }
+
+    fun resultText(r: Result<Long>): String = r.fold({ tr("Answered in %.1f s").format(it / 1000.0) }, { it.message ?: tr("No answer") })
+}
+
+/** Settings search: a card shows when every word of the query appears in its title or keywords, ignoring case and accents. */
+object SettingsSearch {
+    fun norm(s: String): String =
+        java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+
+    fun matches(query: String, vararg texts: String): Boolean {
+        val words = norm(query).split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return true
+        val hay = norm(texts.joinToString(" "))
+        return words.all { it in hay }
+    }
 }

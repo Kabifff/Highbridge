@@ -12,7 +12,7 @@ import java.time.LocalDateTime
 /**
  * Automations: "when this happens, do that". Rules are stored as JSON in settings.
  * Triggers: a daily time, every N minutes, a keyword in a message, a node heard again after a quiet spell,
- * phone battery low, a geofence alert. Actions: send a message, send my position, check in, call a web address
+ * phone battery low, a geofence alert, a node's own battery low, a node gone quiet. Actions: send a message, send my position, check in, call a web address
  * (webhook, including IFTTT), or show a notification.
  * Each rule runs at most once a minute, and never on its own messages, so two automations can't ping-pong.
  */
@@ -20,6 +20,7 @@ object Automations {
     enum class Trigger(val label: String) {
         DAILY("Every day at a time"), EVERY("Every few minutes"), KEYWORD("A message contains a word"),
         NODE_BACK("A node is heard again after a quiet spell"), BATTERY("Phone battery gets low"), GEOFENCE("A geofence alert"),
+        NODE_BATTERY("A node's battery gets low"), NODE_QUIET("A node goes quiet"),
     }
     enum class Action(val label: String) {
         SEND("Send a message"), POSITION("Send my position"), CHECKIN("Check in on every network"),
@@ -31,9 +32,12 @@ object Automations {
         val name: String,
         val enabled: Boolean = true,
         val trigger: Trigger,
-        /** DAILY: "HH:mm"; EVERY: minutes; KEYWORD: the word; NODE_BACK: minutes away; BATTERY: percent; GEOFENCE: unused. */
+        /** DAILY: "HH:mm"; EVERY: minutes; KEYWORD: the word; NODE_BACK and NODE_QUIET: minutes; BATTERY and NODE_BATTERY: percent; GEOFENCE: unused. */
         val triggerValue: String = "",
-        /** Days for DAILY as a 7-character mask Monday..Sunday ("1111100" = weekdays); KEYWORD/NODE_BACK: conversation or node key, blank = any. */
+        /**
+         * Days for DAILY as a 7-character mask Monday..Sunday ("1111100" = weekdays); KEYWORD: conversation, blank = any;
+         * NODE_BACK and NODE_BATTERY: node key, blank = any; NODE_QUIET: node key, blank = your favorite nodes.
+         */
         val triggerScope: String = "",
         val action: Action,
         /** SEND: conversation key; WEBHOOK: URL; IFTTT: "key|event". */
@@ -88,6 +92,46 @@ object Automations {
             else -> false
         }
     }
+
+    /**
+     * NODE_BATTERY rules that a node's new battery reading fires: it went from above the rule's percent to at or below it.
+     * The first reading of a node fires nothing, so opening the app doesn't alert for every node that is already low.
+     */
+    fun lowNodeBattery(rules: List<Rule>, key: String, before: Int?, now: Int?, nowMs: Long): List<Rule> {
+        if (before == null || now == null || now !in 0..100) return emptyList()
+        return rules.filter { r ->
+            r.enabled && r.trigger == Trigger.NODE_BATTERY && nowMs - r.lastRunMs >= 60_000 &&
+                (r.triggerScope.isBlank() || r.triggerScope == key) &&
+                (r.triggerValue.toIntOrNull() ?: 20).let { lim -> now <= lim && before > lim }
+        }
+    }
+
+    /** Shortest quiet spell a NODE_QUIET rule waits for, so it can't fire for every short gap. */
+    const val MIN_QUIET_MINUTES = 15
+
+    /**
+     * NODE_QUIET rules and the nodes they fire for: a node whose quiet spell reached the rule's minutes between
+     * [sinceMs] and [nowMs]. Each silence fires once. [lastHeard] is "PROTOCOL:id" to when each node was last heard;
+     * a rule with no node set watches your [favorites].
+     */
+    fun quietNodes(rules: List<Rule>, lastHeard: Map<String, Long>, favorites: Set<String>, sinceMs: Long, nowMs: Long): List<Pair<Rule, String>> =
+        rules.filter { it.enabled && it.trigger == Trigger.NODE_QUIET }.flatMap { r ->
+            val wait = (r.triggerValue.toLongOrNull() ?: 120).coerceAtLeast(MIN_QUIET_MINUTES.toLong()) * 60_000
+            val keys = if (r.triggerScope.isBlank()) favorites else setOf(r.triggerScope)
+            keys.mapNotNull { k -> lastHeard[k]?.takeIf { it > 0 && (it + wait) in (sinceMs + 1)..nowMs }?.let { r to k } }
+        }
+
+    /** Ready-made rules to start from. */
+    data class Template(val title: String, val rule: Rule)
+
+    fun templates(): List<Template> = listOf(
+        Template("Low battery on a node", Rule(name = "Node battery low", trigger = Trigger.NODE_BATTERY, triggerValue = "20",
+            action = Action.NOTIFY, text = "{from}: {text}")),
+        Template("A node goes quiet", Rule(name = "Node went quiet", trigger = Trigger.NODE_QUIET, triggerValue = "120",
+            action = Action.NOTIFY, text = "{from}: {text}")),
+        Template("A node is back", Rule(name = "Node is back", trigger = Trigger.NODE_BACK, triggerValue = "120",
+            action = Action.NOTIFY, text = "{from}: {text}")),
+    )
 
     /** IFTTT's Webhooks service URL for a key and event name. */
     fun iftttUrl(keyAndEvent: String): String {

@@ -63,7 +63,13 @@ fun MeshtasticSettingsScreen(target: String? = null) {
         }
         val guardOn by app.prefs.radioGuard.collectAsState(); val guardPct by app.prefs.radioGuardPct.collectAsState()
         var confirm by remember { mutableStateOf<Pair<String, suspend () -> Result<Unit>>?>(null) }
-        val extras = if (target != null) emptyList() else listOf(
+        val lockdown by mt.lockdown.collectAsState()
+        val extras = if (target != null) emptyList() else listOfNotNull(
+            lockdown?.let {
+                MtPanelExtra("lockdown", "Lockdown", "Lockdown mode", "This radio's firmware can encrypt its stored data behind a passphrase.", "upkeep") {
+                    org.highbridge.app.ui.LockdownPanel(mt) { t, ok -> ctx.toast(t, long = !ok) }
+                }
+            },
             MtPanelExtra("powerplans", "Power plans", "Power saving", "Plans that make the battery last longer. Each shows what it changes before it's applied.", "you") {
                 org.highbridge.app.ui.RadioPowerPanel(mt, { t, ok -> ctx.toast(t, long = !ok) }, guardOn, guardPct) { on, pct -> app.prefs.setRadioGuard(on, pct) }
             },

@@ -46,9 +46,17 @@ fun NodesScreen(hub: Hub, nav: Nav) {
     var favsOnly by remember { mutableStateOf(false) }
     var discover by remember { mutableStateOf(false) }
     val radios by hub.radios.collectAsState()
-    val shown = remember(nodes, query, only, favsOnly, settings.favorites) {
+    val groups = remember(settings.contactGroups) { settings.groups() }
+    var group by remember { mutableStateOf<String?>(null) }
+    if (group != null && group !in groups) group = null
+    var menu by remember { mutableStateOf(false) }
+    var manageGroups by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val shown = remember(nodes, query, only, favsOnly, settings.favorites, group, groups) {
+        val inGroup = group?.let { groups[it]?.toSet() }
         nodes.entries.filter { (k, n) ->
-            (only == null || n.protocol == only) && (!favsOnly || k in settings.favorites) &&
+            (only == null || n.protocol == only) && (!favsOnly || k in settings.favorites) && (inGroup == null || k in inGroup) &&
                 (query.isBlank() || nodeMatches(n, query))
         }.sortedWith(compareByDescending<Map.Entry<String, MeshNode>> { it.key in settings.favorites }.thenByDescending { it.value.lastHeardMs })
     }
@@ -63,12 +71,40 @@ fun NodesScreen(hub: Hub, nav: Nav) {
             FilterChip(only == null, { only = null }, { Text("All") })
             protocols.forEach { p -> FilterChip(only == p, { only = if (only == p) null else p }, { Text(Hub.label(p)) }) }
             FilterChip(favsOnly, { favsOnly = !favsOnly }, { Text("Favorites") }, leadingIcon = { Icon(Icons.Default.Star, null, Modifier.size(16.dp)) })
+            FilterChip(settings.compactNodes, { hub.store.updateSettings { it.copy(compactNodes = !it.compactNodes) } }, { Text("Compact") },
+                leadingIcon = { Icon(Icons.Default.ViewHeadline, null, Modifier.size(16.dp)) })
             Spacer(Modifier.weight(1f))
-            (radios[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.let { mc ->
+            val mcRadio = radios[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio
+            mcRadio?.let { mc ->
                 OutlinedButton(onClick = { discover = true }) { Icon(Icons.Default.PersonAdd, null); Spacer(Modifier.width(6.dp)); Text("Find MeshCore contacts") }
                 if (discover) MeshCoreDiscoverDialog(mc) { discover = false }
             }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text("Export node list (JSON)") }, { menu = false; scope.launch { exportNodes(hub)?.let { note = it } } },
+                        leadingIcon = { Icon(Icons.Default.Download, null) })
+                    DropdownMenuItem({ Text("Groups…") }, { menu = false; manageGroups = true }, leadingIcon = { Icon(Icons.Default.Folder, null) })
+                    if (mcRadio != null) {
+                        HorizontalDivider()
+                        DropdownMenuItem({ Text("Export MeshCore contacts") }, { menu = false; scope.launch { exportMeshCoreContacts(mcRadio)?.let { note = it } } })
+                        DropdownMenuItem({ Text("Import MeshCore contacts…") }, { menu = false; scope.launch { importMeshCoreContacts(mcRadio)?.let { note = it } } })
+                    }
+                }
+            }
         }
+        if (groups.isNotEmpty()) Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Default.Folder, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            groups.forEach { (g, keys) -> FilterChip(group == g, { group = if (group == g) null else g }, { RawText("$g · ${keys.size}") }) }
+        }
+        note?.let { msg ->
+            Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                RawText(msg, Modifier.weight(1f, false), style = MaterialTheme.typography.bodySmall)
+                IconButton(onClick = { note = null }) { Icon(Icons.Default.Close, "Close", Modifier.size(16.dp)) }
+            }
+        }
+        if (manageGroups) GroupsDialog(groups, { hub.store.setGroups(it) }) { manageGroups = false }
         Spacer(Modifier.height(8.dp))
         if (nodes.isEmpty()) {
             EmptyState(Icons.Default.Hub, "No nodes yet", "Connect a radio. Nodes appear as your radio hears them.")
@@ -82,7 +118,10 @@ fun NodesScreen(hub: Hub, nav: Nav) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val state = rememberLazyListState()
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = state, contentPadding = PaddingValues(bottom = 20.dp)) {
-                    items(shown, key = { it.key }) { (key, n) ->
+                    if (settings.compactNodes) items(shown, key = { it.key }) { (key, n) ->
+                        CompactNodeRow(n, key in settings.favorites, nav.node == key) { nav.node = key }
+                        HorizontalDivider()
+                    } else items(shown, key = { it.key }) { (key, n) ->
                         NodeRow(n, positions[key], settings.homeLat, settings.homeLon, key in settings.favorites, nav.node == key,
                             fullKey = if (!settings.chat.showKeys) null else (hub.radio(n.protocol) as? org.highbridge.protocol.meshcore.MeshCoreRadio)
                                 ?.contacts?.value?.get(n.id)?.publicKey?.let { org.highbridge.protocol.meshcore.MC.hex(it) } ?: n.id,
@@ -183,12 +222,16 @@ fun MapScreen(hub: Hub, nav: Nav) {
             TileMap(markers, focus?.lat ?: settings.mapLat, focus?.lon ?: settings.mapLon, if (focus != null) maxOf(settings.mapZoom, 13) else settings.mapZoom,
                 Modifier.fillMaxSize(),
                 onMove = { lat, lon, z -> hub.store.updateSettings { it.copy(mapLat = lat, mapLon = lon, mapZoom = z) } },
-                onSelect = { selected = it })
+                onSelect = { selected = it }, tileAlpha = settings.mapOpacity)
         }
         Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
                 if (localMap == null) Picker("Map", TileStyles.ALL.map { it.key to it.label }, settings.mapStyle) { k -> hub.store.updateSettings { it.copy(mapStyle = k) } }
                 else Text("Offline: " + localMap!!.label, Modifier.padding(12.dp))
+            }
+            Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
+                Picker("Map opacity", listOf(1f, 0.8f, 0.6f, 0.4f, 0.25f).map { it to "%d%%".format((it * 100).toInt()) },
+                    listOf(1f, 0.8f, 0.6f, 0.4f, 0.25f).minBy { kotlin.math.abs(it - settings.mapOpacity) }) { v -> hub.store.updateSettings { it.copy(mapOpacity = v) } }
             }
             Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
                 TextButton(enabled = !opening, onClick = {

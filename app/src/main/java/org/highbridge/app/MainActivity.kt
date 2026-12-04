@@ -136,6 +136,9 @@ class MainActivity : ComponentActivity() {
         i ?: return
         i.getStringExtra("conversation")?.let { pendingRoute.value = "chat/${Uri.encode(it)}" }
         if (i.action == Intent.ACTION_VIEW && i.data?.scheme == "highbridge") pendingRoute.value = "channels?import=${Uri.encode(i.dataString)}"
+        // An NFC tag holding a channel or contact link: the same offer as scanning its QR code.
+        if (i.action == android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED) i.dataString?.takeIf { org.highbridge.app.nfc.NfcShare.isShareLink(it) }
+            ?.let { pendingRoute.value = "channels?import=${Uri.encode(it)}" }
         if (i.action == "android.hardware.usb.action.USB_DEVICE_ATTACHED") pendingRoute.value = "connect"
         i.getStringExtra("route")?.let { pendingRoute.value = it }
     }

@@ -114,7 +114,13 @@ private fun MeshtasticSettings(
     launch: (suspend () -> Unit) -> Unit, done: (Result<*>, String, Boolean) -> Unit, show: (List<Pair<Boolean, String>>) -> Unit, ask: (Confirm) -> Unit,
 ) {
     val app by hub.store.settings.collectAsState()
-    val extras = if (target != null) emptyList() else listOf(
+    val lockdown by mt.lockdown.collectAsState()
+    val extras = if (target != null) emptyList() else listOfNotNull(
+        lockdown?.let {
+            org.highbridge.app.ui.MtPanelExtra("lockdown", "Lockdown", "Lockdown mode", "This radio's firmware can encrypt its stored data behind a passphrase.", "upkeep") {
+                org.highbridge.app.ui.LockdownPanel(mt) { t, ok -> show(listOf(ok to t)) }
+            }
+        },
         org.highbridge.app.ui.MtPanelExtra("powerplans", "Power plans", "Power saving", "Plans that make this radio's battery last longer. Each shows exactly what it changes before it's applied.", "you") {
             org.highbridge.app.ui.RadioPowerPanel(mt, { t, ok -> show(listOf(ok to t)) }, app.radioGuard, app.radioGuardPct) { on, pct ->
                 hub.store.updateSettings { it.copy(radioGuard = on, radioGuardPct = pct) }

@@ -23,6 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
@@ -83,17 +86,54 @@ fun NodesScreen() {
     var showIgnored by remember { mutableStateOf(false) }
     var showStale by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    val compact by app.prefs.compactNodes.collectAsState()
+    val groups by app.prefs.contactGroups.collectAsState()
+    var group by remember { mutableStateOf<String?>(null) }
+    if (group != null && group !in groups) group = null
+    var menu by remember { mutableStateOf(false) }
+    var manageGroups by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val importContacts = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val mc = app.radios.meshcore ?: run { ctx.toast(tr("Connect a MeshCore radio first")); return@launch }
+            val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull() }
+                ?: run { ctx.toast(tr("Couldn't open that file")); return@launch }
+            mc.importContacts(json).fold({ (added, known) -> ctx.toast(tr("Added %d contacts (%d already there)").format(added, known), long = true) },
+                { ctx.toast(it.message, long = true) })
+        }
+    }
     val focus = LocalFocusManager.current
     val now = System.currentTimeMillis()
     val searching = query.isNotBlank()
     val shown = nodes.filter { filter == null || it.protocol == filter!!.name }.filter { (!favOnly || it.favorite) && (showIgnored || !it.ignored) }
+        .filter { g -> group == null || g.key in groups[group].orEmpty() }
         // A search looks through every node ever heard, not just recent ones, so you can find one you know is out there.
         .filter { searching || showStale || it.lastHeardMs == 0L || now - it.lastHeardMs < stale * 60_000L }
         .filter { !searching || nodeMatches(it, query) }
         .sortedWith(compareByDescending<org.highbridge.app.data.NodeEntity> { it.favorite }.thenByDescending { it.lastHeardMs })
 
     Column(Modifier.fillMaxSize()) {
-        HbHeader(tr("Nodes"), if (searching) "${shown.size} ${if (shown.size == 1) tr("match") else tr("matches")}" else "${shown.size} " + tr("heard in the last") + " " + org.highbridge.app.ui.durationLabel(stale))
+        HbHeader(tr("Nodes"), if (searching) "${shown.size} ${if (shown.size == 1) tr("match") else tr("matches")}" else "${shown.size} " + tr("heard in the last") + " " + org.highbridge.app.ui.durationLabel(stale), actions = {
+            androidx.compose.foundation.layout.Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("More")) }
+                org.highbridge.app.ui.HbDropdownMenu(menu, { menu = false }) {
+                    androidx.compose.material3.DropdownMenuItem({ Text(tr("Export node list (JSON)")) }, { menu = false; scope.launch { exportNodesJson(ctx) } })
+                    androidx.compose.material3.DropdownMenuItem({ Text(tr("Groups…")) }, { menu = false; manageGroups = true })
+                    app.radios.meshcore?.let { mc ->
+                        androidx.compose.material3.HorizontalDivider()
+                        androidx.compose.material3.DropdownMenuItem({ Text(tr("Export MeshCore contacts")) }, {
+                            menu = false
+                            val f = java.io.File(java.io.File(ctx.cacheDir, "exports").apply { mkdirs() }, "meshcore-contacts.json")
+                            runCatching { f.writeText(mc.exportContacts()); shareFile(ctx, f, "application/json") }.onFailure { ctx.toast(it.message) }
+                        })
+                        androidx.compose.material3.DropdownMenuItem({ Text(tr("Import MeshCore contacts…")) }, { menu = false; importContacts.launch(arrayOf("application/json", "text/plain", "*/*")) })
+                    }
+                }
+            }
+        })
+        if (manageGroups) ManageGroupsDialog(groups, { app.prefs.setContactGroups(it) }) { manageGroups = false }
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp),
             singleLine = true, placeholder = { Text(tr("Search by name or ID")) },
@@ -107,12 +147,26 @@ fun NodesScreen() {
             items(shownProtocols) { p -> FilterChip(filter == p, { filter = p }, { Text("${p.shortTag} ${nodes.count { it.protocol == p.name }}") }) }
             item { FilterChip(showStale, { showStale = !showStale }, { Text(tr("Include stale")) }) }
             item { FilterChip(favOnly, { favOnly = !favOnly }, { Text(tr("Favorites")) }) }
+            items(groups.keys.toList()) { g -> FilterChip(group == g, { group = if (group == g) null else g }, { Text("$g ${groups[g].orEmpty().size}") }) }
+            item { FilterChip(compact, { app.prefs.setCompactNodes(!compact) }, { Text(tr("Compact")) }) }
             if (nodes.any { it.ignored }) item { FilterChip(showIgnored, { showIgnored = !showIgnored }, { Text(tr("Ignored")) }) }
         }
         if (shown.isEmpty() && searching) EmptyState(tr("No matches"), tr("No node's name or ID matches that. Try part of the name, or check the filters above."))
         else if (shown.isEmpty()) EmptyState("No nodes yet", "Nodes appear as your radios hear them. Try sending an advert or a message.")
         LazyColumn {
             items(shown, key = { it.key }) { n ->
+                if (compact) {
+                    Row(Modifier.fillMaxWidth().clickable { nav.navigate("node/${Uri.encode(n.key)}") }.padding(horizontal = 20.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(n.shortName.ifBlank { n.id.takeLast(4) }.take(5), Modifier.width(48.dp), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                        Text(n.longName, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(when (n.hops) { null, -1 -> ""; 0 -> "0"; else -> "${n.hops}" }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(timeAgo(n.lastHeardMs), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        if (n.favorite) Icon(Icons.Filled.Star, "Favorite", Modifier.size(14.dp), tint = StPaulMeshPalette.Gold)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    return@items
+                }
                 Row(Modifier.fillMaxWidth().clickable { nav.navigate("node/${Uri.encode(n.key)}") }.padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ProtocolBadge(ProtocolType.valueOf(n.protocol))
@@ -189,6 +243,7 @@ fun NodeDetailScreen(key: String) {
                     if (nicks[key] != null) OutlinedButton(onClick = { nick = ""; app.radios.setNickname(key, "") }) { Text(tr("Clear")) }
                 }
             }
+            NodeGroupsAndPing(key, proto, n.id, app.radios.radio(proto)?.myNodeId?.value == n.id)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(tr("Ignore this node"))
@@ -266,4 +321,95 @@ fun nodeMatches(n: org.highbridge.app.data.NodeEntity, query: String): Boolean {
     fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
     val hay = norm("${n.longName} ${n.shortName} ${n.id} ${n.id.removePrefix("!")}")
     return norm(query).split(Regex("\\s+")).filter { it.isNotEmpty() }.all { w -> hay.contains(w.removePrefix("!")) }
+}
+
+/** Every node as a JSON file, shared through Android's share sheet. */
+suspend fun exportNodesJson(ctx: android.content.Context) {
+    val app = HighbridgeApp.instance
+    val nicks = app.prefs.nicknames.value
+    val groups = app.prefs.contactGroups.value
+    val rows = app.db.dao().nodesNow().filter { !it.ignored }.map { n ->
+        org.highbridge.app.ui.NodeExport.Row(n.protocol, n.id, n.shortName, app.prefs.nodeOwnNames.value[n.key] ?: n.longName, n.lastHeardMs,
+            n.hops?.takeIf { it >= 0 }, n.snr, n.rssi, n.battery, n.voltage, n.lat, n.lon, n.altM, n.favorite, nicks[n.key],
+            org.highbridge.app.ui.ContactGroups.groupsOf(groups, n.key))
+    }
+    val f = java.io.File(ctx.cacheDir, "exports").apply { mkdirs() }.let { java.io.File(it, "highbridge-nodes.json") }
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { f.writeText(org.highbridge.app.ui.NodeExport.json(rows, org.highbridge.app.BuildConfig.VERSION_NAME)) }
+    shareFile(ctx, f, "application/json")
+}
+
+/** Make, rename and delete your node groups. */
+@Composable
+fun ManageGroupsDialog(groups: Map<String, List<String>>, onChange: (Map<String, List<String>>) -> Unit, onClose: () -> Unit) {
+    var newName by remember { mutableStateOf("") }
+    var renaming by remember { mutableStateOf<String?>(null) }
+    var renameTo by remember { mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(onDismissRequest = onClose, confirmButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text(tr("Done")) } },
+        title = { Text(tr("Groups")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("Sort nodes into groups on this device, then pick a group above the node list to see just those. Add a node to a group from its page."),
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                groups.forEach { (g, keys) ->
+                    if (renaming == g) Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(renameTo, { renameTo = it.take(org.highbridge.app.ui.ContactGroups.MAX_NAME) }, Modifier.weight(1f), singleLine = true)
+                        androidx.compose.material3.TextButton(onClick = { onChange(org.highbridge.app.ui.ContactGroups.rename(groups, g, renameTo)); renaming = null }) { Text(tr("Save")) }
+                    } else Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("$g · ${keys.size}", Modifier.weight(1f))
+                        androidx.compose.material3.TextButton(onClick = { renaming = g; renameTo = g }) { Text(tr("Rename")) }
+                        androidx.compose.material3.TextButton(onClick = { onChange(org.highbridge.app.ui.ContactGroups.remove(groups, g)) }) { Text(tr("Delete")) }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(newName, { newName = it.take(org.highbridge.app.ui.ContactGroups.MAX_NAME) }, Modifier.weight(1f), singleLine = true,
+                        placeholder = { Text(tr("New group")) })
+                    androidx.compose.material3.TextButton(onClick = { onChange(org.highbridge.app.ui.ContactGroups.create(groups, newName)); newName = "" },
+                        enabled = newName.isNotBlank()) { Text(tr("Add")) }
+                }
+            }
+        })
+}
+
+/** On a node's page: which of your groups it's in, and a timed ping. */
+@Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+fun NodeGroupsAndPing(key: String, proto: ProtocolType, nodeId: String, isMe: Boolean) {
+    val app = HighbridgeApp.instance
+    val scope = rememberCoroutineScope()
+    val groups by app.prefs.contactGroups.collectAsState()
+    var manage by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(tr("Groups"))
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            groups.forEach { (g, keys) -> FilterChip(key in keys, { app.prefs.setContactGroups(org.highbridge.app.ui.ContactGroups.toggle(groups, g, key)) }, { Text(g) }) }
+            androidx.compose.material3.AssistChip({ manage = true }, { Text(if (groups.isEmpty()) tr("Make a group") else tr("Edit groups")) })
+        }
+    }
+    if (manage) ManageGroupsDialog(groups, { app.prefs.setContactGroups(it) }) { manage = false }
+    if (isMe || (proto != ProtocolType.MESHTASTIC && proto != ProtocolType.MESHCORE)) return
+    val size by app.prefs.pingSize.collectAsState()
+    var result by remember(key) { mutableStateOf<String?>(null) }
+    var busy by remember(key) { mutableStateOf(false) }
+    var pick by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(tr("Ping"))
+        Text(tr("Sends a short direct message and times the delivery receipt. A bigger ping shows whether longer messages get through."),
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.Box {
+                OutlinedButton(onClick = { pick = true }) { Text(org.highbridge.app.ui.PingSizes.label(size)) }
+                org.highbridge.app.ui.HbDropdownMenu(pick, { pick = false }) {
+                    org.highbridge.app.ui.PingSizes.CHOICES.forEach { c ->
+                        androidx.compose.material3.DropdownMenuItem({ Text(org.highbridge.app.ui.PingSizes.label(c)) }, { pick = false; app.prefs.setPingSize(c) })
+                    }
+                }
+            }
+            Button(onClick = {
+                val r = app.radios.radio(proto) ?: run { result = tr("Not connected"); return@Button }
+                busy = true; result = tr("Waiting for an answer…")
+                scope.launch { result = org.highbridge.app.ui.NodePing.resultText(org.highbridge.app.ui.NodePing.ping(r, nodeId, size)); busy = false }
+            }, enabled = !busy) { Text(tr("Ping")) }
+        }
+        result?.let { Text(it, fontSize = 13.sp) }
+    }
 }

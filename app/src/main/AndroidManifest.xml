@@ -7,6 +7,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
 
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
@@ -26,6 +27,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.NFC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
@@ -58,6 +60,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="highbridge" android:host="channel" />
             </intent-filter>
+            <!-- A channel or contact link written to an NFC tag (see nfc/NfcShare.kt). -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="highbridge" android:host="channel" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="meshcore" android:host="channel" />
+                <data android:scheme="meshcore" android:host="contact" />
+            </intent-filter>
         </activity>
 
         <receiver android:name=".radio.NotificationActionReceiver" android:exported="false" />
@@ -67,6 +81,17 @@
             android:name=".tile.BridgeTileService"
             android:exported="true"
             android:label="Mesh bridge"
+            android:icon="@drawable/ic_stat_highbridge"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".tile.RadioTileService"
+            android:exported="true"
+            android:label="Mesh radio"
             android:icon="@drawable/ic_stat_highbridge"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

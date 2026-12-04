@@ -41,9 +41,17 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
     val scope = rememberCoroutineScope()
     fun set(change: (Settings) -> Settings) = hub.store.updateSettings(change)
 
+    var query by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle("Settings")
+        ScreenTitle("Settings") {
+            OutlinedTextField(query, { query = it }, Modifier.width(280.dp), singleLine = true,
+                placeholder = { Text("Search settings") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = tr("Clear")) } })
+        }
+        CompositionLocalProvider(LocalSettingsQuery provides query) {
         ScrollPage {
+            if (query.isNotBlank()) Text("Radio settings are on each radio's own page.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             var nameResult by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
             SectionCard("Your name", "What other people see on the mesh. Highbridge sets it on each radio you connect.") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -68,7 +76,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Picker("Theme", listOf("system" to (if (Install.isMacOS) "Match macOS" else "Match Windows"), "light" to "Light", "dark" to "Dark"), s.theme) { v -> set { it.copy(theme = v) } }
                     Picker("Color", Accent.entries.map { it.name to it.label }, s.accent) { v -> set { it.copy(accent = v) } }
-                    Picker("Language", listOf("" to (if (Install.isMacOS) "Same as macOS" else "Same as Windows"), "en" to "English", "es" to "Español", "nb" to "Norsk (bokmål)"), s.language) { v ->
+                    Picker("Language", listOf("" to (if (Install.isMacOS) "Same as macOS" else "Same as Windows"), "en" to "English", "es" to "Español", "fr" to "Français", "de" to "Deutsch", "nb" to "Norsk (bokmål)"), s.language) { v ->
                         applyLanguage(v); set { it.copy(language = v) }
                     }
                 }
@@ -224,6 +232,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                     OutlinedButton(onClick = onQuit) { Icon(Icons.Default.PowerSettingsNew, null); Spacer(Modifier.width(6.dp)); Text("Quit Highbridge") }
                 }
             }
+        }
         }
     }
 }

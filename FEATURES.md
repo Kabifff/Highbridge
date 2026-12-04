@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.17.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.18.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README.
 
@@ -80,28 +80,34 @@ There is also a Windows app with most of these features (everything that doesn't
 | Noise floor chart | ✓ | Live, every 3 seconds |
 | Repeater, room server and sensor history charts | ✓ | Battery, noise floor, signal, traffic and sensors, from saved status and telemetry answers; copy as CSV |
 
-## Still to come
+## From other free mesh apps
 
-Found in the official Meshtastic and MeshCore apps and other free apps (December 2026), and not in Highbridge yet.
+Found in the official Meshtastic and MeshCore apps and other free apps (December 2026), and added in 0.18.0.
 
 | Feature | Highbridge | Notes |
 |---|---|---|
-| The relay node a message came through, in its details | ✗ | Meshtastic |
-| Share contacts and channels by NFC | ✗ | Meshtastic |
-| Search in Settings | ✗ | Meshtastic |
-| Compact node list | ✗ | Meshtastic |
-| Message formatting (bold, italic) | ✗ | Meshtastic |
-| Map layer opacity | ✗ | Meshtastic |
-| Find meshes nearby before setup | ✗ | Meshtastic |
-| Firmware lockdown mode | ✗ | Meshtastic |
-| Node list export (JSON) | ✗ | Meshtastic |
-| Quick Settings tile to connect a radio | ◐ | Highbridge has a bridge tile |
-| Contact groups | ✗ | MeshCore |
-| Who is in a channel | ✗ | MeshCore |
-| Ping with a chosen size | ✗ | MeshCore |
-| Contacts export and import (JSON) | ✗ | MeshCore |
-| Low-battery and node-gone-quiet alerts | ◐ | Automations can do this per node |
-| More languages | ◐ | Spanish and Norwegian today |
+| The relay node a message came through, in its details | ✓ | Meshtastic; named when Highbridge knows the node |
+| Share channels and contacts by NFC tag | ✓ | Android; writes the same link as the QR code to a tag, and a phone that taps it gets the same offer |
+| Search in Settings | ✓ | Android, Windows and Mac |
+| Compact node list | ✓ | One line per node |
+| Message formatting | ✓ | **bold**, *italic*, ~~strikethrough~~ and `code`, with buttons above the message box |
+| Map opacity | ✓ | Fades the map so nodes, lines and coverage stand out |
+| Firmware lockdown mode | ✓ | Meshtastic firmware that supports it; turning it on needs the passphrase twice and two confirmations, because on some radios it locks the debug port for good |
+| Node list export (JSON) | ✓ | Next to the CSV export |
+| Quick Settings tile to connect a radio | ✓ | Android; Windows and Mac have "Connect" for the last radio in the tray menu |
+| Contact groups | ✓ | Only on your device; filter the node list by group |
+| Who is in a channel | ✓ | People heard there, from the messages on your device |
+| Ping with a chosen size | ✓ | From a node's page |
+| MeshCore contacts export and import (JSON) | ✓ | Same file format as the MeshCore app |
+| Low-battery and node-gone-quiet alerts | ✓ | Automation templates; a node's battery dropping below a level, or a node not heard for a while |
+| French and German | ✓ | Along with English, Spanish and Norwegian |
+
+## Still to come
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| Find meshes nearby before setup | ✗ | Needs radio firmware support: today a Meshtastic radio restarts on every preset change and only passes on packets it can decode |
+| More languages | ◐ | English, Spanish, Norwegian, French and German today |
 
 ## Field, mapping and media features
 
