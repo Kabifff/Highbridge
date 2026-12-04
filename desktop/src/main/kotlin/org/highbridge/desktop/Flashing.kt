@@ -69,7 +69,18 @@ object FirmwareFiles {
     /** Copies a zip inside the zip (a Bluetooth update package) out to a file of its own. */
     fun extractEntry(f: File, entry: String, dir: File): File = ZipFile(f).use { z ->
         val e = z.getEntry(entry) ?: throw IOException("$entry isn't in the zip")
-        File(dir.apply { mkdirs() }, entry.substringAfterLast('/')).also { out -> z.getInputStream(e).use { i -> out.outputStream().use { i.copyTo(it) } } }
+        dir.mkdirs()
+        val out = File(dir, safeEntryName(entry))
+        // Never write outside the packages folder, whatever the zip calls the file.
+        if (out.canonicalFile.parentFile != dir.canonicalFile) throw IOException("$entry has a name that can't be used")
+        out.also { z.getInputStream(e).use { i -> it.outputStream().use { o -> i.copyTo(o) } } }
+    }
+
+    /** The file name part of a zip entry: both slash kinds count as folder separators, and ".." or a drive name can't be one. */
+    internal fun safeEntryName(entry: String): String {
+        val name = entry.substringAfterLast('/').substringAfterLast('\\').substringAfterLast(':').trim()
+        if (name.isEmpty() || name == "." || name == "..") throw IOException("$entry has a name that can't be used")
+        return name
     }
 
     fun readEntry(f: File, entry: String): FirmwareImage = ZipFile(f).use { z ->

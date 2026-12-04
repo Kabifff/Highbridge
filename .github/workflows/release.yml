@@ -24,7 +24,9 @@ jobs:
     if: github.event_name == 'release' || inputs.macos_for_tag == ''
     runs-on: ubuntu-latest
     steps:
+      # The token isn't kept in .git/config: build tools and their downloads never see it. Uploads pass it explicitly.
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
       - uses: actions/setup-python@v5
@@ -59,8 +61,8 @@ jobs:
         with: { name: highbridge-release, path: out/ }
       - name: Attach to the release
         if: github.event_name == 'release'
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release upload "${{ github.event.release.tag_name }}" out/*.apk --clobber
+        env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.event.release.tag_name }}" }
+        run: gh release upload "$TAG" out/*.apk --clobber
 
   windows:
     if: github.event_name == 'release' || inputs.macos_for_tag == ''
@@ -68,6 +70,7 @@ jobs:
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
       - uses: actions/setup-dotnet@v4
@@ -125,8 +128,8 @@ jobs:
       - name: Attach to the release
         if: github.event_name == 'release'
         shell: bash
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release upload "${{ github.event.release.tag_name }}" out/* --clobber
+        env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.event.release.tag_name }}" }
+        run: gh release upload "$TAG" out/* --clobber
 
   # Mac disk images, one for Apple silicon and one for Intel, each built on that kind of Mac. Not signed or
   # notarized yet, so macOS asks people to allow them once (stpaulmesh.com/highbridge#mac explains how).
