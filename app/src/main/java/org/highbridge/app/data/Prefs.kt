@@ -131,6 +131,18 @@ class Prefs(ctx: Context) {
     /** How chats behave (see [org.highbridge.app.ui.ChatOptions]). */
     val chatOptions = state(org.highbridge.app.ui.ChatOptions.fromJson(sp.getString("chatOptions", null)))
     fun setChatOptions(v: org.highbridge.app.ui.ChatOptions) { chatOptions.value = v; save { putString("chatOptions", v.toJson()) } }
+
+    /** Chats pinned to the top of the chat list, newest pin last. */
+    val pinnedChats = state(org.highbridge.app.ui.PinnedChats.decode(sp.getString("pinnedChats", null)))
+    fun setPinnedChats(v: List<String>) { pinnedChats.value = v; save { putString("pinnedChats", org.highbridge.app.ui.PinnedChats.encode(v)) } }
+
+    /** Your own names for nodes ("PROTOCOL:id" to nickname), and each nicknamed node's own name so it can come back. */
+    val nicknames = state(org.highbridge.app.ui.Nicknames.decode(sp.getString("nicknames", null)))
+    val nodeOwnNames = state(org.highbridge.app.ui.Nicknames.decode(sp.getString("nodeOwnNames", null)))
+    fun setNicknames(nicks: Map<String, String>, own: Map<String, String>) {
+        nicknames.value = nicks; nodeOwnNames.value = own
+        save { putString("nicknames", org.highbridge.app.ui.Nicknames.encode(nicks)); putString("nodeOwnNames", org.highbridge.app.ui.Nicknames.encode(own)) }
+    }
     /** Unsent text per conversation. */
     fun draft(conv: String): String = sp.getString("draft:$conv", "") ?: ""
     fun setDraft(conv: String, text: String) = save { if (text.isBlank()) remove("draft:$conv") else putString("draft:$conv", text) }

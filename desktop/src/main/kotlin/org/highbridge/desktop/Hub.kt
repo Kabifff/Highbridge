@@ -13,6 +13,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -88,8 +92,34 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     private val _states = MutableStateFlow<Map<ProtocolType, ConnectionState>>(emptyMap())
     val states: StateFlow<Map<ProtocolType, ConnectionState>> = _states.asStateFlow()
     private val _nodes = MutableStateFlow<Map<String, MeshNode>>(emptyMap())
-    /** Every node heard, keyed "PROTOCOL:id". */
-    val nodes: StateFlow<Map<String, MeshNode>> = _nodes.asStateFlow()
+    /** Every node heard, keyed "PROTOCOL:id", with your own nicknames in place of their names. */
+    val nodes: StateFlow<Map<String, MeshNode>> = combine(_nodes, store.settings) { m, s ->
+        if (s.nicknames.isEmpty()) m else m.mapValues { (k, n) -> org.highbridge.app.ui.Nicknames.apply(n, s.nicknames[k]) }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    /** The name a node gives itself on the mesh, whatever you call it here. */
+    fun ownName(key: String): String? = _nodes.value[key]?.longName
+
+    /** Gives a node your own name on this computer, or takes it away when [nickname] is blank. */
+    fun setNickname(key: String, nickname: String) =
+        store.updateSettings { it.copy(nicknames = org.highbridge.app.ui.Nicknames.set(it.nicknames, key, nickname)) }
+
+    fun togglePinned(conv: String) = store.updateSettings { it.copy(pinned = org.highbridge.app.ui.PinnedChats.toggle(it.pinned, conv)) }
+
+    /** The newest value of every sensor each node reported this session, keyed "PROTOCOL:id". */
+    fun latestReadings(key: String): List<org.highbridge.core.protocol.SensorReading> =
+        _telemetry.value[key].orEmpty().flatMap { it.readings }.associateBy { it.name }.values.toList()
+
+    /** Deletes channel messages older than the chat options allow. Direct messages and pinned chats stay. */
+    fun pruneChannels(nowMs: Long = System.currentTimeMillis()) {
+        val s = store.settings.value
+        if (org.highbridge.app.ui.ChannelRetention.cutoff(s.chat.channelRetentionDays, nowMs) == null) return
+        val stale = store.messages.value.any { (conv, list) -> list.any { org.highbridge.app.ui.ChannelRetention.expired(conv, it.timeMs, s.chat.channelRetentionDays, s.pinned, nowMs) } }
+        if (stale) store.updateMessages { all ->
+            all.mapValues { (conv, list) -> list.filterNot { org.highbridge.app.ui.ChannelRetention.expired(conv, it.timeMs, s.chat.channelRetentionDays, s.pinned, nowMs) } }
+                .filter { (conv, list) -> list.isNotEmpty() || !org.highbridge.app.ui.ChannelRetention.isChannel(conv) }
+        }
+    }
     private val _positions = MutableStateFlow<Map<String, NodePosition>>(emptyMap())
     val positions: StateFlow<Map<String, NodePosition>> = _positions.asStateFlow()
     private val _telemetry = MutableStateFlow<Map<String, List<RadioEvent.Telemetry>>>(emptyMap())
@@ -139,6 +169,10 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     init {
         scope.launch { stationIdLoop() }
+        scope.launch { while (true) { delay(3_600_000); runCatching { pruneChannels() } } }
+        scope.launch {
+            store.settings.map { it.chat.channelRetentionDays }.distinctUntilChanged().collect { delay(2_000); runCatching { pruneChannels() } }
+        }
         // Power saving: follow this PC's power (battery, battery saver) every minute.
         scope.launch {
             while (true) {
@@ -454,7 +488,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         val p = pk.protocol
         val conv = if (pk.toNodeId == null) "${p.name}:ch:${pk.channelIndex}" else "${p.name}:dm:${pk.fromNodeId}"
         if (pk.fromNodeId == radio.myNodeId.value && !pk.isBridged) return
-        val name = _nodes.value["${p.name}:${pk.fromNodeId}"]?.longName?.takeIf { it.isNotBlank() } ?: pk.fromShortName.ifBlank { pk.fromNodeId }
+        val name = nodes.value["${p.name}:${pk.fromNodeId}"]?.longName?.takeIf { it.isNotBlank() } ?: pk.fromShortName.ifBlank { pk.fromNodeId }
         if (tp.emoji && tp.replyTo != null) { react(conv, tp.replyTo!!, text, name); return }
         if (store.settings.value.aprsGateway && pk.toNodeId != null && (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE))
             scope.launch { runCatching { handleGateway(pk, text) } }
@@ -782,7 +816,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     private fun onMedia(m: org.highbridge.core.media.MediaTransferManager.Incoming) {
         val conv = if (m.toNodeId == null) "${m.protocol.name}:ch:${m.channelIndex}" else "${m.protocol.name}:dm:${m.senderId}"
-        val name = _nodes.value["${m.protocol.name}:${m.senderId}"]?.longName?.ifBlank { null } ?: m.senderName.ifBlank { m.senderId }
+        val name = nodes.value["${m.protocol.name}:${m.senderId}"]?.longName?.ifBlank { null } ?: m.senderName.ifBlank { m.senderId }
         val (text, path) = when (m.mediaType) {
             org.highbridge.core.media.MediaType.IMAGE_WEBP -> {
                 val f = java.io.File(mediaDir, "rx_${System.currentTimeMillis()}.webp").apply { writeBytes(m.data) }
@@ -837,7 +871,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             name ?: if (idx == 0) (if (p == ProtocolType.MESHCORE) "Public" else if (p == ProtocolType.APRS) "APRS" else "Primary") else "Channel $idx"
         } else {
             val id = conv.substringAfter(":dm:")
-            _nodes.value["${p?.name}:$id"]?.longName?.takeIf { it.isNotBlank() }
+            nodes.value["${p?.name}:$id"]?.longName?.takeIf { it.isNotBlank() }
                 ?: store.messages.value[conv]?.lastOrNull { !it.mine }?.fromName ?: id
         }
     }

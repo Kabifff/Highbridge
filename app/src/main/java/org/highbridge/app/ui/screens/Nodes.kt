@@ -171,6 +171,24 @@ fun NodeDetailScreen(key: String) {
                 (n.battery ?: n.voltage)?.let { Text("Battery ${n.battery?.let { "$it%" } ?: ""} ${n.voltage?.let { "%.2f V".format(it) } ?: ""}") }
             }
             if (proto == ProtocolType.APRS) AprsStationDetails(n.id)
+            val readingsByNode by app.radios.readings.collectAsState()
+            readingsByNode[key]?.takeIf { it.isNotEmpty() }?.let { rs ->
+                SectionLabel(tr("Sensor readings"), Modifier.padding(0.dp))
+                HbCard { rs.forEach { r -> Text(org.highbridge.app.ui.Readings.line(r)) } }
+            }
+            val nicks by app.prefs.nicknames.collectAsState()
+            val own by app.prefs.nodeOwnNames.collectAsState()
+            var nick by remember(key, nicks[key]) { mutableStateOf(nicks[key].orEmpty()) }
+            if (app.radios.radio(proto)?.myNodeId?.value != n.id) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(tr("Your name for this node"))
+                Text(tr("Only on this device. The node keeps its own name on the mesh."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                own[key]?.takeIf { nicks[key] != null }?.let { Text(tr("Its own name: %s").format(it), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(nick, { nick = it.take(org.highbridge.app.ui.Nicknames.MAX) }, Modifier.weight(1f), singleLine = true)
+                    OutlinedButton(onClick = { app.radios.setNickname(key, nick) }, enabled = nick.trim() != nicks[key].orEmpty()) { Text(tr("Save")) }
+                    if (nicks[key] != null) OutlinedButton(onClick = { nick = ""; app.radios.setNickname(key, "") }) { Text(tr("Clear")) }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(tr("Ignore this node"))

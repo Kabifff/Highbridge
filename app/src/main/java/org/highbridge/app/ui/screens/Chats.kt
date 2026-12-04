@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.LocalContentColor
@@ -129,6 +130,8 @@ fun ChatsScreen(openDrawer: () -> Unit) {
     }.collectAsState(emptyList())
     val channelNames = radioChannels.associate { "${it.protocol.name}:ch:${it.index}" to it.name }
     var newChat by remember { mutableStateOf(false) }
+    val pinned by app.prefs.pinnedChats.collectAsState()
+    val togglePin: (String) -> Unit = { k -> app.prefs.setPinnedChats(org.highbridge.app.ui.PinnedChats.toggle(app.prefs.pinnedChats.value, k)) }
 
     Column(Modifier.fillMaxSize()) {
         // Your Maidenhead grid square (e.g. EN34kw), from the phone's location.
@@ -165,14 +168,23 @@ fun ChatsScreen(openDrawer: () -> Unit) {
         }
         Box(Modifier.weight(1f)) {
             LazyColumn {
-                val (channels, dms) = convs.partition { it.conversation.split(':')[1] == "ch" }
+                val byConv = convs.associateBy { it.conversation }
+                val pinnedHere = org.highbridge.app.ui.PinnedChats.order(convs.map { it.conversation } + channelNames.keys, pinned).filter { it in pinned }
+                val (channels, dms) = convs.filterNot { it.conversation in pinned }.partition { it.conversation.split(':')[1] == "ch" }
                 // Every channel on a connected radio shows here, even before its first message.
-                val quiet = channelNames.keys.filter { k -> channels.none { it.conversation == k } }.sorted()
+                val quiet = channelNames.keys.filter { k -> k !in pinned && channels.none { it.conversation == k } }.sorted()
+                if (pinnedHere.isNotEmpty()) item { SectionLabel(tr("Pinned")) }
+                items(pinnedHere) { k ->
+                    val c = byConv[k]
+                    val isCh = k.split(':')[1] == "ch"
+                    ConversationRow(k, conversationTitle(k, names, channelNames),
+                        c?.let { if (isCh) "${it.lastFrom}: ${it.lastText}" else it.lastText } ?: "No messages yet", c?.lastTime ?: 0L, c?.unread ?: 0, true) { togglePin(k) }
+                }
                 if (channels.isNotEmpty() || quiet.isNotEmpty()) item { SectionLabel(tr("Channels")) }
-                items(channels) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames), "${c.lastFrom}: ${c.lastText}", c.lastTime, c.unread) }
-                items(quiet) { k -> ConversationRow(k, conversationTitle(k, names, channelNames), "No messages yet", 0L, 0) }
+                items(channels) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames), "${c.lastFrom}: ${c.lastText}", c.lastTime, c.unread, false) { togglePin(c.conversation) } }
+                items(quiet) { k -> ConversationRow(k, conversationTitle(k, names, channelNames), "No messages yet", 0L, 0, false) { togglePin(k) } }
                 if (dms.isNotEmpty()) item { SectionLabel(tr("Direct messages")) }
-                items(dms) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames), c.lastText, c.lastTime, c.unread) }
+                items(dms) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames), c.lastText, c.lastTime, c.unread, false) { togglePin(c.conversation) } }
             }
             if (radios.isNotEmpty()) FloatingActionButton(onClick = { newChat = true }, Modifier.align(Alignment.BottomEnd).padding(20.dp),
                 containerColor = MaterialTheme.colorScheme.primary) { Icon(Icons.Filled.Add, "New chat") }
@@ -181,12 +193,20 @@ fun ChatsScreen(openDrawer: () -> Unit) {
     if (newChat) NewChatDialog(onDismiss = { newChat = false })
 }
 
+/** One chat in the list. Press and hold to pin it to the top or unpin it. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRow(conv: String, title: String, preview: String, time: Long, unread: Int) {
+private fun ConversationRow(conv: String, title: String, preview: String, time: Long, unread: Int, isPinned: Boolean, onTogglePin: () -> Unit) {
     val nav = LocalNav.current
     val proto = runCatching { ProtocolType.valueOf(conv.substringBefore(':')) }.getOrDefault(ProtocolType.MESHTASTIC)
     val isChannel = conv.split(':')[1] == "ch"
-    Row(Modifier.fillMaxWidth().clickable { nav.navigate("chat/${Uri.encode(conv)}") }.padding(horizontal = 20.dp, vertical = 12.dp),
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+            androidx.compose.material3.DropdownMenuItem(text = { Text(if (isPinned) tr("Unpin") else tr("Pin to top")) }, onClick = { menu = false; onTogglePin() })
+        }
+    Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menu = true }, onLongClickLabel = if (isPinned) tr("Unpin") else tr("Pin to top")) { nav.navigate("chat/${Uri.encode(conv)}") }
+        .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(if (isChannel) RoundedCornerShape(12.dp) else CircleShape).background(if (isChannel) protocolColor(proto) else MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center) {
@@ -200,7 +220,9 @@ private fun ConversationRow(conv: String, title: String, preview: String, time: 
                 Text(preview, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (isPinned) Icon(Icons.Filled.PushPin, tr("Pinned"), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (unread > 0) Badge(containerColor = StPaulMeshPalette.Gold, contentColor = StPaulMeshPalette.Ink) { Text("$unread") }
+    }
     }
     HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.outline)
 }
@@ -327,6 +349,7 @@ fun ChatScreen(conversation: String) {
         LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { org.highbridge.app.ui.Gap(8) }
             items(shown, key = { it.rowId }) { m ->
+                org.highbridge.app.ui.SwipeToReply(!m.emoji, onReply = { replyTo = m; runCatching { composerFocus.requestFocus() } }) {
                 MessageBubble(m, progress, reactions[m.packetId].orEmpty(), m.replyTo?.let { byPacket[it] }, !m.outgoing && app.radios.mentionsMe(m.text),
                     if (m.outgoing) null else opts.routeNote(m.hops, m.pathBytes),
                     inside = { if (m.mediaType == null) org.highbridge.app.ui.MessagePreviews(m.text, linkPreviews, here, metric,
@@ -334,6 +357,7 @@ fun ChatScreen(conversation: String) {
                         onOpen = { u -> runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(u))) } },
                         image = { b, mod -> PreviewImage(b, mod) }) },
                     below = { org.highbridge.app.ui.HeardRepeatsChip(m.repeats, m.outgoing, nameOfHop) }) { actionsFor = m }
+                }
             }
         }
         replyTo?.let { q ->

@@ -167,6 +167,8 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         scope.launch { prefs.region.collect { airtime.region = it } }
         scope.launch { stationIdLoop() }
         scope.launch { automationClock() }
+        scope.launch { pruneChannelsLoop() }
+        scope.launch { prefs.chatOptions.collect { kotlinx.coroutines.delay(2_000); runCatching { pruneOnce() } } }
         // Keep the home-screen widget current.
         scope.launch {
             kotlinx.coroutines.flow.combine(_radios, dao.unreadCount()) { r, u -> r.keys.map { it.shortTag } to u }
@@ -504,6 +506,10 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                     battery.add("$proto:${e.nodeId}", System.currentTimeMillis(), e.voltage, e.batteryPct)
                 dao.insertTelemetry(TelemetryEntity(nodeKey = "$proto:${e.nodeId}", timeMs = e.timeMs, battery = e.batteryPct,
                 voltage = e.voltage, channelUtil = e.channelUtil, airUtilTx = e.airUtilTx, temperatureC = e.temperatureC, humidityPct = e.humidityPct, pressureHpa = e.pressureHpa))
+                if (e.readings.isNotEmpty()) _readings.update { m ->
+                    val key = "$proto:${e.nodeId}"
+                    m + (key to ((m[key].orEmpty().associateBy { it.name } + e.readings.associateBy { it.name }).values.toList()))
+                }
             }
             is RadioEvent.Route -> dao.insertRoute(RouteEntity(protocol = proto, destId = e.destId, hops = e.hops.joinToString(","), snrs = e.snrTowards.joinToString(","),
                 hopsBack = e.hopsBack.joinToString(","), snrsBack = e.snrBack.joinToString(","), timeMs = System.currentTimeMillis()))
@@ -544,10 +550,44 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                 (r.triggerScope.isBlank() || r.triggerScope == key) && away >= (r.triggerValue.toLongOrNull() ?: 60) && System.currentTimeMillis() - r.lastRunMs >= 60_000 }
             if (due.isNotEmpty()) fireAutomations(due, Automations.Event(n.longName.ifBlank { n.shortName }, "back after $away min", n.protocol.shortTag, nodeKey = key))
         }
-        dao.upsertNode(NodeEntity(key, n.protocol.name, n.id, n.shortName, n.longName, n.latitude ?: old?.lat, n.longitude ?: old?.lon,
+        val nick = prefs.nicknames.value[key]
+        if (nick != null && n.longName.isNotBlank() && n.longName != nick && prefs.nodeOwnNames.value[key] != n.longName)
+            prefs.setNicknames(prefs.nicknames.value, prefs.nodeOwnNames.value + (key to n.longName))
+        dao.upsertNode(NodeEntity(key, n.protocol.name, n.id, n.shortName, nick ?: n.longName, n.latitude ?: old?.lat, n.longitude ?: old?.lon,
             n.batteryPct ?: old?.battery, n.voltage ?: old?.voltage, n.snr ?: old?.snr, n.rssi ?: old?.rssi,
             n.hopsAway.takeIf { it >= 0 } ?: old?.hops, maxOf(n.lastHeardMs, old?.lastHeardMs ?: 0), old?.favorite ?: false,
             ignored = old?.ignored ?: false, altM = old?.altM))
+    }
+
+    /** The newest value of every sensor each node has reported since the app started, keyed "PROTOCOL:id". */
+    private val _readings = MutableStateFlow<Map<String, List<org.highbridge.core.protocol.SensorReading>>>(emptyMap())
+    val readings: StateFlow<Map<String, List<org.highbridge.core.protocol.SensorReading>>> = _readings
+
+    /** Gives a node your own name on this device, or takes it away when [nickname] is blank. */
+    fun setNickname(key: String, nickname: String) = scope.launch {
+        val nicks = org.highbridge.app.ui.Nicknames.set(prefs.nicknames.value, key, nickname)
+        val node = dao.node(key)
+        var own = prefs.nodeOwnNames.value
+        val newNick = nicks[key]
+        if (newNick != null) {
+            if (key !in own && node != null) own = own + (key to node.longName)
+            node?.let { dao.upsertNode(it.copy(longName = newNick)) }
+        } else {
+            own[key]?.let { name -> node?.let { dao.upsertNode(it.copy(longName = name)) } }
+            own = own - key
+        }
+        prefs.setNicknames(nicks, own)
+    }
+
+    /** Deletes channel messages older than the chat options allow, every hour (and when the option changes). */
+    private suspend fun pruneChannelsLoop() {
+        while (true) { kotlinx.coroutines.delay(3_600_000L); runCatching { pruneOnce() } }
+    }
+
+    private suspend fun pruneOnce() {
+        val cutoff = org.highbridge.app.ui.ChannelRetention.cutoff(prefs.chatOptions.value.channelRetentionDays) ?: return
+        val pinned = prefs.pinnedChats.value
+        dao.channelConversationsBefore(cutoff).filterNot { it in pinned }.forEach { dao.deleteConversationBefore(it, cutoff) }
     }
 
     private val fenceState = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
