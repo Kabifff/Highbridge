@@ -83,6 +83,7 @@ class Wardriver(
         if (_state.value.running) stop()
         require(protocol == ProtocolType.MESHTASTIC || protocol == ProtocolType.MESHCORE) { "Wardriving works with Meshtastic and MeshCore" }
         val session = System.currentTimeMillis()
+        prefs.setWardriveProto(protocol.name)
         _state.value = State(running = true, protocol = protocol, session = session, note = "Waiting for GPS…")
         recent.clear(); lastPingAt = 0; lastPingPos = null; lastHeardAt = SystemClock.elapsedRealtime(); lastDeadPos = null; fix = null
         runCatching {
@@ -240,11 +241,32 @@ class Wardriver(
                 if (batch.size < 400) break
             }
             total
-        }.onSuccess { n -> _state.value = _state.value.copy(uploaded = _state.value.uploaded + n, uploadError = null) }
-         .onFailure { _state.value = _state.value.copy(uploadError = it.message) }
+        }.onSuccess { n -> if (protocol == _state.value.protocol) _state.value = _state.value.copy(uploaded = _state.value.uploaded + n, uploadError = null) }
+         .onFailure { if (protocol == _state.value.protocol) _state.value = _state.value.copy(uploadError = it.message) }
     }
+
+    /**
+     * Sends whatever hasn't been shared yet for every network, not just the one picked on screen, so
+     * "Share now" never misses a session recorded on the other network. [ShareResult.sent] says how many
+     * went to each map; nothing sent and no error means everything was already shared (the app also
+     * shares every 2 minutes while recording and again when you stop).
+     */
+    suspend fun uploadAll(): ShareResult {
+        val sent = LinkedHashMap<ProtocolType, Int>()
+        val errors = ArrayList<String>()
+        for (p in PROTOCOLS) {
+            val r = upload(p)
+            r.getOrNull()?.let { if (it > 0) sent[p] = it }
+            r.exceptionOrNull()?.let { errors += "${networkName(p)}: ${it.message ?: "upload failed"}" }
+        }
+        return ShareResult(sent, errors.joinToString("; ").ifBlank { null })
+    }
+
+    data class ShareResult(val sent: Map<ProtocolType, Int>, val error: String?)
 
     companion object {
         const val API = "https://stpaulmesh.com/api/coverage"
+        val PROTOCOLS = listOf(ProtocolType.MESHTASTIC, ProtocolType.MESHCORE)
+        fun networkName(p: ProtocolType?) = if (p == ProtocolType.MESHCORE) "MeshCore" else "Meshtastic"
     }
 }
