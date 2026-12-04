@@ -82,6 +82,21 @@ interface MeshTransport {
     suspend fun sendBinary(channelIndex: Int, portId: Int, data: ByteArray, toNodeId: String? = null): Result<String>
 }
 
+/**
+ * One sensor value beyond the basic battery, temperature, humidity and pressure. [name] is English and goes
+ * through the app's translations; [unit] is a symbol ("µg/m³", "km/h", "lx") and isn't translated.
+ */
+data class SensorReading(val name: String, val value: Double, val unit: String = "") {
+    /** "12 µg/m³", "3.4 km/h": whole numbers without decimals, others to two significant decimals at most. */
+    fun valueText(): String {
+        val v = if (value == Math.rint(value) && kotlin.math.abs(value) < 1e9) value.toLong().toString()
+            else if (kotlin.math.abs(value) >= 100) "%.0f".format(java.util.Locale.ROOT, value)
+            else if (kotlin.math.abs(value) >= 10) "%.1f".format(java.util.Locale.ROOT, value)
+            else "%.2f".format(java.util.Locale.ROOT, value)
+        return if (unit.isEmpty()) v else "$v $unit"
+    }
+}
+
 enum class NoticeKind { NEW_CONTACT, CONTACTS_FULL, CONTACT_DROPPED }
 
 /** Everything a radio reports besides chat text: telemetry, positions, routes, admin replies and log lines. */
@@ -93,6 +108,8 @@ sealed interface RadioEvent {
         override val protocol: ProtocolType, val nodeId: String, val timeMs: Long,
         val batteryPct: Int? = null, val voltage: Float? = null, val channelUtil: Float? = null, val airUtilTx: Float? = null,
         val temperatureC: Float? = null, val humidityPct: Float? = null, val pressureHpa: Float? = null,
+        /** Every other sensor in the same report (air quality, wind, rain, soil, light, lightning, power channels…). */
+        val readings: List<SensorReading> = emptyList(),
     ) : RadioEvent
     data class Route(override val protocol: ProtocolType, val destId: String, val hops: List<String>, val snrTowards: List<Float>, val hopsBack: List<String> = emptyList(), val snrBack: List<Float> = emptyList()) : RadioEvent
     data class RangeTest(override val protocol: ProtocolType, val fromId: String, val text: String, val snr: Float?, val rssi: Int?, val timeMs: Long) : RadioEvent

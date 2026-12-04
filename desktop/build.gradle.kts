@@ -14,7 +14,7 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.16.0"
+val appVersion = "0.17.0"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
@@ -26,7 +26,7 @@ val sharedSources by tasks.registering(Sync::class) {
     from("../protocol-meshtastic/src/main/java") {
         include("org/highbridge/protocol/meshtastic/MeshtasticRadio.kt", "org/highbridge/protocol/meshtastic/MeshtasticLinks.kt",
             "org/highbridge/protocol/meshtastic/MqttProxy.kt", "org/highbridge/protocol/meshtastic/ProtoFields.kt",
-            "org/highbridge/protocol/meshtastic/MtSection.kt")
+            "org/highbridge/protocol/meshtastic/MtSection.kt", "org/highbridge/protocol/meshtastic/TelemetryReadings.kt")
     }
     from("../protocol-meshcore/src/main/java") { include("org/highbridge/protocol/meshcore/*.kt") }
     from("../protocol-reticulum/src/main/java") { include("org/highbridge/protocol/reticulum/*.kt") }
@@ -50,7 +50,8 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/ui/ChatOptions.kt", "org/highbridge/app/ui/McRemoteAdmin.kt", "org/highbridge/app/ui/I18nAdmin.kt",
             "org/highbridge/app/ui/MtSettingsPanel.kt", "org/highbridge/app/ui/MtFieldSpec.kt", "org/highbridge/app/ui/BugReport.kt",
             "org/highbridge/app/ui/I18nMt.kt", "org/highbridge/app/pro/MorseKeying.kt", "org/highbridge/app/ui/MorseTyper.kt", "org/highbridge/app/ui/I18nButtons.kt", "org/highbridge/app/ui/MeshExtras.kt", "org/highbridge/app/ui/I18nExtras.kt", "org/highbridge/app/ui/BridgeUi.kt",
-            "org/highbridge/app/ui/CrashReports.kt", "org/highbridge/app/ui/CrashReportUi.kt")
+            "org/highbridge/app/ui/CrashReports.kt", "org/highbridge/app/ui/CrashReportUi.kt",
+            "org/highbridge/app/ui/LocalPrefs.kt", "org/highbridge/app/ui/I18nParity.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }

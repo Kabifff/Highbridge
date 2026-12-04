@@ -376,29 +376,61 @@ object MC {
 
     /**
      * Cayenne LPP from a telemetry reply: [0x8B][reserved][6-byte key prefix][channel, type, value]…
-     * Returns battery volts, temperature °C, humidity %, pressure hPa where present.
+     * Returns battery volts (channel 1), temperature °C, humidity %, pressure hPa, and every other sensor
+     * value in [Lpp.readings] (light, current, power, energy, distance, gas, analog inputs and so on).
      */
-    data class Lpp(val voltage: Float? = null, val temperatureC: Float? = null, val humidityPct: Float? = null, val pressureHpa: Float? = null)
+    data class Lpp(val voltage: Float? = null, val temperatureC: Float? = null, val humidityPct: Float? = null, val pressureHpa: Float? = null,
+                   val readings: List<org.highbridge.core.protocol.SensorReading> = emptyList())
     fun parseTelemetry(f: ByteArray): Pair<String, Lpp>? {
         if (f.size < 8) return null
         val prefix = hex(f.copyOfRange(2, 8))
         var out = Lpp(); var i = 8
-        fun u16(o: Int) = ((f[o].toInt() and 0xFF) shl 8) or (f[o + 1].toInt() and 0xFF)
+        val extra = ArrayList<org.highbridge.core.protocol.SensorReading>()
+        fun u8(o: Int) = f[o].toInt() and 0xFF
+        fun u16(o: Int) = (u8(o) shl 8) or u8(o + 1)
+        fun s16(o: Int) = u16(o).toShort().toInt()
+        fun u32(o: Int) = (u8(o).toLong() shl 24) or (u8(o + 1).toLong() shl 16) or (u8(o + 2).toLong() shl 8) or u8(o + 3).toLong()
+        fun read(name: String, ch: Int, v: Double, unit: String) {
+            extra += org.highbridge.core.protocol.SensorReading(if (ch > 1) "$name $ch" else name, v, unit)
+        }
         while (i + 2 <= f.size) {
-            val type = f[i + 1].toInt() and 0xFF; val d = i + 2
-            val len = when (type) { 0x74, 0x02, 0x67 -> 2; 0x68 -> 1; 0x73 -> 2; 0x88 -> 9; 0x00, 0x01 -> 1; 0x65 -> 2; 0x71 -> 6; 0x86 -> 6; else -> return prefix to out }
+            val ch = u8(i); val type = u8(i + 1); val d = i + 2
+            val len = LPP_SIZES[type] ?: break
             if (d + len > f.size) break
-            out = when (type) {
-                0x74 -> out.copy(voltage = u16(d) / 100f)
-                0x67 -> out.copy(temperatureC = u16(d).toShort() / 10f)
-                0x68 -> out.copy(humidityPct = (f[d].toInt() and 0xFF) / 2f)
-                0x73 -> out.copy(pressureHpa = u16(d) / 10f)
-                else -> out
+            when (type) {
+                // Channel 1 is the node's own battery; other channels are sensors.
+                0x74 -> if (ch <= 1 || out.voltage == null) out = out.copy(voltage = u16(d) / 100f) else read("Voltage", ch, u16(d) / 100.0, "V")
+                0x67 -> if (out.temperatureC == null) out = out.copy(temperatureC = s16(d) / 10f) else read("Temperature", ch, s16(d) / 10.0, "°C")
+                0x68 -> if (out.humidityPct == null) out = out.copy(humidityPct = u8(d) / 2f) else read("Humidity", ch, u8(d) / 2.0, "%")
+                0x73 -> if (out.pressureHpa == null) out = out.copy(pressureHpa = u16(d) / 10f) else read("Air pressure", ch, u16(d) / 10.0, "hPa")
+                0x00 -> read("Digital input", ch, u8(d).toDouble(), "")
+                0x01 -> read("Digital output", ch, u8(d).toDouble(), "")
+                0x02 -> read("Analog input", ch, s16(d) / 100.0, "")
+                0x03 -> read("Analog output", ch, s16(d) / 100.0, "")
+                0x64 -> read("Sensor", ch, u32(d).toDouble(), "")
+                0x65 -> read("Light", ch, u16(d).toDouble(), "lx")
+                0x66 -> read("Presence", ch, u8(d).toDouble(), "")
+                0x75 -> read("Current", ch, u16(d) / 1000.0, "A")
+                0x76 -> read("Frequency", ch, u32(d).toDouble(), "Hz")
+                0x78 -> read("Percentage", ch, u8(d).toDouble(), "%")
+                0x79 -> read("Altitude", ch, s16(d).toDouble(), "m")
+                0x7D -> read("Concentration", ch, u16(d).toDouble(), "ppm")
+                0x80 -> read("Power", ch, u16(d).toDouble(), "W")
+                0x82 -> read("Distance", ch, u32(d) / 1000.0, "m")
+                0x83 -> read("Energy", ch, u32(d) / 1000.0, "kWh")
+                0x84 -> read("Direction", ch, u16(d).toDouble(), "°")
+                0x8E -> read("Switch", ch, u8(d).toDouble(), "")
+                else -> {} // accelerometer, gyro, GPS, colour, time: skipped
             }
             i = d + len
         }
-        return prefix to out
+        return prefix to out.copy(readings = extra)
     }
+
+    /** Value sizes in bytes of the Cayenne LPP types MeshCore sensors send (ElectronicCats CayenneLPP). */
+    private val LPP_SIZES = mapOf(0x00 to 1, 0x01 to 1, 0x02 to 2, 0x03 to 2, 0x64 to 4, 0x65 to 2, 0x66 to 1, 0x67 to 2, 0x68 to 1,
+        0x71 to 6, 0x73 to 2, 0x74 to 2, 0x75 to 2, 0x76 to 4, 0x78 to 1, 0x79 to 2, 0x7D to 2, 0x80 to 2, 0x82 to 4, 0x83 to 4,
+        0x84 to 2, 0x85 to 4, 0x86 to 6, 0x87 to 3, 0x88 to 9, 0x8E to 1)
 
     fun utf8Cap(s: String, max: Int): ByteArray {
         var bytes = s.toByteArray()

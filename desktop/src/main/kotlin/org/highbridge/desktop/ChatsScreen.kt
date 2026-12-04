@@ -59,8 +59,8 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
     val settings by hub.store.settings.collectAsState()
     // Channel chats for every connected radio, plus every chat with messages.
     val channelKeys = radios.values.flatMap { r -> r.channels.collectAsState().value.map { "${r.protocol.name}:ch:${it.index}" } }
-    val convs = remember(messages, channelKeys) {
-        (messages.keys + channelKeys).distinct().sortedByDescending { messages[it]?.lastOrNull()?.timeMs ?: 0L }
+    val convs = remember(messages, channelKeys, settings.pinned) {
+        org.highbridge.app.ui.PinnedChats.order((messages.keys + channelKeys).distinct().sortedByDescending { messages[it]?.lastOrNull()?.timeMs ?: 0L }, settings.pinned)
     }
     LaunchedEffect(convs) { if (nav.chat == null && convs.isNotEmpty()) nav.chat = convs.first() }
 
@@ -76,7 +76,7 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
                 items(convs, key = { it }) { conv ->
                     val last = messages[conv]?.lastOrNull()
                     val unread = remember(messages, settings.lastRead) { hub.unread(conv) }
-                    ChatRow(hub.chatTitle(conv), protoOf(conv), conv.contains(":ch:"), last, unread, conv == nav.chat) { nav.chat = conv }
+                    ChatRow(hub.chatTitle(conv), protoOf(conv), conv.contains(":ch:"), last, unread, conv == nav.chat, conv in settings.pinned) { nav.chat = conv }
                 }
             }
         }
@@ -105,7 +105,7 @@ private fun StatusButtons(hub: Hub) {
 }
 
 @Composable
-private fun ChatRow(title: String, p: ProtocolType?, isChannel: Boolean, last: ChatMsg?, unread: Int, selected: Boolean, onClick: () -> Unit) {
+private fun ChatRow(title: String, p: ProtocolType?, isChannel: Boolean, last: ChatMsg?, unread: Int, selected: Boolean, pinned: Boolean, onClick: () -> Unit) {
     val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).background(bg).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (isChannel) Icons.Default.Tag else Icons.Default.Person, null, tint = p?.let { protocolColor(it) } ?: MaterialTheme.colorScheme.outline)
@@ -119,6 +119,7 @@ private fun ChatRow(title: String, p: ProtocolType?, isChannel: Boolean, last: C
             RawText(last?.let { (if (it.mine) tr("You") + ": " else if (isChannel) "${it.fromName}: " else "") + it.text } ?: tr("No messages yet"),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (pinned) { Spacer(Modifier.width(6.dp)); Icon(Icons.Default.PushPin, tr("Pinned"), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (unread > 0) { Spacer(Modifier.width(8.dp)); Badge { Text("$unread") } }
     }
 }
@@ -221,6 +222,8 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(if (conv in settings.pinned) "Unpin" else "Pin to top") }, leadingIcon = { Icon(Icons.Default.PushPin, null) },
+                        onClick = { menu = false; hub.togglePinned(conv) })
                     DropdownMenuItem(text = { Text("Search messages") }, leadingIcon = { Icon(Icons.Default.Search, null) },
                         onClick = { menu = false; searching = true })
                     DropdownMenuItem(text = { Text("Send a photo…") }, leadingIcon = { Icon(Icons.Default.Image, null) }, enabled = radio != null,

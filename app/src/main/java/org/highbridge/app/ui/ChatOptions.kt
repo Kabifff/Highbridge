@@ -3,14 +3,22 @@
 package org.highbridge.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +52,8 @@ data class ChatOptions(
     val firstUnread: Boolean = false,
     /** Keep what you typed in a conversation when you leave it. */
     val drafts: Boolean = true,
+    /** Delete channel messages older than this many days; 0 keeps them. Direct messages and pinned chats stay. */
+    val channelRetentionDays: Int = 0,
 ) {
     fun applyTo(mc: MeshCoreRadio) {
         mc.autoRetry = autoRetry; mc.resetPathOnLastTry = resetPathOnLastTry; mc.useRadioClock = radioClock
@@ -51,7 +61,8 @@ data class ChatOptions(
 
     fun toJson(): String = JSONObject().put("retry", autoRetry).put("resetPath", resetPathOnLastTry).put("radioClock", radioClock)
         .put("hops", showHops).put("pathSize", showPathSize).put("keys", showKeys).put("awake", keepScreenOn)
-        .put("focus", focusComposer).put("firstUnread", firstUnread).put("drafts", drafts).toString()
+        .put("focus", focusComposer).put("firstUnread", firstUnread).put("drafts", drafts)
+        .put("retentionDays", channelRetentionDays).toString()
 
     /** "2 hops · 2-byte path" style text for a received message, or null when the options hide both. */
     fun routeNote(hops: Int?, pathBytes: Int?): String? = listOfNotNull(
@@ -66,7 +77,7 @@ data class ChatOptions(
             ChatOptions(o.optBoolean("retry", d.autoRetry), o.optBoolean("resetPath", d.resetPathOnLastTry), o.optBoolean("radioClock", d.radioClock),
                 o.optBoolean("hops", d.showHops), o.optBoolean("pathSize", d.showPathSize), o.optBoolean("keys", d.showKeys),
                 o.optBoolean("awake", d.keepScreenOn), o.optBoolean("focus", d.focusComposer), o.optBoolean("firstUnread", d.firstUnread),
-                o.optBoolean("drafts", d.drafts))
+                o.optBoolean("drafts", d.drafts), o.optInt("retentionDays", d.channelRetentionDays).coerceAtLeast(0))
         }.getOrDefault(ChatOptions())
     }
 }
@@ -83,10 +94,32 @@ fun ChatOptionsPanel(o: ChatOptions, onChange: (ChatOptions) -> Unit, phone: Boo
         OptionSwitch(tr("Show hops"), tr("How many repeaters each received message passed through."), o.showHops) { onChange(o.copy(showHops = it)) }
         OptionSwitch(tr("Show path hash size"), tr("The bytes per hop a MeshCore sender used: 1, 2 or 3."), o.showPathSize) { onChange(o.copy(showPathSize = it)) }
         OptionSwitch(tr("Show keys in the node list"), tr("Each node's key (its ID), under its name."), o.showKeys) { onChange(o.copy(showKeys = it)) }
+        RetentionPicker(o.channelRetentionDays) { onChange(o.copy(channelRetentionDays = it)) }
         Text(tr("MeshCore delivery"), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
         OptionSwitch(tr("Try again when there's no receipt"), tr("Up to 5 tries on a known path, or 3 when the message floods."), o.autoRetry) { onChange(o.copy(autoRetry = it)) }
         if (o.autoRetry) OptionSwitch(tr("Flood the last try"), tr("Forgets the saved path before the last try, so the message can find a new route."), o.resetPathOnLastTry) { onChange(o.copy(resetPathOnLastTry = it)) }
         OptionSwitch(tr("Use the radio's clock"), tr("Stamps messages and repeater commands with the radio's time instead of this device's. For a device whose clock is wrong."), o.radioClock) { onChange(o.copy(radioClock = it)) }
+    }
+}
+
+/** How long channel messages are kept, from [ChannelRetention.CHOICES]. */
+@Composable
+private fun RetentionPicker(days: Int, onChange: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tr("Keep channel messages"))
+            Text(tr("Older channel messages are deleted from this device. Direct messages and pinned chats are kept."),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box {
+            TextButton(onClick = { open = true }) { Text(ChannelRetention.label(days)) }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                ChannelRetention.CHOICES.forEach { d ->
+                    DropdownMenuItem(text = { Text(ChannelRetention.label(d)) }, onClick = { open = false; onChange(d) })
+                }
+            }
+        }
     }
 }
 
