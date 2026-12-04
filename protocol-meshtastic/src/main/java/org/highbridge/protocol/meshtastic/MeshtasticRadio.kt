@@ -146,6 +146,11 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             if (n.message.isNotBlank()) { _events.emit(RadioEvent.Log(protocol, "Radio says: ${n.message}")); _notices.tryEmit(n.message) }
         }
         f.log_record?.let { _events.emit(RadioEvent.Log(protocol, "${it.source}: ${it.message}")) }
+        f.lockdown_status?.let { st ->
+            _lockdown.value = Lockdown(st.state.name, st.lock_reason, st.boots_remaining, st.valid_until_epoch.toLong() and 0xFFFFFFFFL, st.backoff_seconds)
+            if (st.state == org.meshtastic.proto.LockdownStatus.State.LOCKED)
+                _events.emit(RadioEvent.Log(protocol, "This radio is in lockdown mode and locked. Enter its passphrase under Meshtastic settings › Lockdown mode."))
+        }
         f.mqttClientProxyMessage?.let { m ->
             mqttProxy.publish(m.topic, m.data_?.toByteArray() ?: m.text?.toByteArray() ?: ByteArray(0), m.retained)
         }
@@ -189,6 +194,17 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         publishNodes(n)
     }
 
+    /**
+     * The repeater that passed a packet on to us. Firmware 2.6 and newer only gives the last byte of its node number,
+     * so it's named when exactly one known node ends in that byte. Null when the packet came straight from its sender.
+     */
+    private fun relayOf(relayByte: Int, from: Int, hops: Int?): String? {
+        val b = relayByte and 0xFF
+        if (b == 0 || hops == null || hops == 0 || b == (from and 0xFF)) return null
+        val matches = nodes.keys.filter { (it and 0xFF) == b && it != myNum }
+        return if (matches.size == 1) idOf(matches[0]) else "%02x".format(b)
+    }
+
     private suspend fun handlePacket(p: MtPacket) {
         val d = p.decoded ?: return
         val from = idOf(p.from)
@@ -199,9 +215,11 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         if (p.from != myNum) _events.emit(RadioEvent.Heard(protocol, from, snr, rssi, hops))
         val toId = if (p.to == BROADCAST) null else idOf(p.to)
         val bytes = d.payload.toByteArray()
+        val relay = relayOf(p.relay_node, p.from, hops)
         when (d.portnum) {
             PortNum.TEXT_MESSAGE_APP -> _incoming.emit(MeshPacket(idOf(p.id), protocol, from, nodes[p.from]?.shortName ?: from.takeLast(4),
-                toId, p.channel, MeshPayload.Text(bytes.decodeToString(), replyTo = d.reply_id.takeIf { it != 0 }?.let { idOf(it) }, emoji = d.emoji != 0)))
+                toId, p.channel, MeshPayload.Text(bytes.decodeToString(), replyTo = d.reply_id.takeIf { it != 0 }?.let { idOf(it) }, emoji = d.emoji != 0),
+                hops = hops, relayNode = relay))
             PortNum.WAYPOINT_APP -> runCatching { Waypoint.ADAPTER.decode(bytes) }.getOrNull()?.let { w ->
                 val lat = w.latitude_i ?: return@let
                 val lon = w.longitude_i ?: return@let
@@ -476,6 +494,40 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         requestSections(nodeId, listOf(MtSection.METADATA, MtSection.OWNER) + MtSection.EDITABLE.filter { it != MtSection.OWNER })
 
     /** Messages that the radio wants the person to see, such as "managed mode needs an admin key". */
+    /**
+     * Lockdown mode, on firmware built with it: the radio encrypts its stored settings, channels and node list behind a
+     * passphrase. [state] is NEEDS_PROVISION, LOCKED, UNLOCKED, UNLOCK_FAILED or DISABLED. Null until the radio reports
+     * one, which means this firmware has no lockdown mode.
+     */
+    data class Lockdown(val state: String, val reason: String = "", val bootsRemaining: Int = 0, val validUntilEpoch: Long = 0, val backoffSeconds: Int = 0)
+
+    private val _lockdown = MutableStateFlow<Lockdown?>(null)
+    val lockdown: StateFlow<Lockdown?> = _lockdown
+
+    /**
+     * Sets the passphrase (first time) or unlocks with it. [boots] is how many restarts the radio may unlock itself
+     * for before it asks again (1 or more; the firmware's own default when 0), and [maxSessionMinutes] caps each
+     * unlocked session (0 = no cap).
+     */
+    suspend fun lockdownUnlock(passphrase: String, boots: Int, maxSessionMinutes: Int = 0): Result<Unit> = runCatching {
+        val bytes = passphrase.toByteArray(Charsets.UTF_8)
+        require(bytes.size in 1..32) { "The passphrase must be 1 to 32 bytes" }
+        admin(org.meshtastic.proto.AdminMessage(lockdown_auth = org.meshtastic.proto.LockdownAuth(passphrase = bytes.toByteString(),
+            boots_remaining = boots.coerceIn(0, 1000), max_session_seconds = maxSessionMinutes.coerceIn(0, 7 * 24 * 60) * 60)))
+    }
+
+    /** Locks the radio now: it forgets every unlocked session and restarts locked. */
+    suspend fun lockdownLockNow(): Result<Unit> = runCatching {
+        admin(org.meshtastic.proto.AdminMessage(lockdown_auth = org.meshtastic.proto.LockdownAuth(lock_now = true)))
+    }
+
+    /** Turns lockdown mode off: the radio decrypts its stored data and restarts normally. Needs the passphrase. */
+    suspend fun lockdownDisable(passphrase: String): Result<Unit> = runCatching {
+        val bytes = passphrase.toByteArray(Charsets.UTF_8)
+        require(bytes.size in 1..32) { "The passphrase must be 1 to 32 bytes" }
+        admin(org.meshtastic.proto.AdminMessage(lockdown_auth = org.meshtastic.proto.LockdownAuth(passphrase = bytes.toByteString(), disable = true)))
+    }
+
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val notices: Flow<String> = _notices.asSharedFlow()
     /** Pause between admin messages to another node, so a burst of requests doesn't crowd the mesh. */

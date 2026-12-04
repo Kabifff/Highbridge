@@ -29,6 +29,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -122,15 +123,26 @@ fun SettingsScreen() {
         }
     }
 
+    var query by remember { mutableStateOf("") }
+    @Composable
+    fun card(title: String, keys: String, content: @Composable () -> Unit) {
+        if (org.highbridge.app.ui.SettingsSearch.matches(query, title, keys)) HbCard(content = content)
+    }
+    val showMore = org.highbridge.app.ui.SettingsSearch.matches(query, tr("Updates"), tr("About"), "updates version install about licenses source help bug")
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         HbHeader(tr("Settings"), "Highbridge ${BuildConfig.VERSION_NAME}", onBack = { nav.popBackStack() })
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            HbCard {
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text(tr("Search settings")) },
+                leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = { if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text(tr("Clear")) } })
+            card(tr("Notifications"), "sounds quiet hours mentions sos alerts") {
                 Text(tr("Notifications"), fontWeight = FontWeight.Bold)
                 Text(tr("Direct messages, channels, mentions, SOS, quiet hours, sounds and each chat"), fontSize = 13.sp)
                 Button(onClick = { nav.navigate("notifications") }) { Text(tr("Customize notifications")) }
             }
-            HbCard {
+            card(tr("Chats"), "word suggestions link previews pictures gif messages") {
                 Text(tr("Chats"), fontWeight = FontWeight.Bold)
                 val co by p.chatOptions.collectAsState()
                 org.highbridge.app.ui.ChatOptionsPanel(co, { p.setChatOptions(it) }, phone = true)
@@ -149,13 +161,13 @@ fun SettingsScreen() {
                     Switch(previews, { p.setLinkPreviews(it) })
                 }
             }
-            HbCard {
+            card(tr("Blocked senders"), "block mute ignore") {
                 Text(tr("Blocked senders"), fontWeight = FontWeight.Bold)
                 Text(tr("Messages from these people are dropped and hidden, on every network."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val blocked by p.blocked.collectAsState()
                 org.highbridge.app.ui.BlockedSendersList(blocked) { app.radios.unblock(it) }
             }
-            HbCard {
+            card(tr("Your name on the mesh"), "display name owner long short") {
                 Text(tr("Your name on the mesh"), fontWeight = FontWeight.Bold)
                 OutlinedTextField(nameDraft, { nameDraft = it.take(39) }, Modifier.fillMaxWidth(), singleLine = true)
                 Button(onClick = {
@@ -166,7 +178,7 @@ fun SettingsScreen() {
                     }
                 }) { Text(tr("Save")) }
             }
-            HbCard {
+            card(tr("Location"), "gps position share precision privacy") {
                 Text(tr("Location"), fontWeight = FontWeight.Bold)
                 Text(tr("How often the GPS checks. Slower modes save battery."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LocationUpdateMode.entries.forEach { m ->
@@ -196,7 +208,7 @@ fun SettingsScreen() {
                 Text(tr("Rounds your position before it leaves this phone: mesh positions, APRS beacons, check-ins and SOS. Highbridge still uses your exact location for maps and tools on this phone."),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            HbCard {
+            card(tr("Nodes"), "stale hide old") {
                 Text(tr("Nodes"), fontWeight = FontWeight.Bold)
                 Text(tr("Hide nodes not heard from in") + " " + durationLabel(stale), fontSize = 13.sp)
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -206,7 +218,7 @@ fun SettingsScreen() {
                 Text(tr("Applies to the node list, map and network graph. Search still finds them, and they show up again as soon as they're heard."),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            HbCard {
+            card(tr("General"), "language metric units vibrate haptics") {
                 Text(tr("General"), fontWeight = FontWeight.Bold)
                 var lang by remember { mutableStateOf(org.highbridge.app.ui.AppLanguage.current(ctx, p)) }
                 Text(tr("Language"))
@@ -226,12 +238,12 @@ fun SettingsScreen() {
                     }
                 }
             }
-            HbCard {
+            card(tr("Phone buttons"), "volume morse key sos") {
                 Text(tr("Phone buttons"), fontWeight = FontWeight.Bold)
                 Text(tr("Use the volume buttons as a Morse key, a back button, a check-in or SOS, and more."), fontSize = 13.sp)
                 Button(onClick = { nav.navigate("buttons") }) { Text(tr("Customize phone buttons")) }
             }
-            HbCard {
+            card(tr("Power"), "battery saver ultra low") {
                 Text(tr("Power"), fontWeight = FontWeight.Bold)
                 battery?.let { Text("Phone battery $it%", fontSize = 12.sp) }
                 PowerProfile.entries.forEach { pr ->
@@ -243,7 +255,7 @@ fun SettingsScreen() {
                 Text(tr("Ultra-Low Power also checks MeshCore radios' batteries every 5 minutes instead of every minute. Power plans for the radios themselves are in each radio's settings."),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            HbCard {
+            card(tr("Appearance"), "theme dark light night accent color colour") {
                 Text(tr("Appearance"), fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("SYSTEM" to "Match phone", "LIGHT" to "Light", "DARK" to "Fort Road at night").forEach { (k, l) -> FilterChip(dark == k, { p.setDarkMode(k) }, { Text(l) }) } }
                 // Accent colour: twelve swatches, the selected one ringed.
@@ -261,14 +273,14 @@ fun SettingsScreen() {
                     }
                 }
             }
-            if (org.highbridge.app.rns.ReticulumSupport.AVAILABLE) HbCard {
+            if (org.highbridge.app.rns.ReticulumSupport.AVAILABLE) card("Reticulum", "rns tcp autointerface wifi") {
                 Text("Reticulum", fontWeight = FontWeight.Bold); Text(tr("Changes here take effect the next time the app starts."), fontSize = 12.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(tr("Find peers on Wi-Fi (AutoInterface)"), Modifier.weight(1f)); Switch(rnsAuto, { p.setRnsAuto(it) }) }
                 var hosts by remember { mutableStateOf(tcp) }
                 OutlinedTextField(hosts, { hosts = it }, Modifier.fillMaxWidth(), label = { Text(tr("TCP hosts, comma-separated (host:port)")) }, singleLine = true)
                 TextButton(onClick = { p.setRnsTcpHosts(hosts) }) { Text(tr("Save hosts")) }
             }
-            HbCard {
+            card(tr("PIN lock"), "duress password security lock") {
                 Text(tr("PIN lock"), fontWeight = FontWeight.Bold)
                 Text(if (pin == null) "Off" else "On. A duress PIN, if set, erases everything when entered.", fontSize = 12.sp)
                 OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(12) }, Modifier.fillMaxWidth(), label = { Text(tr("New PIN (4–12 digits)")) }, singleLine = true,
@@ -288,7 +300,7 @@ fun SettingsScreen() {
                     if (pin != null) OutlinedButton(onClick = { p.setPin(null); p.setDuress(null) }) { Text(tr("Turn off")) }
                 }
             }
-            HbCard {
+            card(tr("Encrypted backup"), "restore export import password") {
                 Text(tr("Encrypted backup"), fontWeight = FontWeight.Bold)
                 Text(tr("Messages, nodes, channel keys, geofences and settings, sealed with AES-256-GCM and your password."), fontSize = 12.sp)
                 OutlinedTextField(backupPw, { backupPw = it }, Modifier.fillMaxWidth(), label = { Text(tr("Backup password (8+ characters)")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
@@ -297,13 +309,14 @@ fun SettingsScreen() {
                     OutlinedButton(enabled = backupPw.length >= 8, onClick = { importDoc.launch(arrayOf("*/*")) }) { Text(tr("Restore")) }
                 }
             }
-            HbCard {
+            card(tr("Crash and problem reports"), "crash logs bug") {
                 Text(tr("Crash and problem reports"), fontWeight = FontWeight.Bold)
                 val rp by org.highbridge.app.AndroidReports.policy.collectAsState()
                 org.highbridge.app.ui.CrashReportSetting(rp) { org.highbridge.app.AndroidReports.setPolicy(app, it) }
             }
-            SectionLabel(tr("Updates"), Modifier.padding(0.dp))
-            run {
+            if (query.isNotBlank()) Text(tr("Radio settings are on each radio's own page."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (showMore) SectionLabel(tr("Updates"), Modifier.padding(0.dp))
+            if (showMore) run {
                 val up = app.updater
                 val ust by up.state.collectAsState()
                 val us by app.prefs.updateSettings.collectAsState()
@@ -313,6 +326,7 @@ fun SettingsScreen() {
                     anyNetworkLabel = tr("Also use mobile data (otherwise Wi-Fi only)"),
                     installNote = tr("The first time, Android asks you to allow Highbridge to install apps. On Android 12 and later, updates then install without another question; older versions show Android's install screen."))
             }
+            if (showMore) {
             SectionLabel(tr("About"), Modifier.padding(0.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { nav.navigate("about") }) { Text(tr("About us")) }
@@ -327,6 +341,7 @@ fun SettingsScreen() {
             }
             TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://stpaulmesh.com"))) }) { Text("stpaulmesh.com") }
             Text(tr("Map data © OpenStreetMap contributors."), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

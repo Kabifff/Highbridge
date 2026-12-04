@@ -65,8 +65,10 @@ data class ChatOptions(
         .put("retentionDays", channelRetentionDays).toString()
 
     /** "2 hops · 2-byte path" style text for a received message, or null when the options hide both. */
-    fun routeNote(hops: Int?, pathBytes: Int?): String? = listOfNotNull(
+    /** [relay] is the repeater's display name, already looked up. */
+    fun routeNote(hops: Int?, pathBytes: Int?, relay: String? = null): String? = listOfNotNull(
         hops?.takeIf { showHops }?.let { if (it == 0) tr("direct") else if (it == 1) tr("1 hop") else tr("%d hops").format(it) },
+        relay?.takeIf { showHops && hops != 0 }?.let { tr("via %s").format(it) },
         pathBytes?.takeIf { showPathSize && hops != null }?.let { tr("%d-byte path").format(it) },
     ).joinToString(" · ").ifEmpty { null }
 

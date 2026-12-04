@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -83,7 +85,7 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
         VerticalDivider()
         val open = nav.chat
         if (open == null) EmptyState(Icons.Default.Forum, "Pick a chat", "Channel chats appear when a radio is connected. Start a private chat from the Nodes screen.")
-        else ConversationPane(hub, open, onDeleted = { nav.chat = null }, onShowOnMap = { la, lo, label -> nav.showPoint(la, lo, label) })
+        else ConversationPane(hub, open, onDeleted = { nav.chat = null }, onShowOnMap = { la, lo, label -> nav.showPoint(la, lo, label) }, onOpenChat = { nav.chat = it })
     }
 }
 
@@ -125,7 +127,7 @@ private fun ChatRow(title: String, p: ProtocolType?, isChannel: Boolean, last: C
 }
 
 @Composable
-private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onShowOnMap: (Double, Double, String) -> Unit = { _, _, _ -> }) {
+private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onShowOnMap: (Double, Double, String) -> Unit = { _, _, _ -> }, onOpenChat: (String) -> Unit = {}) {
     val messages by hub.store.messages.collectAsState()
     val settings by hub.store.settings.collectAsState()
     val radios by hub.radios.collectAsState()
@@ -148,11 +150,15 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
     var error by remember(conv) { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var members by remember(conv) { mutableStateOf(false) }
     var replyTo by remember(conv) { mutableStateOf<ChatMsg?>(null) }
     var searching by remember(conv) { mutableStateOf(false) }
     var search by remember(conv) { mutableStateOf("") }
     var quick by remember { mutableStateOf(false) }
     val blocked = settings.blocked
+    val mtNames = remember(nodes) {
+        nodes.filterKeys { it.startsWith("MESHTASTIC:") }.map { (k, n) -> k.substringAfter("MESHTASTIC:").lowercase() to n.longName.ifBlank { n.shortName } }.toMap()
+    }
     val repeaterNames = remember(nodes) {
         nodes.filterKeys { it.startsWith("MESHCORE:") && !it.startsWith("MESHCORE:name:") }.map { (k, n) -> k.substringAfter("MESHCORE:").lowercase() to n.longName.ifBlank { n.shortName } }.toMap()
     }
@@ -226,6 +232,8 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
                         onClick = { menu = false; hub.togglePinned(conv) })
                     DropdownMenuItem(text = { Text("Search messages") }, leadingIcon = { Icon(Icons.Default.Search, null) },
                         onClick = { menu = false; searching = true })
+                    if (conv.contains(":ch:")) DropdownMenuItem(text = { Text("Who's in this channel") }, leadingIcon = { Icon(Icons.Default.Groups, null) },
+                        onClick = { menu = false; members = true })
                     DropdownMenuItem(text = { Text("Send a photo…") }, leadingIcon = { Icon(Icons.Default.Image, null) }, enabled = radio != null,
                         onClick = { menu = false; openFile("Choose a photo", "*.jpg;*.jpeg;*.png;*.webp")?.let { f -> scope.launch { error = hub.sendPhoto(conv, f) } } })
                     DropdownMenuItem(text = { Text("Export as CSV…") }, leadingIcon = { Icon(Icons.Default.Download, null) },
@@ -252,7 +260,7 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
                     items(shownList, key = { it.id + it.timeMs }) { m ->
                         val canTrace = !m.mine && m.fromId.isNotBlank() && (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE)
                         Bubble(m, conv.contains(":ch:"), m.replyTo?.let { quotable[it] }, canSend = radio != null,
-                            route = if (m.mine) null else opts.routeNote(m.hops, m.pathBytes),
+                            route = if (m.mine) null else opts.routeNote(m.hops, m.pathBytes, org.highbridge.app.ui.RelayName.label(m.relay, mtNames)),
                             quickEmoji = (settings.recentEmoji + REACTIONS).distinct().take(6),
                             onReply = { replyTo = m },
                             onReact = { e -> react(m, e) },
@@ -311,13 +319,31 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
             val used = draft.text.toByteArray().size
             OutlinedTextField(
                 draft, { draft = it }, Modifier.weight(1f).focusRequester(composerFocus).onPreviewKeyEvent { e ->
-                    if (e.key == Key.Enter && e.type == KeyEventType.KeyDown && !e.isShiftPressed) { send(); true } else false
+                    val fmt = if (e.type == KeyEventType.KeyDown && (e.isCtrlPressed || e.isMetaPressed)) when (e.key) {
+                        Key.B -> org.highbridge.app.ui.MessageFormat.Style.BOLD; Key.I -> org.highbridge.app.ui.MessageFormat.Style.ITALIC
+                        else -> null } else null
+                    if (fmt != null) { org.highbridge.app.ui.MessageFormat.toggle(draft, fmt).let { if (it.text.toByteArray().size <= max) draft = it }; true }
+                    else if (e.key == Key.Enter && e.type == KeyEventType.KeyDown && !e.isShiftPressed) { send(); true } else false
                 },
                 enabled = radio != null, placeholder = { Text(if (radio != null) "Message (Enter sends, Shift+Enter for a new line)" else "Connect the radio to send") },
                 maxLines = 5, shape = RoundedCornerShape(12.dp),
                 supportingText = { Text("$used / $max bytes", color = if (used > max) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
             )
             Spacer(Modifier.width(6.dp))
+            Box {
+                var fmtMenu by remember { mutableStateOf(false) }
+                IconButton(onClick = { fmtMenu = true }, enabled = radio != null) { Icon(Icons.Default.FormatBold, "Bold, italic and more") }
+                DropdownMenu(fmtMenu, { fmtMenu = false }) {
+                    listOf(org.highbridge.app.ui.MessageFormat.Style.BOLD to "Bold (Ctrl+B)", org.highbridge.app.ui.MessageFormat.Style.ITALIC to "Italic (Ctrl+I)",
+                        org.highbridge.app.ui.MessageFormat.Style.STRIKE to "Strikethrough", org.highbridge.app.ui.MessageFormat.Style.CODE to "Code").forEach { (st, label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            fmtMenu = false
+                            org.highbridge.app.ui.MessageFormat.toggle(draft, st).let { if (it.text.toByteArray().size <= max) draft = it }
+                            runCatching { composerFocus.requestFocus() }
+                        })
+                    }
+                }
+            }
             IconButton(onClick = { quick = !quick }, enabled = radio != null) { Icon(Icons.Default.Bolt, "Quick replies", tint = if (quick) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
             Spacer(Modifier.width(4.dp))
             FilledIconButton(onClick = { send() }, enabled = radio != null && draft.text.isNotBlank() && used <= max, modifier = Modifier.size(48.dp)) {
@@ -326,6 +352,7 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
         }
     }
 
+    if (members) ChannelMembersDialog(hub, conv, hub.chatTitle(conv), onOpen = { dm -> members = false; onOpenChat(dm) }) { members = false }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Delete messages?") },
@@ -362,7 +389,7 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
                         val bmp = remember(path) { runCatching { org.jetbrains.skia.Image.makeFromEncoded(java.io.File(path).readBytes()).toComposeImageBitmap() }.getOrNull() }
                         if (bmp != null) androidx.compose.foundation.Image(bmp, "Photo", Modifier.width(240.dp).padding(bottom = 4.dp), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
                     }
-                    RawText(m.text)
+                    androidx.compose.material3.Text(remember(m.text) { org.highbridge.app.ui.MessageFormat.format(m.text) })
                     inside()
                 }
             }

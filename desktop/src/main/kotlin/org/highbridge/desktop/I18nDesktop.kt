@@ -16,7 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import org.highbridge.app.ui.I18n
 
-/** "" follows Windows, otherwise "en", "es" or "nb" (Settings › Language). */
+/** "" follows Windows, otherwise "en", "es", "nb", "fr" or "de" (Settings › Language). */
 fun applyLanguage(code: String) { I18n.override = code.ifBlank { null } }
 
 /** The Windows app's text in the chosen language: its own translations first, then the Android app's, then English. */

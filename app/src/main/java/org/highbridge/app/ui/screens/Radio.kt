@@ -247,12 +247,15 @@ fun RadioScreen() {
                     }
                     McConfigBackup()
                     val link = app.radios.meshcore?.myContactUri()
+                    var contactNfc by remember { mutableStateOf(false) }
+                    if (contactNfc && link != null) org.highbridge.app.nfc.NfcWriteDialog(link) { contactNfc = false }
                     if (showQr && link != null) org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { showQr = false },
                         title = { Text(tr("Your MeshCore contact")) },
                         text = { Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             val bmp = remember(link) { com.journeyapps.barcodescanner.BarcodeEncoder().encodeBitmap(link, com.google.zxing.BarcodeFormat.QR_CODE, 640, 640) }
                             androidx.compose.foundation.Image(bmp.asImageBitmap(), "Contact QR code", Modifier.size(240.dp))
                             Text(tr("Others scan this in Highbridge (Channels › Scan) or the MeshCore app to add you."), fontSize = 12.sp)
+                            if (org.highbridge.app.nfc.NfcShare.available(ctx)) TextButton(onClick = { contactNfc = true }) { Text(tr("Write to an NFC tag")) }
                         } },
                         confirmButton = { TextButton(onClick = { showQr = false }) { Text(tr("Done")) } },
                         dismissButton = { TextButton(onClick = { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, link), "Share contact")) }) { Text(tr("Share link")) } })

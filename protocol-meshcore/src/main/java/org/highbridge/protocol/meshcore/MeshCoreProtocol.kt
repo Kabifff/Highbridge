@@ -366,6 +366,42 @@ object MC {
     fun contactUri(name: String, publicKey: ByteArray, type: Int): String =
         "meshcore://contact/add?name=" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20") + "&public_key=" + hex(publicKey) + "&type=$type"
 
+    /**
+     * Contacts as a JSON file to back up or move to another radio: {"format":"meshcore-contacts","contacts":[{name,
+     * public_key, type, latitude, longitude, out_path}]}. [ContactsJson.read] also takes a plain array, and entries
+     * that use "publicKey"/"adv_name" or a meshcore://contact/add link.
+     */
+    object ContactsJson {
+        fun write(contacts: Collection<Contact>): String {
+            val a = org.json.JSONArray()
+            contacts.sortedBy { it.name.lowercase() }.forEach { c ->
+                val o = org.json.JSONObject().put("name", c.name).put("public_key", hex(c.publicKey)).put("type", c.type)
+                if (c.lat != 0.0 || c.lon != 0.0) o.put("latitude", c.lat).put("longitude", c.lon)
+                c.hops?.let { h -> o.put("out_path", hex(c.path, h * c.hashSize)).put("out_path_hash_size", c.hashSize) }
+                a.put(o)
+            }
+            return org.json.JSONObject().put("format", "meshcore-contacts").put("v", 1).put("contacts", a).toString(2)
+        }
+
+        /** Every contact in [json] that has a name and a 32-byte public key; paths aren't kept, so each one floods first. */
+        fun read(json: String): List<Contact> {
+            val t = json.trim()
+            val arr = if (t.startsWith("[")) org.json.JSONArray(t) else org.json.JSONObject(t).optJSONArray("contacts") ?: org.json.JSONArray()
+            val now = (System.currentTimeMillis() / 1000).toInt()
+            return (0 until arr.length()).mapNotNull { i ->
+                val any = arr.opt(i)
+                if (any is String) return@mapNotNull parseContactUri(any)
+                val o = any as? org.json.JSONObject ?: return@mapNotNull null
+                o.optString("uri").takeIf { it.isNotBlank() }?.let { return@mapNotNull parseContactUri(it) }
+                val keyHex = o.optString("public_key").ifBlank { o.optString("publicKey") }.trim()
+                val key = runCatching { unhex(keyHex) }.getOrNull()?.takeIf { it.size == 32 && keyHex.length == 64 } ?: return@mapNotNull null
+                val name = o.optString("name").ifBlank { o.optString("adv_name") }.trim().take(31).ifBlank { return@mapNotNull null }
+                Contact(key, o.optInt("type", 1).coerceIn(1, 4), 0, 0xFF, ByteArray(MAX_PATH_SIZE), name, now,
+                    o.optDouble("latitude", 0.0).takeIf { !it.isNaN() } ?: 0.0, o.optDouble("longitude", 0.0).takeIf { !it.isNaN() } ?: 0.0)
+            }.distinctBy { hex(it.publicKey) }
+        }
+    }
+
     fun parseContactUri(uri: String): Contact? = runCatching {
         if (!uri.startsWith("meshcore://contact/add", true)) return null
         val q = uri.substringAfter('?', "").split('&').mapNotNull { kv -> kv.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to java.net.URLDecoder.decode(it[1], "UTF-8") } }.toMap()

@@ -202,6 +202,12 @@ fun main(args: Array<String>) {
             Item(tr("Radios"), onClick = { show(Screen.RADIOS) })
             Separator()
             Item(tr("Send check-in"), enabled = connected.isNotEmpty() && !locked, onClick = { checkIn() })
+            // Like the Android app's Quick Settings tile: connect the radio you used last, without opening the window.
+            settings.recent.firstOrNull()?.takeIf { radios.isEmpty() }?.let { last ->
+                Item(tr("Connect %s").format(last.label), enabled = !locked, onClick = {
+                    hub.specFor(last)?.let { spec -> menuScope.launch { hub.connect(spec).onFailure { e -> trayState.sendNotification(Notification(tr("Couldn't connect"), e.message ?: last.label, Notification.Type.Warning)) } } }
+                })
+            }
             CheckboxItem(tr("Pause notifications"), checked = notesPaused, onCheckedChange = { notesPaused = it })
             if (settings.pinRecord != null) Item(tr("Lock now"), enabled = !locked, onClick = { hub.lock() })
             Separator()

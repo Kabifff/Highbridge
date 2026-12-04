@@ -39,6 +39,9 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.FormatBold
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -241,6 +244,7 @@ fun ChatScreen(conversation: String) {
     val chName = radio?.channels?.collectAsState()?.value?.firstOrNull { it.index == target.channel }?.name
     val title = conversationTitle(conversation, nodes.associate { it.key to it.longName }, if (chName != null) mapOf(conversation to chName) else emptyMap())
     val opts by app.prefs.chatOptions.collectAsState()
+    var fmtBar by remember { mutableStateOf(false) }
     var text by remember(conversation) { mutableStateOf(if (app.prefs.chatOptions.value.drafts) app.prefs.draft(conversation) else "") }
     val latestText by androidx.compose.runtime.rememberUpdatedState(text)
     DisposableEffect(conversation) { onDispose { if (app.prefs.chatOptions.value.drafts) app.prefs.setDraft(conversation, latestText) } }
@@ -258,6 +262,7 @@ fun ChatScreen(conversation: String) {
     val repeaterNames = remember(nodes, target.protocol) {
         nodes.filter { it.protocol == ProtocolType.MESHCORE.name && it.id.length >= 2 && !it.id.startsWith("name:") }.associate { it.id.lowercase() to it.longName.ifBlank { it.shortName } }
     }
+    val mtNames = remember(nodes) { nodes.filter { it.protocol == ProtocolType.MESHTASTIC.name }.associate { it.id.lowercase() to it.longName.ifBlank { it.shortName } } }
     val nameOfHop: (String) -> String? = { h -> repeaterNames.entries.firstOrNull { it.key.startsWith(h.lowercase()) }?.value }
     // Quotes and reactions come only from people who aren't blocked.
     val byPacket = remember(msgs, blocked) {
@@ -351,7 +356,7 @@ fun ChatScreen(conversation: String) {
             items(shown, key = { it.rowId }) { m ->
                 org.highbridge.app.ui.SwipeToReply(!m.emoji, onReply = { replyTo = m; runCatching { composerFocus.requestFocus() } }) {
                 MessageBubble(m, progress, reactions[m.packetId].orEmpty(), m.replyTo?.let { byPacket[it] }, !m.outgoing && app.radios.mentionsMe(m.text),
-                    if (m.outgoing) null else opts.routeNote(m.hops, m.pathBytes),
+                    if (m.outgoing) null else opts.routeNote(m.hops, m.pathBytes, org.highbridge.app.ui.RelayName.label(m.relay, mtNames)),
                     inside = { if (m.mediaType == null) org.highbridge.app.ui.MessagePreviews(m.text, linkPreviews, here, metric,
                         onShowOnMap = { la, lo -> org.highbridge.app.ui.MapFocus.show(la, lo, m.fromName.substringBefore(" · ")); nav.navigate("map") },
                         onOpen = { u -> runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(u))) } },
@@ -389,6 +394,8 @@ fun ChatScreen(conversation: String) {
             onClose = { morseOn = false }, incoming = buttonMorse)
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             var more by remember { mutableStateOf(false) }
+            var field by remember(conversation) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))) }
+            if (field.text != text) field = androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))
             Box {
                 IconButton(onClick = { more = true }, enabled = radio != null && !recording) {
                     Icon(if (live) Icons.Filled.RecordVoiceOver else Icons.Filled.Add, "More: quick replies, photo, live talk",
@@ -398,6 +405,8 @@ fun ChatScreen(conversation: String) {
                     androidx.compose.material3.DropdownMenuItem({ Text(tr("Quick replies")) }, { more = false; quick = !quick }, leadingIcon = { Icon(Icons.Filled.Bolt, null) })
                     androidx.compose.material3.DropdownMenuItem({ Text((if (morseOn) "✓ " else "") + tr("Morse key")) }, { more = false; morseOn = !morseOn },
                         leadingIcon = { Icon(Icons.Filled.Keyboard, null) })
+                    androidx.compose.material3.DropdownMenuItem({ Text((if (fmtBar) "✓ " else "") + tr("Bold, italic and more")) }, { more = false; fmtBar = !fmtBar },
+                        leadingIcon = { Icon(Icons.Filled.FormatBold, null) })
                     if (target.protocol != ProtocolType.RETICULUM && target.protocol != ProtocolType.APRS) {
                         androidx.compose.material3.DropdownMenuItem({ Text(tr("Photo")) }, { more = false; pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             leadingIcon = { Icon(Icons.Filled.Image, null) })
@@ -409,7 +418,25 @@ fun ChatScreen(conversation: String) {
                 }
             }
             Column(Modifier.weight(1f)) {
-                OutlinedTextField(text, { if (it.toByteArray().size <= maxBytes) text = it }, Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(composerFocus),
+                if (fmtBar) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    listOf(org.highbridge.app.ui.MessageFormat.Style.BOLD to "Bold", org.highbridge.app.ui.MessageFormat.Style.ITALIC to "Italic",
+                        org.highbridge.app.ui.MessageFormat.Style.STRIKE to "Strikethrough", org.highbridge.app.ui.MessageFormat.Style.CODE to "Code").forEach { (st, label) ->
+                        TextButton(onClick = {
+                            val v = org.highbridge.app.ui.MessageFormat.toggle(field, st)
+                            if (v.text.toByteArray().size <= maxBytes) { field = v; text = v.text }
+                            runCatching { composerFocus.requestFocus() }
+                        }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+                            Text(when (st) { org.highbridge.app.ui.MessageFormat.Style.BOLD -> "B"; org.highbridge.app.ui.MessageFormat.Style.ITALIC -> "I"
+                                org.highbridge.app.ui.MessageFormat.Style.STRIKE -> "S"; else -> "</>" },
+                                Modifier.semantics { contentDescription = tr(label) },
+                                fontWeight = if (st == org.highbridge.app.ui.MessageFormat.Style.BOLD) FontWeight.Bold else null,
+                                fontStyle = if (st == org.highbridge.app.ui.MessageFormat.Style.ITALIC) androidx.compose.ui.text.font.FontStyle.Italic else null,
+                                textDecoration = if (st == org.highbridge.app.ui.MessageFormat.Style.STRIKE) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                                fontFamily = if (st == org.highbridge.app.ui.MessageFormat.Style.CODE) androidx.compose.ui.text.font.FontFamily.Monospace else null)
+                        }
+                    }
+                }
+                OutlinedTextField(field, { v -> if (v.text.toByteArray().size <= maxBytes) { field = v; text = v.text } }, Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(composerFocus),
                     placeholder = { Text(if (recording && live) "Live — talking… tap stop to end" else if (recording) "Recording… tap stop to send" else "Message $title") }, enabled = !recording, maxLines = 4)
                 Text("$left bytes left", Modifier.align(Alignment.End), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -530,7 +557,7 @@ private fun MessageBubble(m: MessageEntity, progress: Map<Int, Pair<Int, Int>>, 
                     IconButton(onClick = { m.mediaPath?.let { p -> scope.launch { VoiceIO.play(wavToPcm(File(p).readBytes())) } } }) { Icon(Icons.Filled.PlayArrow, "Play voice message") }
                     Text(m.text)
                 }
-                else -> Text(m.text, style = MaterialTheme.typography.bodyLarge)
+                else -> Text(remember(m.text) { org.highbridge.app.ui.MessageFormat.format(m.text) }, style = MaterialTheme.typography.bodyLarge)
             }
             inside()
             if (mine && m.packetId.startsWith("media-out-")) m.packetId.removePrefix("media-out-").toIntOrNull()?.let { id ->

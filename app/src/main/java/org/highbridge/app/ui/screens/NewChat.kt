@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -183,6 +184,9 @@ fun ChannelActions(protocol: ProtocolType, slot: Int, title: String) {
     val entity = saved.firstOrNull { it.protocol == protocol.name && it.slot == slot }
     var share by remember { mutableStateOf(false) }
     var leave by remember { mutableStateOf(false) }
+    var members by remember { mutableStateOf(false) }
+    IconButton(onClick = { members = true }) { Icon(Icons.Filled.Groups, tr("Who's in this channel")) }
+    if (members) ChannelMembersDialog(protocol, slot, title) { members = false }
     if (entity != null) IconButton(onClick = { share = true }) { Icon(Icons.Filled.QrCode2, "Share channel") }
     if (slot > 0) IconButton(onClick = { leave = true }) { Icon(Icons.AutoMirrored.Filled.Logout, "Leave channel") }
     if (share && entity != null) ChannelQrDialog(EncryptedChannel.fromEntity(entity)) { share = false }
@@ -196,6 +200,42 @@ fun ChannelActions(protocol: ProtocolType, slot: Int, title: String) {
         dismissButton = { TextButton(onClick = { leave = false }) { Text(tr("Cancel")) } })
 }
 
+/** Who has posted on a channel lately, from the messages kept on this phone. A channel has no member list, so this is the next best thing. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun ChannelMembersDialog(protocol: ProtocolType, slot: Int, title: String, onDismiss: () -> Unit) {
+    val app = HighbridgeApp.instance
+    val nav = LocalNav.current
+    val conv = "${protocol.name}:ch:$slot"
+    val msgs by remember(conv) { app.db.dao().messages(conv) }.collectAsState(emptyList())
+    var days by remember { mutableStateOf(7) }
+    val people = remember(msgs, days) {
+        val since = if (days == 0) 0L else System.currentTimeMillis() - days * 86_400_000L
+        org.highbridge.app.ui.ChannelMembers.of(msgs.filter { !it.emoji }.map { org.highbridge.app.ui.ChannelMembers.Msg(it.fromId, it.fromName, it.timeMs, it.outgoing) }, since)
+    }
+    org.highbridge.app.ui.HbAlertDialog(onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },
+        title = { Text(tr("Who's in %s").format(title)) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(tr("Channels have no member list. These are the people heard here, from the messages on this phone."), fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                org.highbridge.app.ui.ChannelMembers.WINDOWS.forEach { d -> FilterChip(days == d, { days = d }, { Text(org.highbridge.app.ui.ChannelMembers.windowLabel(d)) }) }
+            }
+            if (people.isEmpty()) Text(tr("Nobody heard here in that time."))
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(people, key = { it.fromId }) { p ->
+                    val dm = p.fromId.takeIf { it.startsWith("!") && protocol == ProtocolType.MESHTASTIC }?.let { "${protocol.name}:dm:$it" }
+                    Column(Modifier.fillMaxWidth().let { m -> if (dm != null) m.clickable { onDismiss(); nav.navigate("chat/${Uri.encode(dm)}") } else m }.padding(vertical = 6.dp)) {
+                        Text(p.name, fontWeight = FontWeight.Bold)
+                        Text((if (p.messages == 1) tr("1 message") else tr("%d messages").format(p.messages)) + " · " + timeAgo(p.lastMs),
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } })
+}
+
 /** QR code and share link for a channel. MeshCore channels also get a link the MeshCore app opens. */
 @Composable
 fun ChannelQrDialog(c: EncryptedChannel, onDismiss: () -> Unit) {
@@ -204,6 +244,8 @@ fun ChannelQrDialog(c: EncryptedChannel, onDismiss: () -> Unit) {
     val code = if (c.protocol == ProtocolType.MESHCORE) EncryptedChannel.toMeshCoreUri(c) else c.toShareUri()
     val bmp = remember(code) { BarcodeEncoder().encodeBitmap(code, BarcodeFormat.QR_CODE, 720, 720) }
     fun send(text: String) = ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share channel"))
+    var nfc by remember { mutableStateOf(false) }
+    if (nfc) org.highbridge.app.nfc.NfcWriteDialog(code) { nfc = false }
     org.highbridge.app.ui.HbAlertDialog(onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },
         dismissButton = { TextButton(onClick = { send(code) }) { Text(tr("Share link")) } },
@@ -215,6 +257,7 @@ fun ChannelQrDialog(c: EncryptedChannel, onDismiss: () -> Unit) {
                 c.protocol == ProtocolType.MESHCORE -> "Works in Highbridge and the MeshCore app. Anyone who scans it can read and post here, so only show it to people you trust."
                 else -> "Anyone who scans this can read and post on this channel. Only show it to people you trust."
             }, fontSize = 12.sp)
+            if (org.highbridge.app.nfc.NfcShare.available(ctx)) TextButton(onClick = { nfc = true }) { Text(tr("Write to an NFC tag")) }
         } })
 }
 

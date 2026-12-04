@@ -15,9 +15,9 @@ import org.highbridge.app.data.Prefs
  */
 object AppLanguage {
     /** "" follows the phone. Language names are written in their own language. */
-    val CHOICES = listOf("" to "Match phone", "en" to "English", "es" to "Español", "nb" to "Norsk")
+    val CHOICES = listOf("" to "Match phone", "en" to "English", "es" to "Español", "fr" to "Français", "de" to "Deutsch", "nb" to "Norsk")
 
-    /** "" when following the phone, otherwise "en", "es" or "nb". */
+    /** "" when following the phone, otherwise "en", "es", "nb", "fr" or "de". */
     fun current(ctx: Context, prefs: Prefs): String =
         if (Build.VERSION.SDK_INT >= 33) {
             val l = runCatching { ctx.getSystemService(LocaleManager::class.java)?.applicationLocales }.getOrNull()

@@ -1005,6 +1005,28 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         refreshContacts()
         c.name
     }
+    /** Every contact on the radio as a JSON file ([MC.ContactsJson]). */
+    fun exportContacts(): String = MC.ContactsJson.write(contacts.value.values)
+
+    /**
+     * Adds the contacts in a JSON file that the radio doesn't have yet. Returns how many were added and how many
+     * it already had; stops early, keeping what it added, if the radio's contact list fills up.
+     */
+    suspend fun importContacts(json: String): Result<Pair<Int, Int>> = runCatching {
+        val list = MC.ContactsJson.read(json)
+        require(list.isNotEmpty()) { "No contacts found in that file" }
+        val have = contacts.value.values.map { MC.hex(it.publicKey) }.toSet()
+        var added = 0; var known = 0
+        for (c in list) {
+            if (MC.hex(c.publicKey) in have) { known++; continue }
+            val r = command(MC.updateContactPath(c, null))
+            if (r.isEmpty() || r[0].toInt() != MC.RESP_OK) { if (added == 0) error("Radio refused the contacts (its list may be full)") else break }
+            added++
+        }
+        refreshContacts()
+        added to known
+    }
+
     private fun sent(r: ByteArray, what: String) = check(r.isNotEmpty() && r[0].toInt() == MC.RESP_SENT) { MC.errorText(r, what) }
     suspend fun login(id: String, password: String) = runCatching { command(MC.login(prefixOf(id), password)).also { sent(it, "Login") } }
     suspend fun requestStatus(id: String) = runCatching { command(MC.statusRequest(prefixOf(id))).also { sent(it, "Status") } }

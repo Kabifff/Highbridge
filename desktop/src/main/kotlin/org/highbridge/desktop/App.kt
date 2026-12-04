@@ -205,8 +205,13 @@ fun ProtocolTag(p: ProtocolType) {
         modifier = Modifier.border(1.dp, c, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
 }
 
+/** The Settings search box's text. SectionCards outside Settings never see a query, so they always show. */
+val LocalSettingsQuery = androidx.compose.runtime.compositionLocalOf { "" }
+
 @Composable
 fun SectionCard(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val q = LocalSettingsQuery.current
+    if (q.isNotBlank() && !org.highbridge.app.ui.SettingsSearch.matches(q, title, tr(title), subtitle.orEmpty(), subtitle?.let { tr(it) }.orEmpty())) return
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

@@ -27,8 +27,8 @@ android {
         applicationId = "com.stpaulmesh.highbridge"
         minSdk = 26
         targetSdk = 36
-        versionCode = 32
-        versionName = "0.17.0"
+        versionCode = 33
+        versionName = "0.18.0"
         ndk { abiFilters += listOf("arm64-v8a") }
         // Google Play's payments policy doesn't allow tip links for groups that aren't tax-exempt,
         // so the Play bundle is built with -Phb.play=true and leaves them out. Every other build shows them.
@@ -95,6 +95,11 @@ android {
 }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+// Every build variant writes the same Room schema folder. Run one schema writer at a time, so no
+// variant reads a schema file that another is still writing.
+abstract class RoomSchemaLock : org.gradle.api.services.BuildService<org.gradle.api.services.BuildServiceParameters.None>
+val roomSchemaLock = gradle.sharedServices.registerIfAbsent("roomSchemaLock", RoomSchemaLock::class) { maxParallelUsages.set(1) }
+tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") }.configureEach { usesService(roomSchemaLock) }
 
 // Google Play build only: the Wear OS link. Kept in its own file so F-Droid can delete it.
 if (project.hasProperty("hb.play")) apply(from = "play.gradle.kts")

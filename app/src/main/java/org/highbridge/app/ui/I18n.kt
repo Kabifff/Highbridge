@@ -5,7 +5,7 @@ package org.highbridge.app.ui
 import java.util.Locale
 
 /**
- * Spanish and Norwegian (Bokmål) text for the app, keyed by the English text. Anything missing falls back to English.
+ * Spanish and Norwegian (Bokmål) text for the app, keyed by the English text (French and German are in [I18nFr] and [I18nDe]). Anything missing falls back to English.
  * The language follows the phone, the per-app language on Android 13 and newer, or the app's own Language setting.
  * Both values are snapshot state, so every screen that called tr() redraws itself when the language changes.
  */
@@ -13,7 +13,7 @@ object I18n {
     private val overrideState = androidx.compose.runtime.mutableStateOf<String?>(null)
     private val systemState = androidx.compose.runtime.mutableStateOf(fromLocale(Locale.getDefault()))
 
-    /** Set by the app's Language setting ("en", "es" or "nb"); null follows the system. */
+    /** Set by the app's Language setting ("en", "es", "nb", "fr" or "de"); null follows the system. */
     var override: String?
         get() = overrideState.value
         set(v) { overrideState.value = v?.ifBlank { null } }
@@ -21,7 +21,7 @@ object I18n {
     /** Call after the system or per-app language changes, so the app picks it up without restarting. */
     fun refreshSystem(l: Locale? = Locale.getDefault()) { systemState.value = fromLocale(l) }
 
-    fun fromLocale(l: Locale?): String = when (l?.language) { "es" -> "es"; "nb", "no", "nn" -> "nb"; else -> "en" }
+    fun fromLocale(l: Locale?): String = when (l?.language) { "es" -> "es"; "nb", "no", "nn" -> "nb"; "fr" -> "fr"; "de" -> "de"; else -> "en" }
     fun lang(): String = override ?: systemState.value
     val es: Map<String, String> = hashMapOf(
         "Grid" to "Cuadrícula",
@@ -730,7 +730,7 @@ object I18n {
         "recommended" to "recomendado",
         "satellites" to "satélites",
         "wpm" to "ppm",
-    ).apply { putAll(I18nMeshCore.es); putAll(I18nMore.es); putAll(I18nAdmin.es); putAll(I18nMt.es); putAll(I18nButtons.es); putAll(I18nExtras.es); putAll(I18nParity.es) }
+    ).apply { putAll(I18nMeshCore.es); putAll(I18nMore.es); putAll(I18nAdmin.es); putAll(I18nMt.es); putAll(I18nButtons.es); putAll(I18nExtras.es); putAll(I18nParity.es); putAll(I18nParity2.es) }
     val nb: Map<String, String> = hashMapOf(
         "Grid" to "Rute",
         "Finding your grid square…" to "Finner ruten din…",
@@ -1438,7 +1438,7 @@ object I18n {
         "recommended" to "anbefalt",
         "satellites" to "satellitter",
         "wpm" to "o/min",
-    ).apply { putAll(I18nMeshCore.nb); putAll(I18nMore.nb); putAll(I18nAdmin.nb); putAll(I18nMt.nb); putAll(I18nButtons.nb); putAll(I18nExtras.nb); putAll(I18nParity.nb) }
+    ).apply { putAll(I18nMeshCore.nb); putAll(I18nMore.nb); putAll(I18nAdmin.nb); putAll(I18nMt.nb); putAll(I18nButtons.nb); putAll(I18nExtras.nb); putAll(I18nParity.nb); putAll(I18nParity2.nb) }
 }
 
 /** A length of time for labels: "1 hour", "12 hours", "1 day", "7 days". */
@@ -1448,4 +1448,6 @@ fun durationLabel(minutes: Int): String = when {
 }
 
 /** The current language's text for [english], or [english] itself. */
-fun tr(english: String): String = when (I18n.lang()) { "es" -> I18n.es[english]; "nb" -> I18n.nb[english]; else -> null } ?: english
+fun tr(english: String): String = when (I18n.lang()) {
+    "es" -> I18n.es[english]; "nb" -> I18n.nb[english]; "fr" -> I18nFr.fr[english]; "de" -> I18nDe.de[english]; else -> null
+} ?: english

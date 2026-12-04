@@ -52,6 +52,7 @@ import org.highbridge.app.ui.toast
 import org.highbridge.app.ui.tr
 
 /** "When this happens, do that": scheduled messages, keyword replies, alerts and webhooks (IFTTT and others). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AutomationsScreen() {
     val app = HighbridgeApp.instance
@@ -73,6 +74,16 @@ fun AutomationsScreen() {
                     Modifier.padding(20.dp, 4.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (rules.isEmpty()) item { Text(tr("No automations yet. Tap New to make one."), Modifier.padding(20.dp, 12.dp)) }
+            item {
+                Column(Modifier.padding(16.dp, 4.dp)) {
+                    Text(tr("Start from a template"), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Automations.templates().forEach { t ->
+                            androidx.compose.material3.AssistChip({ editing = t.rule.copy(name = tr(t.rule.name), id = System.currentTimeMillis()) }, { Text(tr(t.title), fontSize = 12.sp) })
+                        }
+                    }
+                }
+            }
             items(rules, key = { it.id }) { r ->
                 Column(Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -113,6 +124,8 @@ private fun describe(r: Automations.Rule): String {
         Trigger.NODE_BACK -> (if (r.triggerScope.isBlank()) "Any node" else r.triggerScope.substringAfter(':')) + " is back after ${r.triggerValue} min"
         Trigger.BATTERY -> "Phone battery below ${r.triggerValue}%"
         Trigger.GEOFENCE -> "A geofence alert"
+        Trigger.NODE_BATTERY -> (if (r.triggerScope.isBlank()) "Any node" else r.triggerScope.substringAfter(':')) + "'s battery below ${r.triggerValue}%"
+        Trigger.NODE_QUIET -> (if (r.triggerScope.isBlank()) "A favorite node" else r.triggerScope.substringAfter(':')) + " quiet for ${r.triggerValue} min"
     }
     return "$whenText → ${tr(r.action.label).lowercase()}"
 }
@@ -144,6 +157,8 @@ private fun RuleEditor(start: Automations.Rule?, onDismiss: () -> Unit, onSave: 
         Trigger.EVERY -> (tValue.toIntOrNull() ?: 0) >= 10
         Trigger.KEYWORD -> tValue.isNotBlank()
         Trigger.NODE_BACK, Trigger.BATTERY -> tValue.toIntOrNull() != null
+        Trigger.NODE_BATTERY -> (tValue.toIntOrNull() ?: -1) in 1..99
+        Trigger.NODE_QUIET -> (tValue.toIntOrNull() ?: 0) >= Automations.MIN_QUIET_MINUTES
         Trigger.GEOFENCE -> true
     }
     HbAlertDialog(onDismissRequest = onDismiss, title = { Text(if (start == null) tr("New automation") else tr("Edit automation")) },
@@ -158,7 +173,7 @@ private fun RuleEditor(start: Automations.Rule?, onDismiss: () -> Unit, onSave: 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Trigger.entries.forEach { t -> FilterChip(trigger == t, {
                     trigger = t
-                    tValue = when (t) { Trigger.DAILY -> "08:00"; Trigger.EVERY -> "60"; Trigger.NODE_BACK -> "60"; Trigger.BATTERY -> "20"; else -> "" }
+                    tValue = when (t) { Trigger.DAILY -> "08:00"; Trigger.EVERY -> "60"; Trigger.NODE_BACK -> "60"; Trigger.BATTERY, Trigger.NODE_BATTERY -> "20"; Trigger.NODE_QUIET -> "120"; else -> "" }
                     tScope = if (t == Trigger.DAILY) "1111111" else ""
                 }, { Text(tr(t.label), fontSize = 12.sp) }) }
             }
@@ -182,12 +197,17 @@ private fun RuleEditor(start: Automations.Rule?, onDismiss: () -> Unit, onSave: 
                         convs.take(40).forEach { c -> DropdownMenuItem({ Text("${c.protocol.take(2)} · " + conversationTitle(c.conversation, names, emptyMap())) }, { tScope = c.conversation; pickScope = false }) }
                     }
                 }
-                Trigger.NODE_BACK -> {
-                    OutlinedTextField(tValue, { tValue = it.filter(Char::isDigit).take(5) }, label = { Text(tr("Quiet for at least (minutes)")) }, singleLine = true,
+                Trigger.NODE_BACK, Trigger.NODE_BATTERY, Trigger.NODE_QUIET -> {
+                    if (trigger == Trigger.NODE_BATTERY)
+                        OutlinedTextField(tValue, { tValue = it.filter(Char::isDigit).take(2) }, label = { Text(tr("Below this percent")) }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    else OutlinedTextField(tValue, { tValue = it.filter(Char::isDigit).take(5) },
+                        label = { Text(tr(if (trigger == Trigger.NODE_QUIET) "Not heard for (minutes, 15 or more)" else "Quiet for at least (minutes)")) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    TextButton(onClick = { pickScope = true }) { Text(tr("Node") + ": " + if (tScope.isBlank()) tr("any node") else names[tScope] ?: tScope) }
+                    val anyLabel = tr(if (trigger == Trigger.NODE_QUIET) "your favorite nodes" else "any node")
+                    TextButton(onClick = { pickScope = true }) { Text(tr("Node") + ": " + if (tScope.isBlank()) anyLabel else names[tScope] ?: tScope) }
                     HbDropdownMenu(pickScope, { pickScope = false }) {
-                        DropdownMenuItem({ Text(tr("any node")) }, { tScope = ""; pickScope = false })
+                        DropdownMenuItem({ Text(anyLabel) }, { tScope = ""; pickScope = false })
                         nodes.filter { it.favorite }.ifEmpty { nodes.sortedByDescending { it.lastHeardMs }.take(40) }.forEach { n ->
                             DropdownMenuItem({ Text(n.longName) }, { tScope = n.key; pickScope = false }) }
                     }
