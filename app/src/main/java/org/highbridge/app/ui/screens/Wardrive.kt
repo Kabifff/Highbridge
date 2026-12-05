@@ -114,7 +114,10 @@ fun WardriveScreen() {
         if (st.running) w?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { w?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
-    val mapView = remember { MapView(ctx).apply { setMultiTouchControls(true); setTileSource(TileSourceFactory.MAPNIK); controller.setZoom(15.0); controller.setCenter(GeoPoint(44.9340, -93.1180)) } }
+    // osmdroid shuts a map down for good whenever it leaves the window, and on this screen that happens every time
+    // you scroll the map out of sight. The next coverage dot then crashed the app, and the map stayed blank when you
+    // scrolled back. So the map stays alive while it's out of sight, and this screen shuts it down when it closes.
+    val mapView = remember { MapView(ctx).apply { setDestroyMode(false); setMultiTouchControls(true); setTileSource(TileSourceFactory.MAPNIK); controller.setZoom(15.0); controller.setCenter(GeoPoint(44.9340, -93.1180)) } }
     DisposableEffect(Unit) { onDispose { mapView.onDetach() } }
     // Follow your position until you drag the map yourself; the button on the map turns it back on.
     var follow by remember { mutableStateOf(true) }
@@ -191,7 +194,8 @@ fun WardriveScreen() {
             // which is what made the map shake.
             Box(Modifier.fillMaxWidth().height(320.dp).padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(12.dp)).clipToBounds()) {
-                AndroidView({ mapView }, Modifier.fillMaxSize())
+                // The same map comes back when you scroll up to it again, so free it from where it was shown before.
+                AndroidView({ (mapView.parent as? android.view.ViewGroup)?.removeView(mapView); mapView }, Modifier.fillMaxSize())
                 if (!follow && st.fix != null) SmallFloatingActionButton(onClick = { follow = true; st.fix?.let { (la, lo) -> mapView.controller.animateTo(GeoPoint(la, lo)) } },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) { Icon(Icons.Default.MyLocation, tr("Follow me")) }
             }

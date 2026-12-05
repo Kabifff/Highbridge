@@ -107,7 +107,9 @@ fun MapScreen() {
     var openWaypoint by remember { mutableStateOf<org.highbridge.app.data.WaypointEntity?>(null) }
     var menu by remember { mutableStateOf(false) }
     var mbtiles by remember { mutableStateOf(File(ctx.filesDir, "osmdroid").listFiles()?.firstOrNull { it.extension == "mbtiles" }) }
-    val mapView = remember { MapView(ctx).apply { setMultiTouchControls(true); controller.setZoom(13.0); controller.setCenter(SAINT_PAUL); zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER) } }
+    // This screen shuts the map down itself when it closes (below), so osmdroid mustn't do it on its own whenever the
+    // view leaves the window: drawing on a map it has shut down crashes the app.
+    val mapView = remember { MapView(ctx).apply { setDestroyMode(false); setMultiTouchControls(true); controller.setZoom(13.0); controller.setCenter(SAINT_PAUL); zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER) } }
     val pinned by org.highbridge.app.ui.MapFocus.point.collectAsState()
     LaunchedEffect(pinned) { pinned?.let { p -> mapView.controller.setZoom(15.0); mapView.controller.animateTo(GeoPoint(p.lat, p.lon)) } }
     LaunchedEffect(predicted) { predicted?.let { c -> mapView.controller.animateTo(GeoPoint(c.lat, c.lon)); mapView.zoomToBoundingBox(org.osmdroid.util.BoundingBox.fromGeoPoints(Polygon.pointsAsCircle(GeoPoint(c.lat, c.lon), c.radiusM)), true, 40) } }

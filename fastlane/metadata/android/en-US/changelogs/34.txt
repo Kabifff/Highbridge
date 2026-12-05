@@ -1,0 +1,1 @@
+Fixes: Wardriving no longer crashes when you scroll the map out of sight while recording, and the map still shows your coverage when you scroll back up.
