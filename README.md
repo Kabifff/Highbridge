@@ -1,6 +1,6 @@
 # Highbridge
 
-**One bridge for every mesh.** Highbridge is an app for off-grid LoRa mesh radios, for Android phones and Windows computers, with an experimental macOS desktop build. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge channels and private messages between them.
+**One bridge for every mesh.** Highbridge is an app for off-grid LoRa mesh radios, for Android phones and Windows computers, with an experimental macOS desktop build and a version that runs in your web browser. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge channels and private messages between them.
 
 It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood to the West Side bluffs. It's made in Saint Paul and works with any LoRa band in the world.
 
@@ -18,6 +18,7 @@ It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood t
 | Windows, portable (zip) | [Highbridge-portable.zip](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-portable.zip) | The same, as a folder to unzip anywhere |
 | Mac with Apple silicon (M1 and newer) | [Highbridge-macos-apple-silicon.dmg](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-macos-apple-silicon.dmg) | Preview for macOS 12 or newer; not yet signed by Apple |
 | Mac with an Intel processor | [Highbridge-macos-intel.dmg](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-macos-intel.dmg) | The same, for Intel Macs |
+| Any computer, in the browser | [stpaulmesh.com/highbridge/web](https://stpaulmesh.com/highbridge/web/) | Nothing to install. USB in Firefox 151+, Chrome, Edge and Opera; Bluetooth in Chrome, Edge and Opera. See [Highbridge for the web](#highbridge-for-the-web) |
 | Checksums | [SHA256SUMS.txt](https://github.com/Kabifff/Highbridge/releases/latest/download/SHA256SUMS.txt) | SHA-256 of every file in the newest release (also listed at the end of each release's notes) |
 
 These links always get the newest release. Older versions are on the [Releases page](https://github.com/Kabifff/Highbridge/releases). You can also download from [stpaulmesh.com/highbridge](https://stpaulmesh.com/highbridge).
@@ -135,6 +136,24 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 
 Voice notes and some field tools are Android-only for now. Desktop includes experimental Reticulum through a separately launched local service (see [desktop/RETICULUM.md](desktop/RETICULUM.md)), simulation, raster MBTiles offline maps and geofence alerts.
 
+## Highbridge for the web
+
+The web version runs the same Meshtastic and MeshCore code as the other apps, compiled to WebAssembly, at [stpaulmesh.com/highbridge/web](https://stpaulmesh.com/highbridge/web/). Nothing is installed, and messages and settings stay in the browser.
+
+| Browser | USB cable | Bluetooth |
+|---|---|---|
+| Firefox 151 or newer (Windows, macOS, Linux) | ✓ | ✗ (Firefox doesn't offer Bluetooth to web pages) |
+| Chrome, Edge, Opera, Brave, Vivaldi (Windows, macOS, ChromeOS) | ✓ | ✓ |
+| Chrome on Linux | ✓ | With `chrome://flags/#enable-experimental-web-platform-features` turned on |
+| Chrome on Android | | ✓ |
+| Safari, and every browser on iPhone and iPad | ✗ | ✗ (use the apps) |
+
+- **Connect** a Meshtastic radio and a MeshCore companion at the same time. On USB it works out which firmware is on the port, as the desktop app does. WhisperOS radios connect like MeshCore companions and show as WhisperOS
+- **Chats** for every channel and private chat, with delivery checkmarks and a byte counter; **Nodes** heard by each radio; **Channels**: join from a meshtastic.org/e/, meshcore:// or Highbridge link, by name (MeshCore #hashtag channels too) or make a private channel with a random key, and copy any channel's link
+- **Join Saint Paul Mesh** in one click, your name on the mesh, light and dark themes, and bug and problem reports sent the same way as the apps (asked once)
+
+Maps, the bridge, firmware updates, Reticulum, photos and voice stay in the apps for now. Wi-Fi radios can't connect, because browsers don't allow the raw network connections they need. Source and build notes: [web/README.md](web/README.md).
+
 ## Editions
 
 | Edition | Networks | Where | Build task |
@@ -208,10 +227,11 @@ that file is ever committed. Without them, release builds are unsigned.
 | `wear` | Wear OS watch app |
 | `desktop` | Windows and macOS app (Compose Desktop): screens, USB serial, network links and the installer settings |
 | `desktop/ble-helper` | Small Windows program (C#, .NET 8) that gives the Windows app Bluetooth LE |
+| `web` | Highbridge for the web (Kotlin/Wasm and Compose): `web/core` builds the shared radio code for the browser with Web Serial and Web Bluetooth links; `web/e2e` tests it in Firefox and Chromium |
 
 ## Privacy
 
-Highbridge has no accounts, ads, analytics or tracking. It connects to the internet only for features you use, such as map tiles, APRS-IS, firmware checks, link previews you turn on and, on Android, wardriving uploads you turn on. When it crashes, freezes or recovers from an unexpected error, it saves a report on the device and asks before sending it to bugs@stpaulmesh.com (or sends it in the background if you chose "Always send"); reports never hold names, messages, places, keys or addresses. Details are in the [Highbridge privacy policy](https://stpaulmesh.com/highbridge-privacy), which covers both the Android and Windows apps.
+Highbridge has no accounts, ads, analytics or tracking. It connects to the internet only for features you use, such as map tiles, APRS-IS, firmware checks, link previews you turn on and, on Android, wardriving uploads you turn on. When it crashes, freezes or recovers from an unexpected error, it saves a report on the device and asks before sending it to bugs@stpaulmesh.com (or sends it in the background if you chose "Always send"); reports never hold names, messages, places, keys or addresses. Details are in the [Highbridge privacy policy](https://stpaulmesh.com/highbridge-privacy), which covers both the Android and Windows apps. The web version keeps everything in the browser's own storage and talks only to your radio and, for problem reports you allow, to stpaulmesh.com.
 
 ## Code signing policy
 

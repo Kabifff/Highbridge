@@ -7,6 +7,7 @@ Highbridge ships on three platforms from this one repository. **Every change tha
 | Android | `app` (editions `full` and `lite`), `wear` | Google Play builds use `-Phb.play`; F-Droid builds use `-Phb.liteOnly` |
 | Windows | `desktop` | Installer, MSI and portable edition; Bluetooth through `desktop/ble-helper` (C#) |
 | macOS | `desktop` (the same code as Windows) | DMG for Apple Silicon and Intel; Bluetooth through `desktop/macos-ble` (Swift). See [desktop/MACOS.md](desktop/MACOS.md) |
+| Web | `web` | Kotlin/Wasm + Compose, served at stpaulmesh.com/highbridge/web. Shares the radio code like the desktop does; see [web/README.md](web/README.md) |
 
 ## Shared code
 
@@ -25,9 +26,10 @@ Highbridge ships on three platforms from this one repository. **Every change tha
    ./gradlew :app:compileLiteDebugKotlin
    ./gradlew :app:lintFullDebug
    ./gradlew -Phb.desktopOnly=true :desktop:test
+   ./gradlew -p web :core:wasmJsNodeTest wasmJsBrowserDistribution
    ```
    The macOS workflow also runs the desktop tests and builds both DMGs on every push to `main`.
-5. A new version: `versionCode` and `versionName` in `app/build.gradle.kts`, the same in `wear/build.gradle.kts` (code + 1,000,000), `appVersion` in `desktop/build.gradle.kts`, the version line in `FEATURES.md`, a new build entry and `CurrentVersion` in `store/fdroid/com.stpaulmesh.highbridge.yml`, and `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (500 characters at most).
+5. A new version: `versionCode` and `versionName` in `app/build.gradle.kts`, the same in `wear/build.gradle.kts` (code + 1,000,000), `appVersion` in `desktop/build.gradle.kts` and `web/build.gradle.kts`, the version line in `FEATURES.md`, a new build entry and `CurrentVersion` in `store/fdroid/com.stpaulmesh.highbridge.yml`, and `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (500 characters at most).
 
 ## Releases
 

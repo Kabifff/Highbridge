@@ -1,0 +1,55 @@
+# Highbridge for the web (web/): runs the radio-code tests in Node, builds the site files, and checks the built app in
+# Firefox and Chromium with simulated USB and Bluetooth radios (web/e2e). On every push to main and every pull request
+# that touches the web app or the radio code it shares. When a GitHub release is published, the site files are also
+# attached to it as Highbridge-web.zip, which stpaulmesh.com picks up at /highbridge/web/.
+name: Web
+on:
+  push:
+    branches: [main]
+    paths: [web/**, core-protocol/**, protocol-meshcore/**, protocol-meshtastic/**, app/src/main/java/org/highbridge/app/ui/theme/**,
+            desktop/src/main/kotlin/org/highbridge/desktop/ChannelLinks.kt, app/src/test/java/org/highbridge/app/Mc*Test.kt, .github/workflows/web.yml]
+  pull_request:
+    paths: [web/**, core-protocol/**, protocol-meshcore/**, protocol-meshtastic/**, app/src/main/java/org/highbridge/app/ui/theme/**,
+            desktop/src/main/kotlin/org/highbridge/desktop/ChannelLinks.kt, app/src/test/java/org/highbridge/app/Mc*Test.kt, .github/workflows/web.yml]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with: { distribution: temurin, java-version: "21" }
+      - name: Radio code tests (Node)
+        run: ./gradlew --no-daemon -p web :core:wasmJsNodeTest
+      - name: Build the site files
+        run: ./gradlew --no-daemon -p web wasmJsBrowserDistribution
+      - name: Browser tests (Firefox and Chromium)
+        working-directory: web/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox
+          sudo apt-get install -y xvfb libgl1-mesa-dri > /dev/null
+          ONLY=chromium node run.mjs
+          # Firefox needs a (virtual) display for WebGL without a GPU.
+          HEADED=1 LIBGL_ALWAYS_SOFTWARE=1 ONLY=firefox xvfb-run -a -s "-screen 0 1920x1080x24" node run.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: web-screenshots, path: web/e2e/out/, if-no-files-found: ignore }
+      - name: Package
+        run: |
+          cd web/build/dist/wasmJs/productionExecutable
+          rm -f *.map
+          zip -qr "$GITHUB_WORKSPACE/Highbridge-web.zip" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: Highbridge-web, path: Highbridge-web.zip }
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "${{ github.event.release.tag_name }}" Highbridge-web.zip --clobber --repo "${{ github.repository }}"
