@@ -1,0 +1,9 @@
+{
+  "name": "highbridge-web-e2e",
+  "private": true,
+  "description": "Browser tests for Highbridge for the web: Firefox and Chromium with simulated USB and Bluetooth radios.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": { "test": "node run.mjs" },
+  "devDependencies": { "playwright": "1.63.0" }
+}
