@@ -3,7 +3,7 @@
 How Highbridge compares with the official Meshtastic and MeshCore apps,
 as of version 0.18.1 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
-There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README.
+There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README. Highbridge for the web (stpaulmesh.com/highbridge/web) covers connecting by USB or Bluetooth, chats, nodes and channels in the browser; see the README for what each browser supports.
 
 ## Meshtastic (official Android app)
 
@@ -168,6 +168,7 @@ Found in the official Meshtastic and MeshCore apps and other free apps (December
 | Location precision for everything you share | ✓ |
 | GPS track recording (a point per 10 m moved), GPX export | ✓ |
 | Encrypted backup and restore | ✓ |
+| Runs in a web browser with nothing to install: USB in Firefox and Chromium browsers, Bluetooth in Chromium browsers | ◐ Chats, nodes and channels at stpaulmesh.com/highbridge/web |
 
 ## Only in Highbridge
 
