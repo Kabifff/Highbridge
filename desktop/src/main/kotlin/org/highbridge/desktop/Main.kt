@@ -247,7 +247,9 @@ fun main(args: Array<String>) {
                 java.awt.Toolkit.getDefaultToolkit().addAWTEventListener({ ev ->
                     val me = ev as? java.awt.event.MouseEvent ?: return@addAWTEventListener
                     if (me.id != java.awt.event.MouseEvent.MOUSE_RELEASED || hub.locked.value) return@addAWTEventListener
-                    if (javax.swing.SwingUtilities.getWindowAncestor(me.component) != window && me.component != window) return@addAWTEventListener
+                    // Clicks on the tray icon come through here too, with no component: skip them.
+                    val c = me.source as? java.awt.Component ?: return@addAWTEventListener
+                    if (c != window && javax.swing.SwingUtilities.getWindowAncestor(c) != window) return@addAWTEventListener
                     when (me.button) { 4 -> nav.back(); 5 -> nav.forward() }
                 }, java.awt.AWTEvent.MOUSE_EVENT_MASK)
             }
