@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.18.1 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.18.2 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README. Highbridge for the web (stpaulmesh.com/highbridge/web) covers connecting by USB or Bluetooth, chats, nodes and channels in the browser; see the README for what each browser supports.
 

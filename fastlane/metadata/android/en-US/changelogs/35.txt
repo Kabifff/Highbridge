@@ -1,0 +1,1 @@
+Fixes: The Windows app no longer crashes when you click its icon in the system tray.
