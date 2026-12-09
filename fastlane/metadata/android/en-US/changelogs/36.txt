@@ -1,0 +1,1 @@
+Firmware updates now install right after you download, with no trip to USB-C & flashing: pick your board inside Meshtastic's zips, then install over USB-C, Bluetooth or Wi-Fi. Every project and file explains what it's for, and the best match for your radio is marked.
