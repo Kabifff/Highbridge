@@ -7,11 +7,13 @@ import org.highbridge.app.ui.tr
 import org.highbridge.app.ui.toast
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
-import android.hardware.usb.UsbManager
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,14 +21,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,6 +54,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,22 +64,19 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hoho.android.usbserial.driver.UsbSerialPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.highbridge.app.HighbridgeApp
 import org.highbridge.app.LocalNav
 import org.highbridge.app.flasher.BleDfu
-import org.highbridge.app.flasher.EspRomFlasher
-import org.highbridge.app.flasher.Uf2Flasher
+import org.highbridge.app.flasher.FirmwareGuide
+import org.highbridge.app.flasher.FirmwareZip
 import org.highbridge.app.flasher.UpdateChecker
 import org.highbridge.app.ui.HbCard
 import org.highbridge.app.ui.HbHeader
-import org.highbridge.app.ui.SectionLabel
 import org.highbridge.app.ui.theme.StPaulMeshPalette
 import org.highbridge.core.protocol.ProtocolType
-import org.highbridge.core.protocol.link.UsbDevices
 import java.io.File
 
 @Composable
@@ -146,94 +152,55 @@ private fun TerminalTab() {
     }
 }
 
-/** nRF52 UF2 drag-and-drop and ESP32 ROM flashing over USB-C. */
+/**
+ * Installs a firmware file over USB-C (or Bluetooth, for nRF52 packages): one downloaded in Firmware updates, or any
+ * file on the phone. The install card works out what the file is, including the board files inside Meshtastic's zips.
+ */
 @Composable
 private fun FlashTab() {
     val app = HighbridgeApp.instance
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val usb = ctx.getSystemService(UsbManager::class.java)
-    var drivers by remember { mutableStateOf(UsbDevices.drivers(usb)) }
-    var file by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
-    var kind by remember { mutableStateOf("ESP32") }
-    var offset by remember { mutableStateOf("0x0") }
-    var progress by remember { mutableFloatStateOf(0f) }
-    val log = remember { mutableStateListOf<String>() }
-    var busy by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<Pair<File, String?>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val radios by app.radios.radios.collectAsState()
+    val info = (radios[ProtocolType.MESHTASTIC] ?: radios[ProtocolType.MESHCORE])?.deviceInfo?.collectAsState()?.value
+    // Files from Firmware updates sit in a folder per project; the system file picker can't see that folder, so list them here.
+    val downloaded = remember {
+        firmwareDir(ctx).walkTopDown().filter { it.isFile && it.parentFile?.name != "packages" }.sortedByDescending { it.lastModified() }.take(6).toList()
+    }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri ?: return@rememberLauncherForActivityResult
-        val name = uri.lastPathSegment?.substringAfterLast('/') ?: "firmware.bin"
-        val bytes = runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-            ?: run { log.add("Couldn't read $name"); return@rememberLauncherForActivityResult }
-        file = name to bytes
-        kind = if (name.endsWith(".uf2", true)) "UF2" else "ESP32"
-        offset = "0x%x".format(EspRomFlasher.offsetFor(name))
-        log.add("Loaded $name (${bytes.size / 1024} KB)")
-    }
-    val pickDrive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
-        val f = file ?: return@rememberLauncherForActivityResult
-        tree ?: return@rememberLauncherForActivityResult
-        busy = true
         scope.launch {
-            runCatching { Uf2Flasher.copyToDrive(ctx, tree, f.first, f.second) { progress = it } }
-                .onSuccess { log.add("Copied. The radio restarts with the new firmware.") }.onFailure { log.add("Error: ${it.message}") }
-            busy = false
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val name = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                        ?: uri.lastPathSegment?.substringAfterLast('/') ?: "firmware.bin"
+                    val dir = File(ctx.cacheDir, "picked-firmware").apply { mkdirs() }
+                    File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_")).also { out ->
+                        ctx.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
+                    }
+                }
+            }.onSuccess { picked = it to null; error = null }.onFailure { error = tr("Couldn't read that file") }
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        HbCard {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HbCard(Modifier.padding(horizontal = 16.dp)) {
             Text(tr("1. Choose firmware"), fontWeight = FontWeight.Bold)
-            Text(tr("Get it from Firmware updates in the menu, or from flasher.meshtastic.org, flasher.meshcore.io or the RNode releases."), fontSize = 12.sp)
-            OutlinedButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text(file?.first ?: "Pick a .bin or .uf2 file") }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("ESP32", "UF2").forEach { k -> FilterChip(kind == k, { kind = k }, { Text(if (k == "UF2") "nRF52 (.uf2)" else "ESP32 (.bin)") }) } }
-            file?.takeIf { kind == "UF2" }?.let { f -> runCatching { Uf2Flasher.validate(f.second) }.fold({ Text("Valid UF2 · ${it.blocks} blocks · ${Uf2Flasher.familyName(it.familyId)}", fontSize = 12.sp) }, { Text(it.message ?: "Invalid", color = StPaulMeshPalette.Danger, fontSize = 12.sp) }) }
-        }
-        HbCard {
-            Text(tr("2. Plug in the radio"), fontWeight = FontWeight.Bold)
-            if (drivers.isEmpty()) Text(tr("No USB serial device found."), fontSize = 12.sp)
-            drivers.forEach { d -> Text(UsbDevices.describe(d.device), fontSize = 13.sp) }
-            TextButton(onClick = { drivers = UsbDevices.drivers(usb) }) { Text(tr("Refresh")) }
-        }
-        HbCard {
-            Text(tr("3. Flash"), fontWeight = FontWeight.Bold)
-            if (kind == "ESP32") {
-                OutlinedTextField(offset, { offset = it }, Modifier.fillMaxWidth(), label = { Text(tr("Flash offset (0x0 for factory/merged images, 0x10000 for app updates)")) }, singleLine = true)
-                Button(enabled = !busy && file != null && drivers.isNotEmpty(), onClick = {
-                    val d = drivers.first(); val f = file!!
-                    busy = true; progress = 0f
-                    scope.launch {
-                        if (!requestUsbPermission(ctx, d.device)) { log.add("USB permission denied"); busy = false; return@launch }
-                        app.radios.radios.value.keys.forEach { app.radios.disconnect(it) }
-                        withContext(Dispatchers.IO) {
-                            runCatching {
-                                val conn = usb.openDevice(d.device) ?: error("Can't open the device")
-                                val port = d.ports.first(); port.open(conn)
-                                try {
-                                    val flasher = EspRomFlasher(org.highbridge.app.flasher.UsbEspPort(port), d.device.vendorId == 0x303A) { log.add(it) }
-                                    flasher.connect(); flasher.speedUp()
-                                    flasher.flash(f.second, offset.removePrefix("0x").toInt(16)) { progress = it }
-                                } finally { runCatching { port.close() } }
-                            }.onSuccess { log.add("Done!") }.onFailure { log.add("Error: ${it.message}") }
-                        }
-                        busy = false
-                    }
-                }) { Text(tr("Flash ESP32")) }
-            } else {
-                Text(tr("This restarts the board into its bootloader drive. Then pick the drive (often called RAK4631, TECHOBOOT or similar) in the folder picker."), fontSize = 12.sp)
-                Button(enabled = !busy && file != null, onClick = {
-                    scope.launch {
-                        drivers.firstOrNull()?.let { d -> if (requestUsbPermission(ctx, d.device)) runCatching { Uf2Flasher.touch1200(usb, d) }.onSuccess { log.add("Sent 1200-baud reset; wait for the drive to appear") } }
-                        kotlinx.coroutines.delay(2500)
-                        pickDrive.launch(null)
-                    }
-                }) { Text(tr("Reboot to bootloader and copy")) }
-                TextButton(onClick = { pickDrive.launch(null) }, enabled = file != null) { Text(tr("The drive is already showing")) }
+            Text(tr("Download it in Firmware updates, which installs it right there, or use a file you already have."), fontSize = 12.sp)
+            OutlinedButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text(tr("Pick a .bin, .uf2 or .zip file")) }
+            if (downloaded.isNotEmpty()) {
+                Text(tr("Downloaded in Firmware updates"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                downloaded.forEach { f ->
+                    TextButton(onClick = { picked = f to f.parentFile?.name?.replace('_', ' ')?.takeIf { it in UpdateChecker.PROJECTS } }) { Text(f.name, fontSize = 12.sp) }
+                }
             }
-            if (progress > 0f) LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth())
+            error?.let { Text(it, color = StPaulMeshPalette.Danger, fontSize = 12.sp) }
         }
-        log.takeLast(30).forEach { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+        picked?.let { (f, project) -> FirmwareInstallCard(f, project, info, UpdateChecker.boardHint(info), onClose = { picked = null }) }
     }
 }
 
@@ -257,35 +224,64 @@ private fun DfuTab() {
     }
 }
 
-/** Checks GitHub Releases and compares with what your radios run. */
+/**
+ * Checks GitHub Releases, explains what each project and file is for, and installs the downloaded file right here,
+ * so there's no need to go to USB-C & flashing afterwards.
+ */
 @Composable
 fun UpdatesScreen() {
     val app = HighbridgeApp.instance
     val nav = LocalNav.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     var project by remember { mutableStateOf("Meshtastic") }
     var includePre by remember { mutableStateOf(false) }
     var releases by remember { mutableStateOf<List<UpdateChecker.Release>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var dl by remember { mutableFloatStateOf(0f) }
+    var downloading by remember { mutableStateOf<String?>(null) }
     var openRelease by remember { mutableStateOf<Long?>(null) }
     var files by remember { mutableStateOf<List<UpdateChecker.Asset>?>(null) }
+    var ready by remember { mutableStateOf<Pair<File, String>?>(null) }
+    var tipsOpen by rememberSaveable { mutableStateOf(true) }
     val radios by app.radios.radios.collectAsState()
-    val radio = radios[when (project) { "Meshtastic" -> ProtocolType.MESHTASTIC; "MeshCore" -> ProtocolType.MESHCORE; else -> ProtocolType.RETICULUM }]
-    val installed = radio?.deviceInfo?.collectAsState()?.value
+    // The radio running this project, for "newer than yours"; otherwise any mesh radio, for its board name.
+    val own = when (project) { "Meshtastic" -> radios[ProtocolType.MESHTASTIC]; "MeshCore" -> radios[ProtocolType.MESHCORE]; "RNode" -> radios[ProtocolType.RETICULUM]; else -> null }
+    val ownInfo = own?.deviceInfo?.collectAsState()?.value
+    val installed = (own ?: radios[ProtocolType.MESHTASTIC] ?: radios[ProtocolType.MESHCORE])?.deviceInfo?.collectAsState()?.value
     var filter by remember(project, installed) { mutableStateOf(UpdateChecker.boardHint(installed)) }
     LaunchedEffect(project, includePre) {
         error = null; releases = emptyList(); openRelease = null; files = null; loading = true
         runCatching { UpdateChecker.releases(project, includePre) }.onSuccess { releases = it }.onFailure { error = it.message ?: "No connection" }
         loading = false
     }
+    // Bring the install card into view as soon as a download finishes.
+    LaunchedEffect(ready) { if (ready != null) listState.animateScrollToItem(2) }
     fun openUrl(u: String) = ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(u)))
-    LazyColumn(Modifier.fillMaxSize()) {
+    fun download(a: UpdateChecker.Asset, proj: String) {
+        if (downloading != null) return
+        downloading = a.url; dl = 0f
+        scope.launch {
+            runCatching { UpdateChecker.download(a, File(firmwareDir(ctx), proj.replace(' ', '_'))) { dl = it } }
+                .onSuccess { ready = it to proj }
+                .onFailure { ctx.toast(tr("Download failed: %s").format(it.message ?: ""), long = true) }
+            downloading = null; dl = 0f
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = listState) {
         item { HbHeader(tr("Firmware updates"), tr("From each project's GitHub releases"), onBack = { nav.popBackStack() }) }
         item {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { UpdateChecker.PROJECTS.keys.forEach { p -> FilterChip(project == p, { project = p }, { Text(p) }) } }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { UpdateChecker.PROJECTS.keys.forEach { p -> FilterChip(project == p, { project = p }, { Text(p) }) } }
+            HbCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(FirmwareGuide.about(project), fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth().clickable { tipsOpen = !tipsOpen }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Which file do I need?"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    Icon(if (tipsOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (tipsOpen) tr("Hide tips") else tr("Show tips"))
+                }
+                if (tipsOpen) FirmwareGuide.tips(project).forEach { Text("• $it", fontSize = 13.sp) }
+            }
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Include alpha / pre-releases"), Modifier.weight(1f)); Switch(includePre, { includePre = it })
             }
@@ -298,22 +294,23 @@ fun UpdatesScreen() {
             error?.let { Text("Couldn't check: $it", Modifier.padding(16.dp), color = StPaulMeshPalette.Danger) }
             if (!loading && error == null && releases.isEmpty())
                 Text(if (includePre) "No releases found." else "No stable releases in the latest 40. Turn on pre-releases to see newer builds.", Modifier.padding(16.dp))
-            if (dl > 0f && dl < 1f) LinearProgressIndicator(progress = { dl }, Modifier.fillMaxWidth().padding(16.dp))
         }
+        ready?.let { (f, p) -> item(key = "install") { FirmwareInstallCard(f, p, installed, filter, onClose = { ready = null }) } }
         items(releases, key = { it.id }) { r ->
             Column(Modifier.padding(16.dp, 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${r.tag}${if (r.prerelease) " · pre-release" else ""}", fontWeight = FontWeight.Bold)
-                        Text(listOfNotNull(r.publishedAt.take(10).ifBlank { null }, if (UpdateChecker.isUpdateFor(project, r.tag, installed)) "newer than yours" else null).joinToString(" · "),
+                        Text(listOfNotNull(r.publishedAt.take(10).ifBlank { null }, if (UpdateChecker.isUpdateFor(project, r.tag, ownInfo)) "newer than yours" else null).joinToString(" · "),
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = {
                         if (openRelease == r.id) { openRelease = null; files = null } else {
                             openRelease = r.id; files = null
+                            val proj = project
                             scope.launch {
-                                runCatching { UpdateChecker.allAssets(project, r.id) }
-                                    .onSuccess { all -> if (openRelease == r.id) files = all.filter { UpdateChecker.isFlashable(it.name) } }
+                                runCatching { UpdateChecker.allAssets(proj, r.id) }
+                                    .onSuccess { all -> if (openRelease == r.id) files = all.filter { FirmwareGuide.installable(proj, it.name) } }
                                     .onFailure { e -> if (openRelease == r.id) { files = emptyList(); ctx.toast(e.message, long = true) } }
                             }
                         }
@@ -328,18 +325,27 @@ fun UpdatesScreen() {
                             UpdateChecker.WEB_FLASHERS[project]?.let { url -> TextButton(onClick = { openUrl(url) }) { Text(tr("Open web flasher")) } }
                         }
                         else -> {
-                            val terms = filter.lowercase().split(Regex("[\\s,]+")).filter { it.isNotBlank() }
-                            val shown = list.filter { a -> terms.isEmpty() || terms.all { a.name.lowercase().contains(it) } }
-                            Text("${shown.size} of ${list.size} files${if (terms.isNotEmpty()) " match \"$filter\"" else ""}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val matching = list.filter { FirmwareZip.matches(it.name, filter) }
+                            // Meshtastic names its zips by chip, not board, so show them all if the board name matches none.
+                            val byChip = matching.isEmpty() && project == "Meshtastic"
+                            val shown = (if (byChip) list else matching).sortedByDescending { FirmwareGuide.isBestMatch(project, it.name, installed) }
+                            Text(when {
+                                byChip -> tr("Meshtastic names these zips by chip, not board, so here is every one.")
+                                filter.isNotBlank() -> tr("%1\$d of %2\$d files match \"%3\$s\"").format(shown.size, list.size, filter)
+                                else -> tr("%d files").format(list.size)
+                            }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (shown.isEmpty()) TextButton(onClick = { filter = "" }) { Text(tr("Clear the board filter")) }
+                            Text(tr("Tap a file to download it. Ways to install it appear above the list."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             shown.take(60).forEach { a ->
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        runCatching { UpdateChecker.download(a, File(ctx.getExternalFilesDir(null), "firmware")) { dl = it } }
-                                            .onSuccess { ctx.toast("Saved ${it.name}. Open USB-C & flashing to install it.", long = true); dl = 0f }
-                                            .onFailure { ctx.toast(it.message, long = true); dl = 0f }
+                                Row(Modifier.fillMaxWidth().clickable(enabled = downloading == null) { download(a, project) }.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                                    Icon(Icons.Filled.Download, tr("Download"), Modifier.padding(top = 2.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                        Text(a.name, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        FirmwareFileHelp(FirmwareGuide.describe(project, a.name), FirmwareGuide.isBestMatch(project, a.name, installed),
+                                            "%.1f MB".format(a.sizeBytes / 1_048_576.0))
+                                        if (downloading == a.url) LinearProgressIndicator(progress = { dl }, Modifier.fillMaxWidth().padding(top = 4.dp))
                                     }
-                                }) { Text("${a.name} · ${a.sizeBytes / 1024} KB", fontSize = 12.sp) }
+                                }
                             }
                             if (shown.size > 60) Text(tr("Type more of your board's name to narrow the list."), fontSize = 12.sp)
                         }

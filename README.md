@@ -96,7 +96,7 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
   - nRF52 UF2 flasher
   - ESP32 ROM-bootloader flasher with MD5 verification
   - Nordic Bluetooth DFU
-  - Firmware update checker using GitHub Releases
+  - Firmware updates from GitHub Releases, installed on the same page right after the download (USB-C, Bluetooth, or Wi-Fi for Meshtastic), with plain-language notes on what each project and file is for and the best match for your radio marked
 - **Privacy**
   - PIN lock with lockout after wrong guesses
   - Optional duress PIN that wipes the app
@@ -119,7 +119,7 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Join Saint Paul Mesh** in one click: adds the local channels and radio settings
 - **Channels**: join a channel from a Meshtastic or MeshCore link, or by name and key, create a private channel with a random key, and share any channel as a link or QR code
 - **WhisperOS**: radios running WhisperOS connect like MeshCore companions over USB or Bluetooth and show as WhisperOS; MeshCore releases aren't offered as updates for them
-- **Firmware**: download Meshtastic, MeshCore or the nRF52 bootloader from GitHub and install it over USB (ESP32 boards directly, nRF52 boards through their bootloader drive), or without a cable: ESP32 over Wi-Fi or Bluetooth (Meshtastic's OTA loader) and nRF52 over Bluetooth (Nordic DFU)
+- **Firmware**: download Meshtastic, MeshCore or the nRF52 bootloader from GitHub and install it over USB (ESP32 boards directly, nRF52 boards through their bootloader drive), or without a cable: ESP32 over Wi-Fi or Bluetooth (Meshtastic's OTA loader) and nRF52 over Bluetooth (Nordic DFU). Each project and file comes with a plain-language note on what it's for, and the best match for your radio is marked
 - **Radio settings**: LoRa region, preset, hops and power, device role, position, power, Wi-Fi, screen, Bluetooth, MQTT (with this computer as the radio's internet), telemetry and the other modules, licensed (ham) mode, .cfg profile export and import, restart and reset. Every MeshCore companion setting: the radio's name, frequency, bandwidth, spreading factor, coding rate and power, client repeat, position and adverts, auto-add rules, telemetry sharing, delivery receipts, path hash size, region, Bluetooth PIN, clock and time zone, Wi-Fi, listen-before-talk and other tuning, statistics, identity export and import, restart, shut down and factory reset, plus settings backup and the radio's command line. Highbridge reconnects by itself after the radio restarts
 - **Node details**: signal, battery, telemetry graphs, grid square, distance and bearing, traceroute, favorites and ignore, remote admin, MeshCore paths, repeater login, status and remote commands with history charts, and finding contacts from adverts or links
 - **Chats**: replies, emoji reactions (understood by other MeshCore apps), photos over LoRa (WebP), search, resend, quick replies, CSV export, one-click check-in and SOS, repeats heard for MeshCore channel messages, optional link previews with pictures and GIFs, places from messages on the map, and blocking

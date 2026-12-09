@@ -7,10 +7,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.highbridge.app.flasher.EspPort
+import org.highbridge.app.flasher.FirmwareZip
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.util.zip.ZipFile
 
 /** A COM port for the ESP32 ROM flasher, through jSerialComm. */
 class JscEspPort(private val p: SerialPort) : EspPort {
@@ -56,45 +56,18 @@ object FirmwareFiles {
     /** Where downloads go: %LOCALAPPDATA%\Highbridge\firmware on Windows. */
     fun dir(store: Store) = File(store.cacheDir, "firmware").apply { mkdirs() }
 
-    /** Images inside a downloaded zip (Meshtastic packs every board for one chip into a zip). */
-    fun zipEntries(f: File): List<String> = ZipFile(f).use { z ->
-        val names = z.entries().asSequence().filter { !it.isDirectory }.map { it.name }.toList()
-        names.filter { n ->
-            val l = n.lowercase().substringAfterLast('/')
-            ((l.endsWith(".bin") || l.endsWith(".uf2")) && !l.contains("littlefs") && !l.contains("bleota") && !l.contains("debug") && !l.contains("-ota")) ||
-                l.endsWith("-ota.zip") // Bluetooth update packages for nRF52 boards, inside Meshtastic's nrf52840 zip
-        }.sortedWith(compareBy({ !it.contains("factory", true) && !it.contains("merged", true) }, { it }))
-    }
+    /** Images inside a downloaded zip (Meshtastic packs every board for one chip into a zip). Shared with Android: [FirmwareZip]. */
+    fun zipEntries(f: File): List<String> = FirmwareZip.entries(f)
 
     /** Copies a zip inside the zip (a Bluetooth update package) out to a file of its own. */
-    fun extractEntry(f: File, entry: String, dir: File): File = ZipFile(f).use { z ->
-        val e = z.getEntry(entry) ?: throw IOException("$entry isn't in the zip")
-        dir.mkdirs()
-        val out = File(dir, safeEntryName(entry))
-        // Never write outside the packages folder, whatever the zip calls the file.
-        if (out.canonicalFile.parentFile != dir.canonicalFile) throw IOException("$entry has a name that can't be used")
-        out.also { z.getInputStream(e).use { i -> it.outputStream().use { o -> i.copyTo(o) } } }
-    }
+    fun extractEntry(f: File, entry: String, dir: File): File = FirmwareZip.extract(f, entry, dir)
 
     /** The file name part of a zip entry: both slash kinds count as folder separators, and ".." or a drive name can't be one. */
-    internal fun safeEntryName(entry: String): String {
-        val name = entry.substringAfterLast('/').substringAfterLast('\\').substringAfterLast(':').trim()
-        if (name.isEmpty() || name == "." || name == "..") throw IOException("$entry has a name that can't be used")
-        return name
-    }
+    internal fun safeEntryName(entry: String): String = FirmwareZip.safeEntryName(entry)
 
-    fun readEntry(f: File, entry: String): FirmwareImage = ZipFile(f).use { z ->
-        val e = z.getEntry(entry) ?: throw IOException("$entry isn't in the zip")
-        FirmwareImage(entry.substringAfterLast('/'), z.getInputStream(e).use { it.readBytes() })
-    }
+    fun readEntry(f: File, entry: String): FirmwareImage = FirmwareImage(entry.substringAfterLast('/'), FirmwareZip.read(f, entry))
 
-    fun matches(name: String, filter: String): Boolean {
-        val terms = filter.lowercase().split(Regex("[\\s,]+")).filter { it.isNotBlank() }
-        val n = name.lowercase()
-        // Board names are spelled with dashes, underscores or nothing between words depending on the project.
-        val squashed = n.replace(Regex("[-_ ]"), "")
-        return terms.all { n.contains(it) || squashed.contains(it.replace(Regex("[-_ ]"), "")) }
-    }
+    fun matches(name: String, filter: String): Boolean = FirmwareZip.matches(name, filter)
 }
 
 /** Copies UF2 files to an nRF52 / RP2040 bootloader drive. */

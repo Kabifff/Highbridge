@@ -37,7 +37,7 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/data/NotifySettings.kt", "org/highbridge/app/ui/theme/StPaulMeshTheme.kt",
             "org/highbridge/app/pro/Geo.kt", "org/highbridge/app/pro/Predict.kt",
             "org/highbridge/app/flasher/EspRomFlasher.kt", "org/highbridge/app/flasher/Uf2.kt",
-            "org/highbridge/app/flasher/UpdateChecker.kt",
+            "org/highbridge/app/flasher/UpdateChecker.kt", "org/highbridge/app/flasher/FirmwareGuide.kt", "org/highbridge/app/flasher/FirmwareZip.kt",
             "org/highbridge/app/pro/LinkBudget.kt", "org/highbridge/app/pro/Weather.kt", "org/highbridge/app/pro/SecurityTools.kt",
             "org/highbridge/app/pro/FieldTools.kt", "org/highbridge/app/pro/LineOfSight.kt", "org/highbridge/app/pro/Automations.kt",
             "org/highbridge/app/aprs/CallsignLookup.kt", "org/highbridge/app/aprs/AprsGateway.kt",
@@ -53,7 +53,7 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/ui/CrashReports.kt", "org/highbridge/app/ui/CrashReportUi.kt",
             "org/highbridge/app/ui/LocalPrefs.kt", "org/highbridge/app/ui/I18nParity.kt",
             "org/highbridge/app/ui/MessageFormat.kt", "org/highbridge/app/ui/I18nParity2.kt", "org/highbridge/app/ui/I18nFr.kt", "org/highbridge/app/ui/I18nDe.kt",
-            "org/highbridge/app/ui/LockdownPanel.kt")
+            "org/highbridge/app/ui/LockdownPanel.kt", "org/highbridge/app/ui/I18nFirmware.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }
