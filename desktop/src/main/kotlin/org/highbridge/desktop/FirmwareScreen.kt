@@ -20,36 +20,27 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.highbridge.app.flasher.EspRomFlasher
+import org.highbridge.app.flasher.FirmwareGuide
 import org.highbridge.app.flasher.Uf2
 import org.highbridge.app.flasher.UpdateChecker
+import org.highbridge.app.ui.tr
 import org.highbridge.core.protocol.ProtocolType
 import org.highbridge.protocol.meshtastic.MeshtasticRadio
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 
-private const val BOOTLOADER = "nRF52 bootloader"
+private const val BOOTLOADER = FirmwareGuide.BOOTLOADER
 private val PROJECTS = listOf("Meshtastic", "MeshCore", BOOTLOADER)
 
-/** Which files in a release this screen can install. */
-private fun installable(project: String, name: String): Boolean {
-    val n = name.lowercase()
-    if (!UpdateChecker.isFlashable(name) || n.endsWith(".hex")) return false
-    return when (project) {
-        "Meshtastic" -> n.endsWith(".zip") || n.endsWith(".bin") || n.endsWith(".uf2")
-        "MeshCore" -> n.endsWith(".bin") || n.endsWith(".uf2") || n.endsWith(".zip") // its .zip files are Bluetooth update packages
-        else -> n.endsWith(".uf2")
+/** What a file is for, from the shared firmware guide (already translated, so RawText). */
+@Composable
+private fun FileHelp(info: FirmwareGuide.FileInfo?, bestMatch: Boolean = false) {
+    info?.let {
+        RawText(it.kind, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+        RawText(it.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-/** Meshtastic names its zips by chip ("firmware-esp32s3-2.7.15.zip"); the radio must be that chip. */
-private fun chipFor(name: String): String? {
-    val n = name.lowercase()
-    return when {
-        "esp32s3" in n -> "ESP32-S3"; "esp32c3" in n -> "ESP32-C3"; "esp32c6" in n -> "ESP32-C6"; "esp32s2" in n -> "ESP32-S2"
-        Regex("esp32[-_.]").containsMatchIn(n) -> "ESP32"
-        else -> null
-    }
+    if (bestMatch) RawText("★ " + tr("Best match for your radio"), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
 }
 
 private fun parseOffset(s: String): Int? = s.trim().lowercase().removePrefix("0x").takeIf { it.isNotEmpty() }?.toIntOrNull(16)
@@ -80,6 +71,7 @@ fun FirmwareScreen(hub: Hub) {
     var openRelease by remember { mutableStateOf<Long?>(null) }
     var files by remember { mutableStateOf<List<UpdateChecker.Asset>?>(null) }
     var dl by remember { mutableStateOf(0f) }
+    var tipsOpen by remember { mutableStateOf(true) }
     val proto = when (project) { "Meshtastic" -> ProtocolType.MESHTASTIC; "MeshCore" -> ProtocolType.MESHCORE; else -> null }
     val infoRadio = proto?.let { radios[it] } ?: radios[ProtocolType.MESHTASTIC] ?: radios[ProtocolType.MESHCORE]
     val installed = infoRadio?.deviceInfo?.collectAsState()?.value
@@ -173,14 +165,12 @@ fun FirmwareScreen(hub: Hub) {
                 installed?.let { Text("Your radio: $it", style = MaterialTheme.typography.bodySmall) }
                 OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Your board (narrows the file lists)") }, placeholder = { Text("e.g. heltec-v3, heltec_v4, rak4631, t-echo, t114") })
-                when (project) {
-                    "Meshtastic" -> Text("Meshtastic puts every board for one chip in a zip. Heltec V3/V4, T-Beam Supreme, T-Deck and Station G2 are esp32s3; RAK4631, T-Echo and Heltec T114 are nrf52840; the original T-Beam and Heltec V2 are esp32.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    "MeshCore" -> Text("Pick a companion_radio build to use the radio with Highbridge or the MeshCore app (ble for Bluetooth, usb for a cable).",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else -> Text("Only for nRF52 radios with the Adafruit bootloader (RAK4631, T-Echo, Heltec T114 and similar). Pick the update-… file for your board.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                RawText(FirmwareGuide.about(project), style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.clickable { tipsOpen = !tipsOpen }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Which file do I need?", fontWeight = FontWeight.SemiBold)
+                    Icon(if (tipsOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
                 }
+                if (tipsOpen) FirmwareGuide.tips(project).forEach { RawText("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 UpdateChecker.replaceWarning(project, installed)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
                 UpdateChecker.WEB_FLASHERS[project]?.let { LinkText("Or use the $project web flasher in your browser", it) }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -202,7 +192,7 @@ fun FirmwareScreen(hub: Hub) {
                                 val proj = project
                                 scope.launch {
                                     runCatching { UpdateChecker.allAssets(proj, r.id) }
-                                        .onSuccess { all -> if (openRelease == r.id) files = all.filter { installable(proj, it.name) } }
+                                        .onSuccess { all -> if (openRelease == r.id) files = all.filter { FirmwareGuide.installable(proj, it.name) } }
                                         .onFailure { e -> if (openRelease == r.id) { files = emptyList(); say("Error: ${e.message}") } }
                                 }
                             }
@@ -216,8 +206,9 @@ fun FirmwareScreen(hub: Hub) {
                             else -> {
                                 val matching = list.filter { FirmwareFiles.matches(it.name, filter) }
                                 // Meshtastic's zips are named by chip, not board, so show them all if the board name matches none.
-                                val shown = if (matching.isEmpty() && project == "Meshtastic") list else matching
-                                Text("${shown.size} of ${list.size} files" + if (filter.isNotBlank() && shown === matching) " match \"$filter\"" else "",
+                                val shown = (if (matching.isEmpty() && project == "Meshtastic") list else matching)
+                                    .sortedByDescending { FirmwareGuide.isBestMatch(project, it.name, installed) }
+                                Text("${shown.size} of ${list.size} files" + if (filter.isNotBlank() && shown.size == matching.size && matching.isNotEmpty()) " match \"$filter\"" else "",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (shown.isEmpty()) TextButton(onClick = { filter = "" }) { Text("Clear the board name") }
                                 shown.take(60).forEach { a ->
@@ -226,14 +217,18 @@ fun FirmwareScreen(hub: Hub) {
                                         scope.launch {
                                             dl = 0.001f
                                             runCatching { UpdateChecker.download(a, File(FirmwareFiles.dir(hub.store), proj.replace(' ', '_'))) { dl = it } }
-                                                .onSuccess { say("Downloaded ${it.name}"); useFile(it) }
+                                                // Fold the list away so the next step sits right below.
+                                                .onSuccess { say("Downloaded ${it.name}"); useFile(it); openRelease = null; files = null }
                                                 .onFailure { say("Download failed: ${it.message}") }
                                             dl = 0f
                                         }
-                                    }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Download, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                    }.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                                        Icon(Icons.Default.Download, null, Modifier.padding(top = 2.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
                                         Spacer(Modifier.width(8.dp))
-                                        Text(a.name, Modifier.weight(1f), fontSize = 13.sp)
+                                        Column(Modifier.weight(1f)) {
+                                            RawText(a.name, fontSize = 13.sp)
+                                            FileHelp(FirmwareGuide.describe(project, a.name), FirmwareGuide.isBestMatch(project, a.name, installed))
+                                        }
                                         Text("%.1f MB".format(a.sizeBytes / 1_048_576.0), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -247,7 +242,9 @@ fun FirmwareScreen(hub: Hub) {
             // ---------- 2. Pick the file for your board (zips) ----------
             val src = source
             if (src != null && entries.isNotEmpty()) SectionCard("2. Pick your board's file", "Inside ${src.name}") {
+                val proj = FirmwareGuide.guessProject(src.name) ?: project
                 val shown = entries.filter { FirmwareFiles.matches(it.substringAfterLast('/'), filter) }
+                    .sortedByDescending { FirmwareGuide.isBestMatch(proj, it, installed) }
                 Text("${shown.size} of ${entries.size} files" + if (filter.isNotBlank()) " match \"$filter\" (change the board name above)" else "",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("A .factory.bin is a full install. The plain .bin updates the firmware and keeps your settings. An -ota.zip updates an nRF52 radio over Bluetooth.",
@@ -258,10 +255,13 @@ fun FirmwareScreen(hub: Hub) {
                         if (e.endsWith(".zip", true)) runCatching { FirmwareFiles.extractEntry(src, e, File(FirmwareFiles.dir(hub.store), "packages")) }
                             .onSuccess { f -> val keep = entries; val from = src; useFile(f); source = from; entries = keep }.onFailure { say("Error: ${it.message}") }
                         else runCatching { FirmwareFiles.readEntry(src, e) }.onSuccess { useImage(it); dfu = null }.onFailure { say("Error: ${it.message}") }
-                    }, verticalAlignment = Alignment.CenterVertically) {
+                    }, verticalAlignment = Alignment.Top) {
                         RadioButton(image?.name == name || dfu?.name == name, null)
                         Spacer(Modifier.width(6.dp))
-                        Text(name, fontSize = 13.sp)
+                        Column(Modifier.weight(1f).padding(top = 2.dp)) {
+                            RawText(name, fontSize = 13.sp)
+                            FileHelp(FirmwareGuide.describe(proj, name), FirmwareGuide.isBestMatch(proj, name, installed))
+                        }
                     }
                 }
                 if (shown.isEmpty()) TextButton(onClick = { filter = "" }) { Text("Show every board") }
@@ -299,7 +299,7 @@ fun FirmwareScreen(hub: Hub) {
                 if (img != null && !img.isUf2) {
                     Button(enabled = busy == null && p != null && parseOffset(offset) != null, onClick = {
                         val off = parseOffset(offset)!!
-                        val wantChip = chipFor(src?.name ?: img.name)
+                        val wantChip = FirmwareGuide.espChipFor(src?.name ?: img.name)
                         task("Installing ${img.name}") {
                             hub.releasePort(p!!)?.let { say("Disconnected the $it radio from $p") }
                             say("Restarting the radio into its ESP32 bootloader…")

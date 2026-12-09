@@ -730,7 +730,7 @@ object I18n {
         "recommended" to "recomendado",
         "satellites" to "satélites",
         "wpm" to "ppm",
-    ).apply { putAll(I18nMeshCore.es); putAll(I18nMore.es); putAll(I18nAdmin.es); putAll(I18nMt.es); putAll(I18nButtons.es); putAll(I18nExtras.es); putAll(I18nParity.es); putAll(I18nParity2.es) }
+    ).apply { putAll(I18nMeshCore.es); putAll(I18nMore.es); putAll(I18nAdmin.es); putAll(I18nMt.es); putAll(I18nButtons.es); putAll(I18nExtras.es); putAll(I18nParity.es); putAll(I18nParity2.es); putAll(I18nFirmware.es) }
     val nb: Map<String, String> = hashMapOf(
         "Grid" to "Rute",
         "Finding your grid square…" to "Finner ruten din…",
@@ -1438,7 +1438,7 @@ object I18n {
         "recommended" to "anbefalt",
         "satellites" to "satellitter",
         "wpm" to "o/min",
-    ).apply { putAll(I18nMeshCore.nb); putAll(I18nMore.nb); putAll(I18nAdmin.nb); putAll(I18nMt.nb); putAll(I18nButtons.nb); putAll(I18nExtras.nb); putAll(I18nParity.nb); putAll(I18nParity2.nb) }
+    ).apply { putAll(I18nMeshCore.nb); putAll(I18nMore.nb); putAll(I18nAdmin.nb); putAll(I18nMt.nb); putAll(I18nButtons.nb); putAll(I18nExtras.nb); putAll(I18nParity.nb); putAll(I18nParity2.nb); putAll(I18nFirmware.nb) }
 }
 
 /** A length of time for labels: "1 hour", "12 hours", "1 day", "7 days". */

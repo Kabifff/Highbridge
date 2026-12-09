@@ -139,13 +139,16 @@ private fun ProfileContent() {
     }
 }
 
-/** ESP32 over-the-air update through Meshtastic's OTA loader, over Wi-Fi or Bluetooth. */
+/**
+ * ESP32 over-the-air update through Meshtastic's OTA loader, over Wi-Fi or Bluetooth. [preset] is a file that's
+ * already chosen, such as one just downloaded in Firmware updates; without one the user picks a file here.
+ */
 @Composable
-private fun OtaContent() {
+internal fun OtaContent(preset: Pair<String, ByteArray>? = null) {
     val app = HighbridgeApp.instance
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var image by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+    var image by remember(preset) { mutableStateOf(preset) }
     var wifi by remember { mutableStateOf(app.radios.tcpHosts.containsKey(org.highbridge.core.protocol.ProtocolType.MESHTASTIC)) }
     var host by remember { mutableStateOf(app.radios.tcpHosts[org.highbridge.core.protocol.ProtocolType.MESHTASTIC] ?: "") }
     var busy by remember { mutableStateOf(false) }
@@ -159,10 +162,13 @@ private fun OtaContent() {
             .onSuccess { image = name to bytes }.onFailure { ctx.toast(it.message, long = true) }
     }
     run {
-        Text("For ESP32 radios (Heltec V3/V4, T-Beam, Station G2…) on firmware 2.7.18 or newer that were installed with the web flasher. " +
-            "nRF52 radios update over Bluetooth from USB-C & flashing › Bluetooth DFU.", fontSize = 12.sp)
-        Text(tr("Get firmware-<your board>-<version>.bin from Firmware updates, then choose it here."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = { pick.launch(arrayOf("application/octet-stream", "*/*")) }) { Text(image?.first ?: "Choose firmware file") }
+        if (preset != null) Text(tr("For Meshtastic 2.7.18 or newer installed with the web flasher (it includes the OTA loader)."), fontSize = 12.sp)
+        else {
+            Text("For ESP32 radios (Heltec V3/V4, T-Beam, Station G2…) on firmware 2.7.18 or newer that were installed with the web flasher. " +
+                "nRF52 radios update over Bluetooth from USB-C & flashing › Bluetooth DFU.", fontSize = 12.sp)
+            Text(tr("Or download firmware-<your board>-<version>.bin in Firmware updates and install it right there."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = { pick.launch(arrayOf("application/octet-stream", "*/*")) }) { Text(image?.first ?: "Choose firmware file") }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             androidx.compose.material3.FilterChip(wifi, { wifi = true }, { Text("Wi-Fi") })
             androidx.compose.material3.FilterChip(!wifi, { wifi = false }, { Text("Bluetooth") })

@@ -35,7 +35,7 @@ There is also a Windows app with most of these features (everything that doesn't
 | Licensed (ham) mode | ✓ | |
 | Restart, shut down, node list reset, factory reset | ✓ | |
 | Remote admin of other nodes | ✓ | Every setting, read part by part; needs your key in that node's admin keys |
-| Firmware update | ✓ | USB (UF2, ESP32 serial), nRF52 Bluetooth DFU, ESP32 over Wi-Fi or Bluetooth, release checker |
+| Firmware update | ✓ | USB (UF2, ESP32 serial), nRF52 Bluetooth DFU, ESP32 over Wi-Fi or Bluetooth, release checker; installs on the page it downloads on, explains each file and marks the best match for your radio |
 | Export (CSV) | ✓ | Messages |
 | Export and import radio config (.cfg DeviceProfile) | ✓ | Same format as the official apps |
 | TAK integration | ◐ | ATAK position bridge (CoT over UDP) |

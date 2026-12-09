@@ -28,7 +28,7 @@ object WirelessUpdate {
     /** A Bluetooth update package: the app image and its init packet (adafruit-nrfutil's .zip). */
     class DfuPackage(val name: String, val image: ByteArray, val init: ByteArray)
 
-    fun isDfuPackage(f: File): Boolean = runCatching { ZipFile(f).use { z -> z.getEntry("manifest.json") != null && z.entries().asSequence().any { it.name.endsWith(".dat") } } }.getOrDefault(false)
+    fun isDfuPackage(f: File): Boolean = org.highbridge.app.flasher.FirmwareZip.isDfuPackage(f)
 
     fun readDfuPackage(f: File): DfuPackage = ZipFile(f).use { z ->
         val manifest = JSONObject(z.getInputStream(z.getEntry("manifest.json") ?: throw IOException("No manifest.json in ${f.name}")).use { it.readBytes().decodeToString() })
