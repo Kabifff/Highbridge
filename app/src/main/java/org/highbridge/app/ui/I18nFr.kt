@@ -8,7 +8,7 @@ package org.highbridge.app.ui
  */
 object I18nFr {
     val fr: Map<String, String> by lazy {
-        HashMap<String, String>(4096).apply { putAll(Fr0.m); putAll(Fr1.m); putAll(Fr2.m); putAll(Fr3.m); putAll(Fr4.m); putAll(Fr5.m); putAll(Fr6.m); putAll(Fr7.m); putAll(Fr8.m); putAll(Fr9.m); putAll(I18nParity2.fr); putAll(I18nFirmware.fr) }
+        HashMap<String, String>(4096).apply { putAll(Fr0.m); putAll(Fr1.m); putAll(Fr2.m); putAll(Fr3.m); putAll(Fr4.m); putAll(Fr5.m); putAll(Fr6.m); putAll(Fr7.m); putAll(Fr8.m); putAll(Fr9.m); putAll(I18nParity2.fr); putAll(I18nFirmware.fr); putAll(I18nV20.fr) }
     }
 }
 

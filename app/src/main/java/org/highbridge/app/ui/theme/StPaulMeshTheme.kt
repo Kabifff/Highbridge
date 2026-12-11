@@ -86,6 +86,24 @@ private val Dark = darkColorScheme(
     surfaceBright = Color(0xFF2C3A2D), surfaceDim = StPaulMeshPalette.NightBg,
 )
 
+/**
+ * Pure black for OLED screens: the night palette with every background and card on true black, so dark pixels
+ * switch off. Cards stay a hair lighter and keep their outlines, so panels still read as panels.
+ */
+private val Oled = Dark.copy(
+    background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceVariant = Color(0xFF0E140F),
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF060906), surfaceContainer = Color(0xFF0A0F0B),
+    surfaceContainerHigh = Color(0xFF101711), surfaceContainerHighest = Color(0xFF162017), surfaceBright = Color(0xFF1D281E),
+    primaryContainer = Color(0xFF16301B), secondaryContainer = Color(0xFF16301B), outline = Color(0xFF34463A), outlineVariant = Color(0xFF243026),
+    inverseSurface = StPaulMeshPalette.NightFg, inverseOnSurface = Color.Black,
+)
+
+/** True while a dark theme (night or pure black) is showing. Read this rather than comparing background colours. */
+val LocalHbDark = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** True while the pure-black (OLED) theme is showing. */
+val LocalHbOled = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** Headings use the site's italic serif (Georgia on the web, the system serif on Android). */
 val DisplayFont = androidx.compose.ui.text.font.FontFamily.Serif
 
@@ -98,16 +116,40 @@ private val HbTypography = androidx.compose.material3.Typography().let { t ->
     )
 }
 
+/**
+ * The Highbridge theme. [oled] swaps the night palette for pure black whenever the theme is dark (it has no effect
+ * in the light theme), for OLED screens.
+ */
 @Composable
-fun StPaulMeshTheme(darkTheme: Boolean = isSystemInDarkTheme(), accent: Accent = Accent.COMO, content: @Composable () -> Unit) {
+fun StPaulMeshTheme(darkTheme: Boolean = isSystemInDarkTheme(), accent: Accent = Accent.COMO, oled: Boolean = false, content: @Composable () -> Unit) {
     // Dynamic (wallpaper) color is deliberately off so the app always looks like stpaulmesh.com; the accent is the user's pick.
-    val base = if (darkTheme) Dark else Light
+    val black = darkTheme && oled
+    val base = hbColorScheme(darkTheme, oled)
     val scheme = if (accent == Accent.COMO) base else base.copy(
         primary = if (darkTheme) accent.dark else accent.light,
-        primaryContainer = if (darkTheme) accent.darkContainer else accent.lightContainer,
-        secondaryContainer = if (darkTheme) accent.darkContainer else accent.lightContainer,
+        // On black, the accent's container is darkened a little more so selected rows don't glow.
+        primaryContainer = if (black) accent.darkContainer.dim() else if (darkTheme) accent.darkContainer else accent.lightContainer,
+        secondaryContainer = if (black) accent.darkContainer.dim() else if (darkTheme) accent.darkContainer else accent.lightContainer,
     )
-    MaterialTheme(colorScheme = scheme, typography = HbTypography, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(LocalHbDark provides darkTheme, LocalHbOled provides black) {
+        MaterialTheme(colorScheme = scheme, typography = HbTypography, content = content)
+    }
+}
+
+/** The colour scheme for a theme choice, before the accent is applied. */
+fun hbColorScheme(darkTheme: Boolean, oled: Boolean) = when {
+    darkTheme && oled -> Oled
+    darkTheme -> Dark
+    else -> Light
+}
+
+private fun Color.dim(f: Float = 0.7f) = Color(red * f, green * f, blue * f, alpha)
+
+/** Background behind full-bleed drawings (the skyline, terminals): night green, pure black, or parchment. */
+val hbCanvasBackground: Color @Composable get() = when {
+    LocalHbOled.current -> Color.Black
+    LocalHbDark.current -> StPaulMeshPalette.NightBg
+    else -> StPaulMeshPalette.Parchment
 }
 
 /** Twelve accent colours, named for Saint Paul. Como green is the stpaulmesh.com default. */
@@ -137,7 +179,7 @@ fun protocolColorOf(name: String): Color = when (name) {
 /** Colour for each protocol, light or dark. */
 @Composable
 fun protocolColor(p: org.highbridge.core.protocol.ProtocolType): Color {
-    val dark = MaterialTheme.colorScheme.background == StPaulMeshPalette.NightBg
+    val dark = LocalHbDark.current
     return when (p) {
         org.highbridge.core.protocol.ProtocolType.MESHTASTIC -> if (dark) StPaulMeshPalette.MeshtasticDark else StPaulMeshPalette.Meshtastic
         org.highbridge.core.protocol.ProtocolType.MESHCORE -> if (dark) StPaulMeshPalette.MeshCoreDark else StPaulMeshPalette.MeshCore

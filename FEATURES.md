@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.19.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.20.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README. Highbridge for the web (stpaulmesh.com/highbridge/web) covers connecting by USB or Bluetooth, chats, nodes and channels in the browser; see the README for what each browser supports.
 
@@ -101,6 +101,39 @@ Found in the official Meshtastic and MeshCore apps and other free apps (December
 | MeshCore contacts export and import (JSON) | ✓ | Same file format as the MeshCore app |
 | Low-battery and node-gone-quiet alerts | ✓ | Automation templates; a node's battery dropping below a level, or a node not heard for a while |
 | French and German | ✓ | Along with English, Spanish and Norwegian |
+
+## Meshtastic firmware 2.8 (alpha) features
+
+What the 2.8.1 to 2.8.3 alpha firmware added for apps, and how Highbridge uses it (0.20.0). The protobufs match the Meshtastic definitions of 10 December 2026.
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| Screen mirroring | ✓ | Android, Windows and Mac: the radio's own screen, live or one picture at a time, with its buttons (arrow keys, Enter and Esc on a computer), touch on touchscreen radios, and typing on keyboard radios; monochrome, colour-tinted and colour screens |
+| WebSocket API (`/api/v1/ws`) | ✓ | Android, Windows and Mac by `ws://` or `wss://`; the web version by `wss://` after accepting the radio's certificate once |
+| Finding Wi-Fi radios (mDNS) | ✓ | Android and Windows/Mac list Meshtastic radios that announce themselves on the network |
+| Mesh beacons | ✓ | Beacons the radio hears are shown with their message; join the channel they offer, or move the radio to their region, preset and slot after a confirmation |
+| Refusals answered with a reason | ✓ | Rate-limited sends, refused admin changes, missing keys and airtime limits are explained in plain words |
+| Keyboard backlight | ✓ | Off, with the screen, or while typing |
+| Bluetooth address and nRF52 bootloader version | ✓ | On the radio's overview, with a note when the bootloader is older than 2.6.0 |
+| Screen description | ✓ | Size and type (OLED, colour, e-ink) on the overview |
+| Range Test module removed from firmware | ✓ | Highbridge's range test sends its own test messages, so it keeps working on 2.8 |
+| Receive amplifier Automatic, transparent mode, signed-packet policy, mesh beacon settings, traffic rules | ✓ | Already in 0.18 and 0.19 |
+| Private waypoints and privacy zones (`local_only`, `inside_position_precision`) | ✗ | In the protobufs, but no firmware acts on them yet; Highbridge won't send them until one does, so a "private" pin can't go out on the air by mistake |
+| Battery voltage curve (`power.ocv`) | ✗ | Same: defined, not yet read by any firmware |
+| TAK GeoChat | ✗ | Highbridge bridges ATAK positions; TAK chat is not carried yet |
+
+## From other free mesh apps (0.20.0)
+
+Compared with twenty of the most-used free Meshtastic and MeshCore apps (December 2026): the official apps, web clients, desktop monitors and dashboards, command-line tools, search-and-rescue and team apps, and coverage mappers. Most of what they offer was already here; these were missing.
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| Pure black (OLED) theme | ✓ | Android, Windows, Mac and web; the Wear OS app is already black |
+| Unread filter in the chat list | ✓ | Android, Windows, Mac and web |
+| Dew point | ✓ | Worked out from any node's temperature and humidity |
+| MGRS and UTM grid references | ✓ | Node pages, the compass and the desktop grid tool, beside the Maidenhead grid square |
+| Wi-Fi radio discovery and WebSocket connections | ✓ | See above |
+| Mesh beacon invitations | ✓ | See above |
 
 ## Still to come
 

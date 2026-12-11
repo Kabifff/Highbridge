@@ -1,0 +1,1 @@
+Pure black (OLED) theme. See and press your Meshtastic radio's own screen from the app (firmware 2.8.3+). Join mesh beacon invitations. Find Wi-Fi radios on your network, or connect by WebSocket. Clear reasons when a radio refuses a message. Keyboard light, Bluetooth address and bootloader version. Unread chats filter, dew point, MGRS and UTM grids.

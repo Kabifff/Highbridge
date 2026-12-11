@@ -100,11 +100,21 @@ private fun EmptyHint(text: String) {
 }
 
 @Composable
-private fun ChatList(list: List<ChatSummary>, open: String?, onOpen: (String?) -> Unit) {
-    if (list.isEmpty()) {
+private fun ChatList(all: List<ChatSummary>, open: String?, onOpen: (String?) -> Unit) {
+    if (all.isEmpty()) {
         EmptyHint("No chats yet. Connect a radio on the Radios page; its channels show up here.")
         return
     }
+    // Only the chats with something new, when you want to catch up.
+    var unreadOnly by remember { mutableStateOf(false) }
+    val unreadChats = all.count { it.unread > 0 }
+    val list = if (unreadOnly) all.filter { it.unread > 0 } else all
+    Column(Modifier.fillMaxSize()) {
+    if (unreadChats > 0 || unreadOnly) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.FilterChip(!unreadOnly, { unreadOnly = false }, { Text("All chats") })
+        androidx.compose.material3.FilterChip(unreadOnly, { unreadOnly = true }, { Text("Unread ($unreadChats)") })
+    }
+    if (unreadOnly && list.isEmpty()) Text("Nothing unread.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
         items(list, key = { it.conv }) { c ->
             val selected = c.conv == open
@@ -130,6 +140,7 @@ private fun ChatList(list: List<ChatSummary>, open: String?, onOpen: (String?) -
                 }
             }
         }
+    }
     }
 }
 

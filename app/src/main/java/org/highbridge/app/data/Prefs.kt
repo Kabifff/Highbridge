@@ -37,6 +37,8 @@ class Prefs(ctx: Context) {
     val pinFailures = state(sp.getInt("pinFails", 0))
     val pinLockedUntil = state(sp.getLong("pinLockUntil", 0L))
     val darkMode = state(sp.getString("dark", "SYSTEM") ?: "SYSTEM")
+    /** Pure black instead of the night greens whenever the dark theme shows, for OLED screens. */
+    val oledBlack = state(sp.getBoolean("oled", false))
     /** Wardriving: share coverage with the stpaulmesh.com map; ping actively; skip a circle around home. */
     val wardriveUpload = state(sp.getBoolean("wdUpload", true))
     val wardrivePing = state(sp.getBoolean("wdPing", true))
@@ -186,6 +188,7 @@ class Prefs(ctx: Context) {
     fun setRnsAuto(v: Boolean) { rnsAuto.value = v; save { putBoolean("rnsAuto", v) } }
     fun setRnsTcpHosts(v: String) { rnsTcpHosts.value = v; save { putString("rnsTcp", v) } }
     fun setDarkMode(v: String) { darkMode.value = v; save { putString("dark", v) } }
+    fun setOledBlack(v: Boolean) { oledBlack.value = v; save { putBoolean("oled", v) } }
     fun setWardriveUpload(v: Boolean) { wardriveUpload.value = v; save { putBoolean("wdUpload", v) } }
     fun setWardrivePing(v: Boolean) { wardrivePing.value = v; save { putBoolean("wdPing", v) } }
     fun setWardriveHome(v: String) { wardriveHome.value = v; save { putString("wdHome", v) } }

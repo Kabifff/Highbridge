@@ -242,6 +242,8 @@ private fun pieceVisible(id: String, target: String?, st: MeshtasticRadio.Settin
     "tz", "settime" -> st.device != null || target != null
     "ringtone" -> !st.excludes(MtSection.ALERTS)
     "canned" -> !st.excludes(MtSection.CANNED)
+    // Mirroring only works over a direct connection, and only on firmware that describes its screen.
+    "mirror" -> target == null && (st.metadata?.display?.width ?: 0) > 0
     else -> true
 }
 
@@ -597,7 +599,14 @@ private fun MtPiece(
                 md?.let { m -> tr("Has") to listOfNotNull("Bluetooth".takeIf { m.hasBluetooth }, "Wi-Fi".takeIf { m.hasWifi }, "Ethernet".takeIf { m.hasEthernet }).joinToString(", ").ifBlank { "—" } },
                 st.owner?.takeIf { it.is_licensed }?.let { tr("Licensed mode") to tr("On") },
                 self?.batteryPct?.let { tr("Battery") to "$it %" },
+                md?.ble_address?.takeIf { it.isNotBlank() }?.let { tr("Bluetooth address") to it },
+                md?.bootloader_version?.takeIf { it > 0 }?.let { tr("Bootloader") to bootloaderText(it) },
+                md?.display?.takeIf { it.width > 0 }?.let { d -> tr("Screen") to "${d.width} × ${d.height} " + tr(screenKind(d.panel_class)) },
             ))
+            md?.bootloader_version?.takeIf { it in 1 until OTAFIX_BOOTLOADER }?.let {
+                Text(tr("This radio's bootloader is older than 2.6.0. Updating it (Firmware updates › nRF52 bootloader) makes firmware updates and factory resets more reliable."),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+            }
             Line {
                 who?.let { w -> OutlinedButton(onClick = { clip.setText(AnnotatedString(w)); notify(tr("Copied"), true) }) { Text(tr("Copy node ID")) } }
                 st.security?.public_key?.takeIf { it.size > 0 }?.let { k ->
@@ -706,6 +715,7 @@ private fun MtPiece(
             }
         }
         "channels" -> ChannelsPiece(mt, target, st, notify, read, busy)
+        "mirror" -> RadioScreenMirrorPanel(mt, notify)
         "maint" -> {
             val name = if (target == null) tr("the radio") else (self?.longName ?: target)
             Line {
@@ -777,4 +787,19 @@ private fun ChannelsPiece(mt: MeshtasticRadio, target: String?, st: MeshtasticRa
         }
     }
     TextButton(onClick = { adv = !adv }) { Text(tr(if (adv) "Fewer options" else "More options")) }
+}
+
+/** nRF52 bootloader versions arrive packed as major << 16 | minor << 8 | patch. */
+internal fun bootloaderText(v: Int): String = "${(v shr 16) and 0xFF}.${(v shr 8) and 0xFF}.${v and 0xFF}"
+
+/** The first Meshtastic nRF52 bootloader release (2.6.0); earlier ones report 0.9.2 like Adafruit's. */
+internal const val OTAFIX_BOOTLOADER = (2 shl 16) or (6 shl 8)
+
+internal fun screenKind(p: org.meshtastic.proto.DisplayInfo.PanelClass): String = when (p) {
+    org.meshtastic.proto.DisplayInfo.PanelClass.OLED -> "OLED"
+    org.meshtastic.proto.DisplayInfo.PanelClass.LCD -> "LCD"
+    org.meshtastic.proto.DisplayInfo.PanelClass.TFT -> "color"
+    org.meshtastic.proto.DisplayInfo.PanelClass.EINK -> "e-ink"
+    org.meshtastic.proto.DisplayInfo.PanelClass.HUB75 -> "LED matrix"
+    else -> ""
 }

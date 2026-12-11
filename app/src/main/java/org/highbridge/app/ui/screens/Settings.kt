@@ -255,9 +255,21 @@ fun SettingsScreen() {
                 Text(tr("Ultra-Low Power also checks MeshCore radios' batteries every 5 minutes instead of every minute. Power plans for the radios themselves are in each radio's settings."),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            card(tr("Appearance"), "theme dark light night accent color colour") {
+            card(tr("Appearance"), "theme dark light night accent color colour oled black amoled") {
                 Text(tr("Appearance"), fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("SYSTEM" to "Match phone", "LIGHT" to "Light", "DARK" to "Fort Road at night").forEach { (k, l) -> FilterChip(dark == k, { p.setDarkMode(k) }, { Text(l) }) } }
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("SYSTEM" to "Match phone", "LIGHT" to "Light", "DARK" to "Fort Road at night").forEach { (k, l) -> FilterChip(dark == k, { p.setDarkMode(k) }, { Text(tr(l)) }) }
+                }
+                val oled by p.oledBlack.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Pure black (OLED)"))
+                        Text(tr("True black backgrounds whenever the dark theme shows. Saves battery on OLED screens and is easier on night vision."),
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(oled, { p.setOledBlack(it) })
+                }
                 // Accent colour: twelve swatches, the selected one ringed.
                 val accent by p.accent.collectAsState()
                 Text(tr("Accent color") + ": " + tr(runCatching { org.highbridge.app.ui.theme.Accent.valueOf(accent) }.getOrDefault(org.highbridge.app.ui.theme.Accent.COMO).label), fontSize = 13.sp)

@@ -103,6 +103,8 @@ fun NodeDetails(hub: Hub, nav: Nav, key: String, onClose: () -> Unit) {
                 positions[key]?.let { pos ->
                     add("Position" to "%.5f, %.5f".format(pos.lat, pos.lon))
                     add("Grid square" to Geo.maidenhead(pos.lat, pos.lon))
+                    Geo.mgrs(pos.lat, pos.lon)?.let { add("MGRS" to it) }
+                    Geo.utm(pos.lat, pos.lon)?.let { add("UTM" to it.toString()) }
                     add("Position from" to ago(pos.timeMs))
                     if (settings.homeLat != null && settings.homeLon != null) {
                         val d = Geo.distanceM(settings.homeLat!!, settings.homeLon!!, pos.lat, pos.lon)

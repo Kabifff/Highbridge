@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,11 +31,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +84,11 @@ fun RadiosScreen(hub: WebHub, go: (Screen) -> Unit) {
                 if (Browser.bluetooth) null else Texts.noBluetooth(), "Connect by Bluetooth", enabled = busy == null) {
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     hub.connectBluetooth().onFailure { hub.toast(it.message ?: "Couldn't connect") }
+                }
+            }
+            WifiCard(enabled = busy == null) { address ->
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    hub.connectWebSocket(address).onFailure { hub.toast(it.message ?: "Couldn't connect") }
                 }
             }
         }
@@ -143,6 +153,30 @@ private fun ConnectCard(icon: ImageVector, title: String, text: String, problem:
             Spacer(Modifier.height(14.dp))
             if (problem == null) Button(onClick = onClick, enabled = enabled) { Text(action) }
             else Text(problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+        }
+    }
+}
+
+/** A Meshtastic radio on Wi-Fi, reached through its WebSocket API (firmware 2.8.3 and later). */
+@Composable
+private fun WifiCard(enabled: Boolean, connect: (String) -> Unit) {
+    var address by remember { mutableStateOf("") }
+    Card(Modifier.widthIn(min = 280.dp, max = 430.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(20.dp).heightIn(min = 170.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Wifi, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Text("Wi-Fi (Meshtastic)", style = MaterialTheme.typography.titleMedium)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("A Meshtastic radio with Wi-Fi on, firmware 2.8.3 or later. The first time, open https://its-address in a new tab and accept its certificate, then come back.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(address, { address = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Radio's IP address or name") },
+                placeholder = { Text("192.168.1.50") })
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = { connect(address) }, enabled = enabled && address.isNotBlank()) { Text("Connect over Wi-Fi") }
         }
     }
 }

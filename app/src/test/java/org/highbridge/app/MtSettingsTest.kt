@@ -200,7 +200,7 @@ class MtSettingsTest {
         assertEquals(placed.size, placed.toSet().size)
         assertEquals(MtSpec.fields.keys, placed.toSet())
         val pieces = MtSpec.parts.flatMap { p -> p.rows.filterIsInstance<MtRow.Piece>().map { it.id } }.toSet()
-        assertEquals(setOf("overview", "fixedpos", "channels", "privkey", "ringtone", "canned", "tz", "settime", "maint"), pieces)
+        assertEquals(setOf("overview", "fixedpos", "channels", "privkey", "ringtone", "canned", "tz", "settime", "maint", "mirror"), pieces)
         MtSpec.fields.values.forEach { f -> f.showIf?.let { assertNotNull("${f.key} depends on ${it.first}", MtSpec.fields[it.first]) } }
     }
 

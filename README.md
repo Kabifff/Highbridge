@@ -47,7 +47,7 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
 ## Features
 
 - **Three protocols in one app**
-  - Meshtastic over Bluetooth LE and USB-C (official protobufs)
+  - Meshtastic over Bluetooth LE, USB-C and Wi-Fi (official protobufs). Wi-Fi radios on your network can be found with one tap, and firmware 2.8.3 and later also connects by WebSocket (`ws://`)
   - MeshCore companion radios over Bluetooth LE and USB-C, including radios running WhisperOS (MeshCore-based firmware): Highbridge finds them by their Whisper- Bluetooth name, labels them, and doesn't offer MeshCore releases as updates for them
   - Reticulum and LXMF (full edition), running the official RNS and LXMF Python packages inside the app (Chaquopy). These are a one-time download (see License)
   - Reticulum can use an RNode over USB-C or Bluetooth, Wi-Fi (AutoInterface) or TCP
@@ -89,6 +89,11 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
 - **Chats your way.** Pin chats to the top, slide a message to the right to reply (Android), give nodes your own names (only on your device), and have channel messages deleted after a day, a week, a month or a year. Direct messages and pinned chats are always kept.
 - **Every sensor.** A node's page shows the newest value of every sensor it reports: air quality, light, wind, rain, soil and water, lightning, power channels and more, from Meshtastic telemetry and MeshCore Cayenne LPP.
 - **Block** anyone from a message's menu; their messages are dropped on every network. Unblock them in Settings.
+- **The radio's own screen in the app.** On Meshtastic firmware 2.8.3 and later, Settings › Meshtastic › Screen shows a live copy of the radio's screen, with its buttons underneath; tap a touchscreen radio's picture to touch it.
+- **Mesh beacons.** When your Meshtastic radio hears a mesh beacon, Highbridge shows its message and what it invites you to: join its channel, and if you choose, move the radio to its region, preset and frequency slot.
+- **Pure black (OLED) theme.** True black backgrounds whenever the dark theme shows (Settings › Appearance), on the phone, the computer apps and the web.
+- **Plain reasons when a radio says no.** Sent too fast, refused for missing admin rights, no key yet for a private message, out of airtime: you're told why, not just shown a red mark.
+- **Unread filter** for chats, **dew point** from any node with temperature and humidity, and **MGRS and UTM** grid references beside the ham grid square.
 - **Packet log and noise floor.** Watch every packet your MeshCore radio hears (type, route, repeaters, signal) and chart its noise floor live.
 - **NomadNet browser.** Reads Micron (`.mu`) pages over Reticulum.
 - **USB-C terminal and flashing**
@@ -112,7 +117,10 @@ See [FEATURES.md](FEATURES.md) for how Highbridge compares with the official Mes
 
 The Windows app shares its radio code with the Android app, so it speaks the same protocols the same way.
 
-- **Connect** Meshtastic and MeshCore radios with USB (it works out which firmware is on the port), Bluetooth (with PIN pairing) or Wi-Fi, several at once
+- **Connect** Meshtastic and MeshCore radios with USB (it works out which firmware is on the port), Bluetooth (with PIN pairing) or Wi-Fi, several at once. **Find Meshtastic radios on this network** lists Wi-Fi radios that announce themselves, and Meshtastic firmware 2.8.3 and later also connects by WebSocket (`ws://` or `wss://`)
+- **The radio's screen** live in Radio settings › Screen (Meshtastic 2.8.3 and later), worked with the on-screen buttons or the arrow keys, Enter and Esc; typing goes to radios with a keyboard
+- **Mesh beacons** your radio hears, with one click to join their channel or move the radio to their mesh
+- **Pure black (OLED)** option in Settings › Look, an **Unread** filter in Chats, reasons shown under a message a radio refused, dew point in readings, and MGRS and UTM grids on node details and in Tools
 - **Chats** for every channel and private chat, with delivery checkmarks, word suggestions and a byte counter
 - **Nodes** list with signal, battery, hops and distance, and a **map** (OpenStreetMap) of every node that shares its position
 - **Bridge** Meshtastic and MeshCore (or either with Reticulum): any channels you pair up, private ones included, and private messages that start with @Name
@@ -150,9 +158,10 @@ The web version runs the same Meshtastic and MeshCore code as the other apps, co
 
 - **Connect** a Meshtastic radio and a MeshCore companion at the same time. On USB it works out which firmware is on the port, as the desktop app does. WhisperOS radios connect like MeshCore companions and show as WhisperOS
 - **Chats** for every channel and private chat, with delivery checkmarks and a byte counter; **Nodes** heard by each radio; **Channels**: join from a meshtastic.org/e/, meshcore:// or Highbridge link, by name (MeshCore #hashtag channels too) or make a private channel with a random key, and copy any channel's link
-- **Join Saint Paul Mesh** in one click, your name on the mesh, light and dark themes, and bug and problem reports sent the same way as the apps (asked once)
+- **Join Saint Paul Mesh** in one click, your name on the mesh, light, dark and pure black (OLED) themes, an Unread filter for chats, and bug and problem reports sent the same way as the apps (asked once)
+- **Wi-Fi** Meshtastic radios on firmware 2.8.3 and later, through their WebSocket API (`wss://`). Because this page is secure, the browser has to trust the radio's own certificate first: open `https://` and the radio's address in a new tab once and accept it
 
-Maps, the bridge, firmware updates, Reticulum, photos and voice stay in the apps for now. Wi-Fi radios can't connect, because browsers don't allow the raw network connections they need. Source and build notes: [web/README.md](web/README.md).
+Maps, the bridge, firmware updates, Reticulum, photos and voice stay in the apps for now. MeshCore Wi-Fi companions can't connect from a browser, because browsers don't allow the raw network connections they need. Source and build notes: [web/README.md](web/README.md).
 
 ## Editions
 

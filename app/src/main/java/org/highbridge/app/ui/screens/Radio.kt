@@ -18,6 +18,7 @@ import android.hardware.usb.UsbManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -120,6 +121,14 @@ fun RadioScreen() {
     LazyColumn(Modifier.fillMaxSize()) {
         item { HbHeader(tr("Radio & region"), radios.values.joinToString(" · ") { it.deviceInfo.value ?: it.protocol.shortTag }.ifBlank { "No radio connected" }) }
         item { RadioBatteries(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
+        // Mesh beacons the Meshtastic radio heard, with what they invite you to.
+        (radios[ProtocolType.MESHTASTIC] as? org.highbridge.protocol.meshtastic.MeshtasticRadio)?.let { mt ->
+            item {
+                Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    org.highbridge.app.ui.BeaconInvitesCard(mt, addChannel = { c -> app.radios.applyChannel(c) }, notify = { text, _ -> ctx.toast(text, long = true) })
+                }
+            }
+        }
         item {
             Column(Modifier.padding(20.dp, 16.dp, 20.dp, 0.dp)) {
                 HbCard {
@@ -454,7 +463,8 @@ fun ConnectScreen() {
                     listOf(ProtocolType.MESHTASTIC, ProtocolType.MESHCORE).forEach { p -> FilterChip(netProto == p, { netProto = p }, { Text(p.shortTag) }) }
                 }
                 OutlinedTextField(host, { host = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("IP address or name")) },
-                    placeholder = { Text(if (netProto == ProtocolType.MESHCORE) "192.168.1.50:5000" else "192.168.1.50 or meshtastic.local") })
+                    placeholder = { Text(if (netProto == ProtocolType.MESHCORE) "192.168.1.50:5000" else "192.168.1.50 or meshtastic.local") },
+                    supportingText = if (netProto == ProtocolType.MESHTASTIC) ({ Text(tr("Firmware 2.8.3 and later also takes a WebSocket address, like ws://192.168.1.50")) }) else null)
                 Button(enabled = host.isNotBlank() && !busyNet, onClick = {
                     busyNet = true
                     scope.launch {
@@ -463,6 +473,35 @@ fun ConnectScreen() {
                         busyNet = false
                     }
                 }) { Text(if (busyNet) "Connecting…" else "Connect") }
+                // Meshtastic radios with Wi-Fi on announce themselves on the network.
+                if (netProto == ProtocolType.MESHTASTIC) {
+                    var looking by remember { mutableStateOf(false) }
+                    var found by remember { mutableStateOf<List<org.highbridge.app.radio.WifiRadioFinder.Found>?>(null) }
+                    OutlinedButton(enabled = !looking, onClick = {
+                        looking = true
+                        scope.launch { found = org.highbridge.app.radio.WifiRadioFinder.find(ctx); looking = false }
+                    }) { Text(tr(if (looking) "Looking…" else "Find radios on this Wi-Fi")) }
+                    found?.let { list ->
+                        if (list.isEmpty()) Text(tr("None answered. The radio needs Wi-Fi on and the same network as this phone; some networks block these announcements."),
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        list.forEach { f ->
+                            Row(Modifier.fillMaxWidth().clickable(enabled = !busyNet) {
+                                busyNet = true
+                                scope.launch {
+                                    app.radios.connectTcp("${f.host}:${f.port}", ProtocolType.MESHTASTIC).onSuccess { ctx.toast(tr("Connected over Wi-Fi")); nav.popBackStack() }
+                                        .onFailure { ctx.toast(long = true, message = "Couldn't connect: ${it.message}") }
+                                    busyNet = false
+                                }
+                            }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(f.shortName ?: f.name, fontWeight = FontWeight.Bold)
+                                    Text(listOfNotNull(f.nodeId, "${f.host}:${f.port}").joinToString(" · "), fontSize = 12.sp)
+                                }
+                                Text(tr("Connect"), color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
             }
         }
         if (org.highbridge.app.rns.ReticulumSupport.AVAILABLE) item { SectionLabel("Reticulum") }
