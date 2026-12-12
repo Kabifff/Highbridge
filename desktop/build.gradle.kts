@@ -56,7 +56,7 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/ui/LocalPrefs.kt", "org/highbridge/app/ui/I18nParity.kt",
             "org/highbridge/app/ui/MessageFormat.kt", "org/highbridge/app/ui/I18nParity2.kt", "org/highbridge/app/ui/I18nFr.kt", "org/highbridge/app/ui/I18nDe.kt",
             "org/highbridge/app/ui/LockdownPanel.kt", "org/highbridge/app/ui/I18nFirmware.kt",
-            "org/highbridge/app/ui/RadioScreenMirror.kt", "org/highbridge/app/ui/BeaconInvites.kt", "org/highbridge/app/ui/I18nV20.kt")
+            "org/highbridge/app/ui/RadioScreenMirror.kt", "org/highbridge/app/ui/BeaconInvites.kt", "org/highbridge/app/ui/I18nV20.kt", "org/highbridge/app/ui/I18nWardrive.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }

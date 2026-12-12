@@ -36,6 +36,16 @@ class WardriveShareTest {
             shareMessage(Wardriver.ShareResult(mapOf(ProtocolType.MESHTASTIC to 5), "MeshCore: timeout")))
     }
 
+    @Test fun yourEndpointToo() {
+        I18n.override = "en"
+        assertEquals("Shared 2 samples with the MeshCore map\nSent 7 samples to your endpoint",
+            shareMessage(Wardriver.ShareResult(mapOf(ProtocolType.MESHCORE to 2), null, forwarded = 7)))
+        assertEquals("Couldn't send to your endpoint: data.example.org answered HTTP 401",
+            shareMessage(Wardriver.ShareResult(emptyMap(), null, forwarded = null, forwardError = "data.example.org answered HTTP 401")))
+        // Keeping coverage on the phone: nothing is said about the stpaulmesh.com map.
+        assertEquals("Nothing new to send.", shareMessage(Wardriver.ShareResult(emptyMap(), null, forwarded = 0, mapOn = false)))
+    }
+
     @Test fun translated() {
         I18n.override = "es"
         assertEquals("Se compartieron 4 muestras con el mapa de MeshCore",

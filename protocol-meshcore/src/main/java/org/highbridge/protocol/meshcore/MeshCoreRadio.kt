@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
@@ -257,7 +258,11 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
                     _events.emit(RadioEvent.Telemetry(protocol, who, System.currentTimeMillis(), voltage = s.battMv / 1000f))
                 }
             }
+            MC.PUSH_CONTROL_DATA -> MC.parseDiscoverReply(f)?.let { _discoverReplies.emit(it) }
             MC.PUSH_TRACE_DATA -> MC.parseTrace(f)?.let { t ->
+                _traceReplies.emit(t)
+                // Wardriving traces are measurements, not routes worth keeping in the route list.
+                if (synchronized(quietTraces) { quietTraces.remove(t.tag) }) return@let
                 val names = t.pathHashes.map { h -> _contacts.value.values.firstOrNull { it.publicKey[0] == h }?.name ?: "%02x".format(h) }
                 _events.emit(RadioEvent.Route(protocol, names.lastOrNull() ?: "?", names, t.snrs))
             }
@@ -461,16 +466,58 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
 
     /**
      * Wardriving ping: "lat, lon" on the #wardriving hashtag channel (the convention MeshCore coverage
-     * maps use), joining that channel in a free slot if needed. Repeats show up as [RadioEvent.RxLog]
-     * events with [wardriveChannelHash].
+     * maps use), joining that channel in a free slot if needed. Repeats show up as [RadioEvent.Repeat]
+     * events for the returned id, and as [RadioEvent.RxLog] events with [wardriveChannelHash].
      */
-    override suspend fun sendWardrivePing(lat: Double, lon: Double): Result<String> = runCatching {
+    override suspend fun sendWardrivePing(lat: Double, lon: Double): Result<String> =
+        sendWardriveText("%.5f, %.5f".format(java.util.Locale.US, lat, lon))
+
+    /** Any text on the #wardriving channel, such as an anonymous ping that carries no position. */
+    suspend fun sendWardriveText(text: String): Result<String> = runCatching {
         val ch = EncryptedChannel.meshCoreHashtag(WARDRIVE_CHANNEL)
         val slot = synchronized(channelInfo) { channelInfo.values.firstOrNull { it.name.equals(WARDRIVE_CHANNEL, true) }?.idx }
             ?: (freeChannelSlot() ?: error("No free channel slot for $WARDRIVE_CHANNEL. Leave a channel first.")).also { s ->
                 applyChannel(ch.copy(slotIndex = s)).getOrThrow()
             }
-        sendText(slot, "%.5f, %.5f".format(java.util.Locale.US, lat, lon), null).getOrThrow()
+        sendText(slot, text, null).getOrThrow()
+    }
+
+    /** Takes the #wardriving channel off the radio again, freeing its slot. True if it was there. */
+    suspend fun removeWardriveChannel(): Result<Boolean> = runCatching {
+        val slot = synchronized(channelInfo) { channelInfo.values.firstOrNull { it.name.equals(WARDRIVE_CHANNEL, true) }?.idx } ?: return@runCatching false
+        removeChannel(slot).getOrThrow(); true
+    }
+
+    private val _discoverReplies = MutableSharedFlow<MC.DiscoverReply>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Answers to [discoverNearby]: repeaters and room servers in direct range (firmware 1.10+ on both ends). */
+    val discoverReplies: SharedFlow<MC.DiscoverReply> = _discoverReplies
+    private val _traceReplies = MutableSharedFlow<MC.Trace>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Every trace answer, matched by [MC.Trace.tag]. */
+    val traceReplies: SharedFlow<MC.Trace> = _traceReplies
+
+    /** Asks repeaters in direct range to answer (zero hops, nothing flooded). Answers come on [discoverReplies]. */
+    suspend fun discoverNearby(tag: Int): Result<Unit> = runCatching {
+        val r = command(MC.discoverRequest(tag))
+        check(r[0].toInt() == MC.RESP_OK) { "This radio can't send discovery requests. It needs MeshCore companion firmware 1.10 or later." }
+        airtime(11)
+    }
+
+    private val quietTraces = HashSet<Int>()
+
+    /**
+     * A zero-hop trace to one repeater by its id ([idHex], 1, 2 or 4 bytes): it answers with how well it heard us,
+     * and we note how well we heard it. Returns the tag the answer on [traceReplies] carries. The answer isn't
+     * added to the route list.
+     */
+    suspend fun traceRepeater(idHex: String): Result<Int> = runCatching {
+        val id = MC.unhex(idHex)
+        val flags = MC.traceFlags(id.size) ?: error("A repeater id for a trace is 1, 2 or 4 bytes (2, 4 or 8 hex digits)")
+        val tag = (kotlin.random.Random.nextInt() and 0x7FFFFFFF).coerceAtLeast(1)
+        synchronized(quietTraces) { if (quietTraces.size > 200) quietTraces.clear(); quietTraces.add(tag) }
+        val r = command(MC.tracePath(tag, id, flags))
+        check(r[0].toInt() == MC.RESP_SENT || r[0].toInt() == MC.RESP_OK) { MC.errorText(r, "Trace") }
+        airtime(12 + id.size)
+        tag
     }
 
     /** The 16-byte secret of the channel in [idx], for sharing; null if the slot is empty. */

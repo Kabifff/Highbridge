@@ -274,7 +274,7 @@ private fun drawCoverage(mv: MapView, samples: List<org.highbridge.app.data.Ward
     samples.take(3000).forEach { s ->
         mv.overlays += Polygon(mv).apply {
             points = Polygon.pointsAsCircle(GeoPoint(s.lat, s.lon), 35.0)
-            val c = coverageColor(s.kind, s.heard, s.snr)
+            val c = coverageColor(s.kind, s.heard, s.snr, org.highbridge.app.pro.WardriveRules.Palette.of(org.highbridge.app.HighbridgeApp.instance.prefs.wdPalette.value))
             fillPaint.color = c; outlinePaint.color = c; outlinePaint.strokeWidth = 1f
             setOnClickListener { _, _, _ -> false }
         }
@@ -282,14 +282,8 @@ private fun drawCoverage(mv: MapView, samples: List<org.highbridge.app.data.Ward
 }
 
 /** Shared with the website legend: same thresholds as stpaulmesh.com. */
-fun coverageColor(kind: Int, heard: Int, snr: Float?): Int = when {
-    kind == 2 || (kind == 1 && heard == 0) -> AColor.argb(170, 120, 120, 120)
-    snr == null -> AColor.argb(190, 46, 160, 67)
-    snr >= 5f -> AColor.argb(190, 46, 160, 67)
-    snr >= 0f -> AColor.argb(190, 160, 190, 40)
-    snr >= -7f -> AColor.argb(190, 230, 150, 30)
-    else -> AColor.argb(190, 200, 50, 40)
-}
+fun coverageColor(kind: Int, heard: Int, snr: Float?, palette: org.highbridge.app.pro.WardriveRules.Palette = org.highbridge.app.pro.WardriveRules.Palette.STANDARD): Int =
+    org.highbridge.app.pro.WardriveRules.color(kind, heard, snr, palette)
 
 private fun applyStyle(mv: MapView, style: String, mbtiles: File?, opacity: Float = 1f) {
     val tag = mv.tag as? String

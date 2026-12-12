@@ -135,6 +135,32 @@ Compared with twenty of the most-used free Meshtastic and MeshCore apps (Decembe
 | Wi-Fi radio discovery and WebSocket connections | ✓ | See above |
 | Mesh beacon invitations | ✓ | See above |
 
+## Wardriving (0.20.0)
+
+Wardriving gained what free wardriving and coverage-mapping apps offer. It records where your radio hears the mesh and where the mesh hears you, and shares it with the stpaulmesh.com coverage map if you choose. It's on Android only, since it needs the phone's GPS on the move.
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| Modes | ✓ | Hybrid (asks nearby repeaters to answer, then pings, in turn), Active (pings), Passive (sends no messages), Trace (one repeater you pick) and Manual (Ping now). Meshtastic has Active, Passive and Manual |
+| Ask repeaters in range to answer | ✓ | MeshCore discovery requests, zero hops, nothing flooded. Each answer gives both directions: how you heard the repeater and how it heard you. Needs MeshCore 1.10 or later on the radio and the repeaters |
+| Trace to one repeater | ✓ | A direct trace by 1-, 2- or 4-byte id, both directions' signal; a missed trace stays on the phone as a grey mark |
+| Repeats checked against your own ping | ✓ | Only repeats of the ping you just sent count, not other traffic on #wardriving |
+| Anonymous pings | ✓ | By default a ping carries only a random tag, so people listening don't learn where you are; your position can be added |
+| Interval and distance | ✓ | Every 15, 30 or 60 seconds (Meshtastic at most once a minute), after moving 25 to 250 m |
+| Smart pinging | ✓ | Holds pings back in 300 m or 100 m squares that already answered within 1 to 90 days, and sends one as soon as you reach a square that hasn't; held-back pings show as yellow rings |
+| Your vehicle's repeater | ✓ | Ignored by its id, so a repeater riding along doesn't make everywhere look covered; signals at −30 dBm or stronger are ignored too |
+| Noise floor | ✓ | Read every 5 seconds (MeshCore), kept with every sample, shown against your quietest readings and graphed per session |
+| Overheard traffic | ✓ | The best copy from each sender, written every 25 m or 30 seconds |
+| Status | ✓ | Counts of pings, overheard, answers and traces, GPS accuracy, height, distance since the last ping, and the three best repeaters last time |
+| Event log | ✓ | Every ping, answer and error with filters and search; copy it, or export the samples as CSV |
+| Sessions | ✓ | Mode, length and counts, a live badge, show any past session on the map, noise floor graph, CSV export |
+| Map | ✓ | Dots or grid squares, opacity, five palettes for colour blindness, lines to repeaters that share their position, and an arrow, car, bike, walker, boat or dog for you |
+| Sounds | ✓ | Ping sent, an answer heard, radio lost (three beeps); off by default |
+| Repeater nicknames | ✓ | Up to 8 characters, shown in the log and the best-heard list |
+| Stops by itself | ✓ | After 30 minutes without moving; takes the #wardriving channel off the radio afterwards |
+| Send to your own endpoint | ✓ | MeshCore samples, 50 at a time, as JSON in the format other wardriving maps accept, with an optional API key; your radio's short id only if you turn it on. Only what you record after setting the address is sent |
+| Home privacy circle | ✓ | Nothing is recorded within 200, 400 or 800 m of home (already there) |
+
 ## Still to come
 
 | Feature | Highbridge | Notes |

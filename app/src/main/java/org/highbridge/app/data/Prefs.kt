@@ -48,6 +48,47 @@ class Prefs(ctx: Context) {
     val wardriveAsked = state(sp.getBoolean("wdAsked", false))
     /** The network (ProtocolType name) of your last wardrive, picked again next time ("" = none yet). */
     val wardriveProto = state(sp.getString("wdProto", "") ?: "")
+    /** Wardriving mode (WardriveRules.Mode name; "" = the network's default), seconds between steps, metres to move first. */
+    val wdMode = state(sp.getString("wdMode", "") ?: "")
+    val wdInterval = state(sp.getInt("wdInterval", 30))
+    val wdMinDist = state(sp.getInt("wdMinDist", 25))
+    /** Smart pinging: hold pings back in squares (wdGrid metres) that already heard the mesh within wdSmartDays. */
+    val wdSmart = state(sp.getBoolean("wdSmart", true))
+    val wdSmartDays = state(sp.getInt("wdSmartDays", 14))
+    val wdGrid = state(sp.getInt("wdGrid", 300))
+    val wdShowHeld = state(sp.getBoolean("wdShowHeld", true))
+    /** Pings carry your position on the air (off = an anonymous tag only). */
+    val wdWithPos = state(sp.getBoolean("wdWithPos", false))
+    /** A repeater riding along in your vehicle (start of its key in hex), and whether to drop signals at −30 dBm or stronger. */
+    val wdCarId = state(sp.getString("wdCarId", "") ?: "")
+    val wdDropStrong = state(sp.getBoolean("wdDropStrong", true))
+    val wdAutoStop = state(sp.getBoolean("wdAutoStop", true))
+    /** Record a discovery request nobody answered as a dead spot. */
+    val wdDiscDrop = state(sp.getBoolean("wdDiscDrop", false))
+    /** Take the #wardriving channel off the radio when a session ends. */
+    val wdRemoveCh = state(sp.getBoolean("wdRemoveCh", true))
+    /** Sounds: master switch, then ping sent, an answer heard, radio lost. */
+    val wdSounds = state(sp.getBoolean("wdSounds", false))
+    val wdSoundPing = state(sp.getBoolean("wdSoundPing", true))
+    val wdSoundReply = state(sp.getBoolean("wdSoundReply", true))
+    val wdSoundLost = state(sp.getBoolean("wdSoundLost", true))
+    /** Coverage colours (WardriveRules.Palette name), opacity in percent, squares instead of dots, the position marker. */
+    val wdPalette = state(sp.getString("wdPalette", "STANDARD") ?: "STANDARD")
+    val wdOpacity = state(sp.getInt("wdOpacity", 70))
+    val wdSquares = state(sp.getBoolean("wdSquares", false))
+    val wdMarker = state(sp.getString("wdMarker", "ARROW") ?: "ARROW")
+    /** Lines from each answer to the repeater that gave it, where the repeater's position is known. */
+    val wdLines = state(sp.getBoolean("wdLines", false))
+    /** Trace mode's repeater (2, 4 or 8 hex digits). */
+    val wdTraceId = state(sp.getString("wdTraceId", "") ?: "")
+    /** Your own nicknames for repeaters: id=name lines. */
+    val wdNicknames = state(sp.getString("wdNick", "") ?: "")
+    /** Also send samples to an address of your choosing, with an optional key and your radio's short id. */
+    val wdFwdUrl = state(sp.getString("wdFwdUrl", "") ?: "")
+    val wdFwdKey = state(sp.getString("wdFwdKey", "") ?: "")
+    val wdFwdContact = state(sp.getBoolean("wdFwdContact", false))
+    /** Your radio uses an external antenna (sent along with forwarded samples). */
+    val wdExtAntenna = state(sp.getBoolean("wdExtAnt", false))
     /** MeshCore region scope applied on every connect ("" = unscoped). */
     val mcRegion = state(sp.getString("mcRegion", "") ?: "")
     /** Per-conversation notifications: "ALL", "MENTIONS" or "NONE", stored as conv=level lines. */
@@ -195,6 +236,34 @@ class Prefs(ctx: Context) {
     fun setWardriveHideM(v: Int) { wardriveHideM.value = v; save { putInt("wdHideM", v) } }
     fun setWardriveAsked(v: Boolean) { wardriveAsked.value = v; save { putBoolean("wdAsked", v) } }
     fun setWardriveProto(v: String) { wardriveProto.value = v; save { putString("wdProto", v) } }
+    fun setWdMode(v: String) { wdMode.value = v; save { putString("wdMode", v) } }
+    fun setWdInterval(v: Int) { wdInterval.value = v; save { putInt("wdInterval", v) } }
+    fun setWdMinDist(v: Int) { wdMinDist.value = v; save { putInt("wdMinDist", v) } }
+    fun setWdSmart(v: Boolean) { wdSmart.value = v; save { putBoolean("wdSmart", v) } }
+    fun setWdSmartDays(v: Int) { wdSmartDays.value = v; save { putInt("wdSmartDays", v) } }
+    fun setWdGrid(v: Int) { wdGrid.value = v; save { putInt("wdGrid", v) } }
+    fun setWdShowHeld(v: Boolean) { wdShowHeld.value = v; save { putBoolean("wdShowHeld", v) } }
+    fun setWdWithPos(v: Boolean) { wdWithPos.value = v; save { putBoolean("wdWithPos", v) } }
+    fun setWdCarId(v: String) { wdCarId.value = v; save { putString("wdCarId", v) } }
+    fun setWdDropStrong(v: Boolean) { wdDropStrong.value = v; save { putBoolean("wdDropStrong", v) } }
+    fun setWdAutoStop(v: Boolean) { wdAutoStop.value = v; save { putBoolean("wdAutoStop", v) } }
+    fun setWdDiscDrop(v: Boolean) { wdDiscDrop.value = v; save { putBoolean("wdDiscDrop", v) } }
+    fun setWdRemoveCh(v: Boolean) { wdRemoveCh.value = v; save { putBoolean("wdRemoveCh", v) } }
+    fun setWdSounds(v: Boolean) { wdSounds.value = v; save { putBoolean("wdSounds", v) } }
+    fun setWdSoundPing(v: Boolean) { wdSoundPing.value = v; save { putBoolean("wdSoundPing", v) } }
+    fun setWdSoundReply(v: Boolean) { wdSoundReply.value = v; save { putBoolean("wdSoundReply", v) } }
+    fun setWdSoundLost(v: Boolean) { wdSoundLost.value = v; save { putBoolean("wdSoundLost", v) } }
+    fun setWdPalette(v: String) { wdPalette.value = v; save { putString("wdPalette", v) } }
+    fun setWdOpacity(v: Int) { wdOpacity.value = v; save { putInt("wdOpacity", v) } }
+    fun setWdSquares(v: Boolean) { wdSquares.value = v; save { putBoolean("wdSquares", v) } }
+    fun setWdMarker(v: String) { wdMarker.value = v; save { putString("wdMarker", v) } }
+    fun setWdLines(v: Boolean) { wdLines.value = v; save { putBoolean("wdLines", v) } }
+    fun setWdTraceId(v: String) { wdTraceId.value = v; save { putString("wdTraceId", v) } }
+    fun setWdNicknames(v: String) { wdNicknames.value = v; save { putString("wdNick", v) } }
+    fun setWdFwdUrl(v: String) { wdFwdUrl.value = v; save { putString("wdFwdUrl", v) } }
+    fun setWdFwdKey(v: String) { wdFwdKey.value = v; save { putString("wdFwdKey", v) } }
+    fun setWdFwdContact(v: Boolean) { wdFwdContact.value = v; save { putBoolean("wdFwdContact", v) } }
+    fun setWdExtAntenna(v: Boolean) { wdExtAntenna.value = v; save { putBoolean("wdExtAnt", v) } }
     fun setMcRegion(v: String) { mcRegion.value = v; save { putString("mcRegion", v) } }
     /** This chat's own level, or null if it follows the default for its kind of chat. */
     fun notifyLevelSet(conv: String): String? = notifyLevels.value.lineSequence().firstOrNull { it.startsWith("$conv=") }?.substringAfter('=')

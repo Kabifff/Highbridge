@@ -94,6 +94,7 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
 - **Pure black (OLED) theme.** True black backgrounds whenever the dark theme shows (Settings › Appearance), on the phone, the computer apps and the web.
 - **Plain reasons when a radio says no.** Sent too fast, refused for missing admin rights, no key yet for a private message, out of airtime: you're told why, not just shown a red mark.
 - **Unread filter** for chats, **dew point** from any node with temperature and humidity, and **MGRS and UTM** grid references beside the ham grid square.
+- **Wardriving** (Android). Map where the mesh reaches as you drive or walk, in five modes: Hybrid, Active, Passive, Trace to one repeater, or Manual. On MeshCore, repeaters in range can answer how well they heard you, and pings are anonymous unless you add your position. Smart pinging skips squares already covered, a repeater riding in your car is ignored, and the noise floor is recorded with every sample. A log, past sessions on the map, CSV export, palettes for colour blindness, sounds, and optional sharing with the stpaulmesh.com map or an endpoint of your own. Nothing is recorded near home if you set a privacy circle.
 - **Packet log and noise floor.** Watch every packet your MeshCore radio hears (type, route, repeaters, signal) and chart its noise floor live.
 - **NomadNet browser.** Reads Micron (`.mu`) pages over Reticulum.
 - **USB-C terminal and flashing**
@@ -240,7 +241,7 @@ that file is ever committed. Without them, release builds are unsigned.
 
 ## Privacy
 
-Highbridge has no accounts, ads, analytics or tracking. It connects to the internet only for features you use, such as map tiles, APRS-IS, firmware checks, link previews you turn on and, on Android, wardriving uploads you turn on. When it crashes, freezes or recovers from an unexpected error, it saves a report on the device and asks before sending it to bugs@stpaulmesh.com (or sends it in the background if you chose "Always send"); reports never hold names, messages, places, keys or addresses. Details are in the [Highbridge privacy policy](https://stpaulmesh.com/highbridge-privacy), which covers both the Android and Windows apps. The web version keeps everything in the browser's own storage and talks only to your radio and, for problem reports you allow, to stpaulmesh.com.
+Highbridge has no accounts, ads, analytics or tracking. It connects to the internet only for features you use, such as map tiles, APRS-IS, firmware checks, link previews you turn on and, on Android, wardriving uploads you turn on (to stpaulmesh.com, or to an address you enter yourself). When it crashes, freezes or recovers from an unexpected error, it saves a report on the device and asks before sending it to bugs@stpaulmesh.com (or sends it in the background if you chose "Always send"); reports never hold names, messages, places, keys or addresses. Details are in the [Highbridge privacy policy](https://stpaulmesh.com/highbridge-privacy), which covers both the Android and Windows apps. The web version keeps everything in the browser's own storage and talks only to your radio and, for problem reports you allow, to stpaulmesh.com.
 
 ## Code signing policy
 
