@@ -99,8 +99,23 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     private val cmdLock = Mutex()
     /** How often to read the battery; longer saves a little power on both ends. */
     @Volatile var batteryPollMs = 60_000L
-    /** Tries a direct message again when no delivery receipt comes back: up to 5 tries on a known path, 3 when it floods. */
+    /** Tries a direct message again when no delivery receipt comes back: up to [directAttempts] tries on a known path, [floodAttempts] when it floods. */
     @Volatile var autoRetry = true
+    /** How many times a direct message is sent on a known path, and when flooding, before it's marked not delivered (1–10). */
+    @Volatile var directAttempts = 5
+    @Volatile var floodAttempts = 3
+    /** Messages whose retries were stopped by hand. */
+    private val stopped = mutableSetOf<String>()
+    private fun isStopped(id: String) = synchronized(stopped) { id in stopped }
+
+    /** Stops trying to deliver a direct message that's still waiting for its receipt. Returns false if it isn't waiting. */
+    fun stopRetrying(id: String): Boolean {
+        val waiting = synchronized(pendingRetries) { id in pendingRetries }
+        if (waiting) synchronized(stopped) { stopped += id }
+        return waiting
+    }
+    /** Direct messages still being tried (their ids). */
+    private val pendingRetries = mutableSetOf<String>()
     /** On the last try, forgets the saved path so the message floods and can find a new route. */
     @Volatile var resetPathOnLastTry = true
     /** Stamps direct messages and commands with the radio's clock instead of this device's. */
@@ -411,7 +426,7 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     }
     private suspend fun waitDelivered(id: String, ms: Long): Boolean {
         val end = System.currentTimeMillis() + ms
-        while (System.currentTimeMillis() < end) { if (id in delivered) return true; delay(250) }
+        while (System.currentTimeMillis() < end) { if (id in delivered) return true; if (isStopped(id)) return false; delay(250) }
         return id in delivered
     }
 
@@ -422,17 +437,25 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     private suspend fun followUp(id: String, nodeId: String, key: ByteArray, text: String, ts: Int, first: ByteArray) {
         var last = first
         val flood = first.size > 1 && first[1].toInt() != 0
-        val tries = if (autoRetry) (if (flood) 3 else 5) else 1
-        for (n in 1 until tries) {
-            if (waitDelivered(id, waitFor(last))) return
-            if (n == tries - 1 && resetPathOnLastTry && !flood) runCatching { command(MC.resetPath(key)) }
-            val r = runCatching { command(MC.sendText(key, text, attempt = n, timestamp = ts)) }.getOrNull() ?: break
-            if (r[0].toInt() != MC.RESP_SENT) break
-            expectAck(r, id); last = r
-            airtime(text.toByteArray().size + 16)
+        val tries = if (autoRetry) (if (flood) floodAttempts else directAttempts).coerceIn(1, 10) else 1
+        synchronized(pendingRetries) { pendingRetries += id }
+        try {
+            for (n in 1 until tries) {
+                if (waitDelivered(id, waitFor(last))) return
+                if (isStopped(id)) break
+                if (n == tries - 1 && resetPathOnLastTry && !flood) runCatching { command(MC.resetPath(key)) }
+                val r = runCatching { command(MC.sendText(key, text, attempt = n, timestamp = ts)) }.getOrNull() ?: break
+                if (r[0].toInt() != MC.RESP_SENT) break
+                expectAck(r, id); last = r
+                airtime(text.toByteArray().size + 16)
+            }
+            if (isStopped(id)) { if (id !in delivered) _events.emit(RadioEvent.Ack(protocol, id, false, "Stopped trying")); return }
+            if (!waitDelivered(id, waitFor(last))) _events.emit(RadioEvent.Ack(protocol, id, false, if (tries > 1) "No delivery receipt after $tries tries" else "No delivery receipt"))
+            if (resetPathOnLastTry && !flood && tries > 1) runCatching { refreshContacts() }
+        } finally {
+            synchronized(pendingRetries) { pendingRetries -= id }
+            synchronized(stopped) { stopped -= id }
         }
-        if (!waitDelivered(id, waitFor(last))) _events.emit(RadioEvent.Ack(protocol, id, false, if (tries > 1) "No delivery receipt after $tries tries" else "No delivery receipt"))
-        if (resetPathOnLastTry && !flood && tries > 1) runCatching { refreshContacts() }
     }
 
     private fun publishNodes() {

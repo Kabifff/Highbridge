@@ -121,6 +121,15 @@ class Prefs(ctx: Context) {
     /** Word suggestions above the message box, learned from your own chats on this phone. */
     val suggestWords = state(sp.getBoolean("suggestWords", true))
     fun setSuggestWords(v: Boolean) { suggestWords.value = v; save { putBoolean("suggestWords", v) } }
+    /** GPS checks only every 5 minutes while the phone stays put, until it moves again. */
+    val gpsRestWhenStill = state(sp.getBoolean("gpsRest", true))
+    fun setGpsRestWhenStill(v: Boolean) { gpsRestWhenStill.value = v; save { putBoolean("gpsRest", v) } }
+    /** Field tools opened lately, newest first (routes, comma-separated). */
+    val recentTools = state(sp.getString("recentTools", "") ?: "")
+    fun setRecentTools(v: String) { recentTools.value = v; save { putString("recentTools", v) } }
+    /** Which chats the chat list shows: "ALL", "UNREAD", "CHANNELS" or "DIRECT". */
+    val chatFilter = state(sp.getString("chatFilter", "ALL") ?: "ALL")
+    fun setChatFilter(v: String) { chatFilter.value = v; save { putString("chatFilter", v) } }
     /** Switch a connected radio to its longest-battery plan when its battery drops to [radioGuardPct]. */
     val radioGuard = state(sp.getBoolean("radioGuard", false))
     val radioGuardPct = state(sp.getInt("radioGuardPct", 25))

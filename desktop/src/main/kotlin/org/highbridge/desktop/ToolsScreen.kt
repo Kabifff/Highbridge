@@ -5,6 +5,7 @@ package org.highbridge.desktop
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,31 +39,51 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** The desktop tools, grouped the same way as the phone's Field tools. */
+internal val DESKTOP_TOOL_GROUPS = listOf(
+    "Safety and messages" to listOf("Automations"),
+    "Maps and navigation" to listOf("GPX tracks", "Geofences", "Weather"),
+    "Coverage and signal" to listOf("Range", "Line of sight", "Airtime", "RF lab"),
+    "Network insight" to listOf("Network map", "Diagnostics", "Packet monitor"),
+    "Ham radio" to listOf("Ham tools", "Morse code", "QSO log"),
+)
+
 @Composable
 fun ToolsScreen(hub: Hub) {
-    var tab by remember { mutableStateOf(0) }
-    val tabs = listOf("Automations", "Range", "Line of sight", "Network map", "Weather", "Ham tools", "Morse code", "Airtime", "GPX tracks", "Geofences", "RF lab", "QSO log", "Diagnostics", "Packet monitor")
+    // One menu down the side, in groups, instead of a row of fourteen tabs.
+    var tool by remember { mutableStateOf(DESKTOP_TOOL_GROUPS.first().second.first()) }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Tools", "Automations, coverage planning, a map of your mesh, and a few radio extras.")
-        ScrollableTabRow(tab, Modifier.padding(horizontal = 16.dp), edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
-            tabs.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
-        }
-        ScrollPage {
-            when (tab) {
-                0 -> AutomationsTool(hub)
-                1 -> RangeTool()
-                2 -> LineOfSightTool(hub)
-                3 -> TopologyTool(hub)
-                4 -> WeatherTool(hub)
-                5 -> HamTools(hub)
-                6 -> MorseTool()
-                7 -> AirtimeTool(hub)
-                8 -> NodeTrackTool(hub)
-                9 -> GeofenceTool(hub)
-                10 -> RfLab()
-                11 -> QsoLogTool(hub)
-                12 -> MeshDiagnosticsTool(hub)
-                else -> PacketMonitorTool(hub)
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.width(230.dp).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, end = 8.dp, bottom = 16.dp)) {
+                DESKTOP_TOOL_GROUPS.forEach { (group, tools) ->
+                    GroupHeading(group)
+                    tools.forEach { t ->
+                        NavigationDrawerItem(label = { Text(t) }, selected = tool == t, onClick = { tool = t },
+                            modifier = Modifier.height(40.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    }
+                }
+            }
+            VerticalDivider()
+            Box(Modifier.weight(1f)) {
+                ScrollPage {
+                    when (tool) {
+                        "Automations" -> AutomationsTool(hub)
+                        "Range" -> RangeTool()
+                        "Line of sight" -> LineOfSightTool(hub)
+                        "Network map" -> TopologyTool(hub)
+                        "Weather" -> WeatherTool(hub)
+                        "Ham tools" -> HamTools(hub)
+                        "Morse code" -> MorseTool()
+                        "Airtime" -> AirtimeTool(hub)
+                        "GPX tracks" -> NodeTrackTool(hub)
+                        "Geofences" -> GeofenceTool(hub)
+                        "RF lab" -> RfLab()
+                        "QSO log" -> QsoLogTool(hub)
+                        "Diagnostics" -> MeshDiagnosticsTool(hub)
+                        else -> PacketMonitorTool(hub)
+                    }
+                }
             }
         }
     }

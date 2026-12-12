@@ -46,7 +46,7 @@ fun SettingsScreen(hub: WebHub) {
 
     PageColumn {
         PageTitle("Settings")
-        SectionCard("Your name on the mesh") {
+        SectionCard("Your name on the mesh", settings.name.ifBlank { "Not set" }) {
             Text("Set on each radio when it connects. Leave it empty to keep the name your radio already has.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
@@ -58,7 +58,7 @@ fun SettingsScreen(hub: WebHub) {
             }) { Text("Save and set on radios") }
         }
 
-        SectionCard("Look") {
+        SectionCard("Look", when (settings.theme) { "light" -> "Light"; "dark" -> "Dark"; else -> "Like this computer" }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("system" to "Like this computer", "light" to "Light", "dark" to "Dark").forEach { (k, label) ->
                     FilterChip(selected = settings.theme == k, onClick = { hub.store.updateSettings { it.copy(theme = k) } }, label = { Text(label) })
@@ -66,7 +66,7 @@ fun SettingsScreen(hub: WebHub) {
             }
         }
 
-        SectionCard("Problem reports") {
+        SectionCard("Problem reports", when (settings.reports) { "always" -> "Send automatically"; "never" -> "Don't send"; else -> "Ask me" } + " · Report a bug") {
             Text("When something goes wrong, Highbridge can send a short report to its developer: the error, the app version and the browser name. Never your messages, names or keys.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
@@ -96,7 +96,7 @@ fun SettingsScreen(hub: WebHub) {
             }
         }
 
-        SectionCard("This browser") {
+        SectionCard("This browser", "Saved messages and the activity log") {
             Text("Messages and settings are saved in this browser only. Clearing them doesn't touch your radios.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
@@ -106,7 +106,7 @@ fun SettingsScreen(hub: WebHub) {
             if (showLog) Text(log.takeLast(60).joinToString("\n").ifBlank { "Nothing yet." }, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
         }
 
-        SectionCard("About") {
+        SectionCard("About", "Highbridge for the web ${BuildInfo.VERSION}") {
             Text("Highbridge for the web ${BuildInfo.VERSION}", style = MaterialTheme.typography.bodyLarge)
             Text("Made in Saint Paul. Free software under the GNU GPL 3.0 or later. Named for Saint Paul's High Bridge, which joins the West 7th neighborhood to the West Side bluffs.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -1,0 +1,1 @@
+Calmer screens: Settings, radio settings and node pages fold to their headings, each saying what's set. Field tools come in six groups with search. New: chat filters and mark unread, MeshCore retry counts and Stop trying, Meshtastic neighbor info, remote favorites, add or replace channel links, hops histogram, air quality index, map filters, GPS that rests while still.

@@ -82,8 +82,10 @@ fun MeshCoreSettingsPanel(
         return
     }
     val anchors = remember { mutableMapOf<String, androidx.compose.foundation.relocation.BringIntoViewRequester>() }
+    val partTitles = remember { mutableMapOf<String, String>() }
     @Composable
     fun part(key: String, title: String, subtitle: String?, content: @Composable () -> Unit) {
+        partTitles[key] = title
         val r = anchors.getOrPut(key) { androidx.compose.foundation.relocation.BringIntoViewRequester() }
         androidx.compose.foundation.layout.Box(Modifier.bringIntoViewRequester(r)) { section(title, subtitle, content) }
     }
@@ -92,13 +94,17 @@ fun MeshCoreSettingsPanel(
     val jumps = listOfNotNull("glance" to "Overview", "you" to "You", "air" to "On the air", "routing" to "Routing", "place" to "Location",
         "contacts" to "Contacts", "share" to "Sharing", "pair" to "Pairing", "clock" to "Clock", "advanced" to "Advanced",
         if (fw >= 14) "cli" to "Command line" else null, "upkeep" to "Restart and reset")
+    // Every part folds away; the overview starts open, and a chip opens its part and scrolls to it.
+    OpenSections.preferOpen(panelKey(tr("Overview")))
     Line(gapDp = 6) {
         jumps.forEach { (k, label) ->
             androidx.compose.material3.AssistChip(onClick = {
+                partTitles[k]?.let { OpenSections.set(panelKey(it), true) }
                 // A tall target makes the scroller line the card's top up with the top of the view.
-                scope.launch { anchors[k]?.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, 1f, 100_000f)) }
+                scope.launch { androidx.compose.runtime.withFrameNanos { }; anchors[k]?.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, 1f, 100_000f)) }
             }, label = { Text(tr(label), fontSize = 12.sp) })
         }
+        ExpandAllButton({ partTitles.values.map { panelKey(it) } })
     }
 
     // ---------------- Overview

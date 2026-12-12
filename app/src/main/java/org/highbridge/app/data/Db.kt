@@ -149,6 +149,9 @@ interface MeshDao {
     @Query("SELECT * FROM messages WHERE protocol = 'MESHCORE' AND emoji = 0 AND mediaType IS NULL AND packetId LIKE 'mc-%' ORDER BY timeMs DESC LIMIT :n")
     suspend fun recentMeshCoreTexts(n: Int): List<MessageEntity>
     @Query("UPDATE messages SET read = 1 WHERE conversation = :c") suspend fun markRead(c: String)
+    /** Marks the newest message someone else sent in a conversation as unread again, so the chat shows as unread. */
+    @Query("UPDATE messages SET read = 0 WHERE rowId = (SELECT rowId FROM messages WHERE conversation = :c AND outgoing = 0 ORDER BY timeMs DESC LIMIT 1)")
+    suspend fun markUnread(c: String)
     @Query("SELECT DISTINCT conversation FROM messages WHERE conversation LIKE '%:ch:%' AND timeMs < :before") suspend fun channelConversationsBefore(before: Long): List<String>
     @Query("DELETE FROM messages WHERE conversation = :c AND timeMs < :before") suspend fun deleteConversationBefore(c: String, before: Long)
     @Query("SELECT COUNT(*) FROM messages WHERE read = 0") fun unreadCount(): Flow<Int>

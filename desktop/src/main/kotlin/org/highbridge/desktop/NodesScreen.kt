@@ -118,6 +118,15 @@ fun NodesScreen(hub: Hub, nav: Nav) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val state = rememberLazyListState()
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = state, contentPadding = PaddingValues(bottom = 20.dp)) {
+                    // How far away the listed nodes are, folded until wanted.
+                    if (query.isBlank() && shown.size >= 2) item(key = "hops") {
+                        Box(Modifier.padding(vertical = 6.dp)) {
+                            val hops = shown.map { it.value.hopsAway.takeIf { h -> h >= 0 } }
+                            SectionCard("Hops from you", foldKey = "nodes:hops", summary = org.highbridge.app.ui.HopHistogram.summary(hops)) {
+                                org.highbridge.app.ui.HopHistogramBars(hops)
+                            }
+                        }
+                    }
                     if (settings.compactNodes) items(shown, key = { it.key }) { (key, n) ->
                         CompactNodeRow(n, key in settings.favorites, nav.node == key) { nav.node = key }
                         HorizontalDivider()
@@ -203,12 +212,15 @@ fun MapScreen(hub: Hub, nav: Nav) {
     val aprs = protocolColor(ProtocolType.APRS); val rns = protocolColor(ProtocolType.RETICULUM)
     val homeColor = androidx.compose.ui.graphics.Color(0xFFF0A030)
     val pinned by org.highbridge.app.ui.MapFocus.point.collectAsState()
-    val markers = remember(positions, nodes, selected, settings.homeLat, settings.homeLon, waypoints, pinned) {
+    var heard by remember { mutableStateOf("ALL") }
+    var kind by remember { mutableStateOf("ALL") }
+    val markers = remember(positions, nodes, selected, settings.homeLat, settings.homeLon, waypoints, pinned, heard, kind) {
         buildList {
             pinned?.let { p -> add(MapMarker("msg-pin", p.lat, p.lon, "📍 " + p.label.ifBlank { "Place" }, androidx.compose.ui.graphics.Color(0xFFB0413E), selected == "msg-pin")) }
             positions.forEach { (key, pos) ->
                 val p = runCatching { ProtocolType.valueOf(key.substringBefore(':')) }.getOrNull() ?: return@forEach
                 val n = nodes[key]
+                if (n != null && !org.highbridge.app.ui.MapNodeFilter.keep(n.hopsAway.takeIf { it >= 0 }, n.longName, heard, kind) && key != selected) return@forEach
                 val color = when (p) { ProtocolType.MESHTASTIC -> mt; ProtocolType.MESHCORE -> mc; ProtocolType.APRS -> aprs; ProtocolType.RETICULUM -> rns }
                 add(MapMarker(key, pos.lat, pos.lon, n?.longName?.ifBlank { null } ?: n?.shortName ?: key.substringAfter(':'), color, key == selected))
             }
@@ -250,6 +262,12 @@ fun MapScreen(hub: Hub, nav: Nav) {
                         finally { opening = false }
                     }
                 }) { Text(if (opening) "Opening…" else if (localMap != null) "Return to online maps" else "Open MBTiles") }
+            }
+            Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
+                Picker("Heard", org.highbridge.app.ui.MapNodeFilter.HEARD.map { (k, l) -> k to tr(l) }, heard) { heard = it }
+            }
+            Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
+                Picker("Kind", org.highbridge.app.ui.MapNodeFilter.KINDS.map { (k, l) -> k to tr(l) }, kind) { kind = it }
             }
             if (radios[ProtocolType.MESHTASTIC] != null) Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
                 TextButton(onClick = { dropPin = true }) { Icon(Icons.Default.AddLocationAlt, null); Spacer(Modifier.width(6.dp)); Text("Share a pin at the center") }

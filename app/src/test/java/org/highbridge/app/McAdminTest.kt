@@ -169,6 +169,21 @@ class McAdminTest {
             check("No retry: one send, then failed", one.await()?.delivered == false && fw.sends.size == 1)
             mc.autoRetry = true
 
+            // A chosen number of tries, and stopping a message that's still being tried.
+            fw.sends.clear(); mc.directAttempts = 2; mc.floodAttempts = 2; fw.ackOnAttempt = -1
+            val two = async { withTimeoutOrNull(10_000) { mc.events.filterIsInstance<RadioEvent.Ack>().first() } }
+            mc.sendText(0, "two tries", peer).getOrThrow()
+            check("Retry: the number of tries set", two.await()?.delivered == false && fw.sends.size == 2)
+            mc.directAttempts = 5; mc.floodAttempts = 3
+            fw.sends.clear(); fw.ackOnAttempt = -1
+            val stopped = async { withTimeoutOrNull(10_000) { mc.events.filterIsInstance<RadioEvent.Ack>().first() } }
+            val id3 = mc.sendText(0, "never mind", peer).getOrThrow()
+            delay(100)
+            check("Stop trying: accepted while waiting for a receipt", mc.stopRetrying(id3))
+            val s3 = stopped.await()
+            check("Stop trying: not delivered, no more tries", s3?.packetId == id3 && s3.delivered == false && s3.reason == "Stopped trying" && fw.sends.size == 1)
+            check("Stop trying: nothing left to stop", !mc.stopRetrying(id3))
+
             // Radio clock: messages use the radio's time when asked.
             fw.sends.clear(); fw.clock = 1_900_000_000L; mc.loadSettings(); mc.useRadioClock = true; mc.autoRetry = false
             mc.sendText(0, "by the radio's clock", peer).getOrThrow(); delay(100)

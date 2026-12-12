@@ -1000,6 +1000,11 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     private var lastSharedAt = 0L
     private var lastShared: Pair<Double, Double>? = null
 
+    /** Satellites and DOP from the phone's GPS, sent along with the positions shared on Meshtastic. */
+    fun onGpsQuality(satsInView: Int?, pdop: Double?, hdop: Double?) {
+        meshtastic?.gpsQuality = org.highbridge.protocol.meshtastic.MeshtasticRadio.GpsQuality(satsInView, pdop, hdop)
+    }
+
     fun onLocation(lat: Double, lon: Double, alt: Double?) {
         myLocation.value = lat to lon
         if (alt != null) myAltitudeM.value = alt

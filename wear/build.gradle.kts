@@ -26,8 +26,8 @@ android {
         minSdk = 30
         targetSdk = 36
         // Wear builds use their own version codes, above the phone's, as Google Play requires for one app ID.
-        versionCode = 1_000_000 + 36
-        versionName = "0.19.0"
+        versionCode = 1_000_000 + 37
+        versionName = "0.20.0"
     }
     signingConfigs {
         if (releaseKeystore != null) create("release") {

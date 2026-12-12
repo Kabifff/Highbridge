@@ -40,6 +40,7 @@ import org.meshtastic.proto.Data
 import org.meshtastic.proto.FromRadio
 import org.meshtastic.proto.Heartbeat
 import org.meshtastic.proto.NodeInfo
+import org.meshtastic.proto.NeighborInfo
 import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.Position
 import org.meshtastic.proto.Waypoint
@@ -255,6 +256,12 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             }
             PortNum.TRACEROUTE_APP -> if (d.request_id != 0) runCatching { RouteDiscovery.ADAPTER.decode(bytes) }.getOrNull()?.let { emitRoute(p.from, it) }
             PortNum.RANGE_TEST_APP -> _events.emit(RadioEvent.RangeTest(protocol, from, bytes.decodeToString(), snr, rssi, System.currentTimeMillis()))
+            PortNum.NEIGHBORINFO_APP -> runCatching { NeighborInfo.ADAPTER.decode(bytes) }.getOrNull()?.let { ni ->
+                // Who this node hears directly, with the signal of each link: broadcast every few hours, or an answer to a request.
+                val reporter = if (ni.node_id != 0) idOf(ni.node_id) else from
+                val list = ni.neighbors.filter { it.node_id != 0 }.map { NeighborLink(idOf(it.node_id), it.snr.takeIf { s -> s != 0f }) }
+                _neighbors.value = _neighbors.value + (reporter to NeighborReport(System.currentTimeMillis(), list, ni.node_broadcast_interval_secs))
+            }
             PortNum.ADMIN_APP -> runCatching { AdminMessage.ADAPTER.decode(bytes) }.getOrNull()?.let { a ->
                 if (a.session_passkey.size > 0) passkeys[p.from] = a.session_passkey
                 if (a.session_passkey.size > 0) passkeyAt[p.from] = System.currentTimeMillis()
@@ -330,10 +337,35 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         sendData(channelIndex, numOf(toNodeId), port, data, wantAck = toNodeId != null)
     }
 
+    /** How good the phone's (or computer's) GPS fix is, sent along with positions so other apps can judge them. */
+    data class GpsQuality(val satsInView: Int? = null, val pdop: Double? = null, val hdop: Double? = null)
+    @Volatile var gpsQuality: GpsQuality? = null
+
     override suspend fun sendPosition(lat: Double, lon: Double, altitudeM: Int?): Result<Unit> = runCatching {
+        val q = gpsQuality
+        // DOP goes on the air in hundredths, as the firmware sends it.
         val pos = Position(latitude_i = (lat * 1e7).toInt(), longitude_i = (lon * 1e7).toInt(), altitude = altitudeM,
-            time = (System.currentTimeMillis() / 1000).toInt())
+            time = (System.currentTimeMillis() / 1000).toInt(), location_source = Position.LocSource.LOC_EXTERNAL,
+            sats_in_view = q?.satsInView?.coerceIn(0, 255) ?: 0,
+            PDOP = q?.pdop?.let { (it * 100).toInt().coerceIn(0, 9999) } ?: 0,
+            HDOP = q?.hdop?.let { (it * 100).toInt().coerceIn(0, 9999) } ?: 0)
         sendData(0, BROADCAST, PortNum.POSITION_APP, pos.encode(), wantAck = false)
+    }
+
+    /** One node another hears directly, and how well (SNR in dB, if it said). */
+    data class NeighborLink(val nodeId: String, val snr: Float?)
+    /** A node's list of the nodes it hears directly, as it last sent it. */
+    data class NeighborReport(val timeMs: Long, val neighbors: List<NeighborLink>, val intervalSecs: Int = 0)
+    private val _neighbors = MutableStateFlow<Map<String, NeighborReport>>(emptyMap())
+    /** Neighbor lists heard on the mesh or asked for, by node id. */
+    val neighbors: StateFlow<Map<String, NeighborReport>> = _neighbors
+
+    /**
+     * Asks a node for the nodes it hears directly. It answers if its neighbor info module is on; firmware 2.5 and later
+     * answer at most every few minutes, and the answer also shows up whenever the node broadcasts it.
+     */
+    suspend fun requestNeighborInfo(nodeId: String): Result<Unit> = runCatching {
+        sendData(0, numOf(nodeId), PortNum.NEIGHBORINFO_APP, NeighborInfo(node_id = myNum).encode(), wantAck = false, wantResponse = true)
     }
 
     override suspend fun requestTraceroute(nodeId: String): Result<Unit> = runCatching {
@@ -688,11 +720,14 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     }
 
     /** Favourite / ignore on the radio itself, so it also affects what the radio shows and relays to you. */
-    suspend fun setFavoriteOnRadio(nodeId: String, favorite: Boolean): Result<Unit> = runCatching {
-        val n = numOf(nodeId); admin(if (favorite) AdminMessage(set_favorite_node = n) else AdminMessage(remove_favorite_node = n))
+    /** [target] is another node to change over the mesh (remote admin), or null for this radio. */
+    suspend fun setFavoriteOnRadio(nodeId: String, favorite: Boolean, target: String? = null): Result<Unit> {
+        val n = numOf(nodeId)
+        return adminTo(if (favorite) AdminMessage(set_favorite_node = n) else AdminMessage(remove_favorite_node = n), target)
     }
-    suspend fun setIgnoredOnRadio(nodeId: String, ignored: Boolean): Result<Unit> = runCatching {
-        val n = numOf(nodeId); admin(if (ignored) AdminMessage(set_ignored_node = n) else AdminMessage(remove_ignored_node = n))
+    suspend fun setIgnoredOnRadio(nodeId: String, ignored: Boolean, target: String? = null): Result<Unit> {
+        val n = numOf(nodeId)
+        return adminTo(if (ignored) AdminMessage(set_ignored_node = n) else AdminMessage(remove_ignored_node = n), target)
     }
     suspend fun shutdown(): Result<Unit> = runCatching { admin(AdminMessage(shutdown_seconds = 2)) }
     /** Reboots an ESP32 radio into its OTA loader, which will only accept an image with this SHA-256. */
