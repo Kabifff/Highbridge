@@ -94,13 +94,26 @@ class MainActivity : ComponentActivity() {
         setContent {
             val dark by app.prefs.darkMode.collectAsState()
             val accent by app.prefs.accent.collectAsState()
-            StPaulMeshTheme(darkTheme = when (dark) { "DARK" -> true; "LIGHT" -> false; else -> isSystemInDarkTheme() },
+            val oled by app.prefs.oledBlack.collectAsState()
+            val darkNow = when (dark) { "DARK" -> true; "LIGHT" -> false; else -> isSystemInDarkTheme() }
+            // Status and navigation bars follow the theme, black ones included.
+            LaunchedEffect(darkNow, oled) { applySystemBars(darkNow, oled) }
+            StPaulMeshTheme(darkTheme = darkNow, oled = oled,
                 accent = runCatching { org.highbridge.app.ui.theme.Accent.valueOf(accent) }.getOrDefault(org.highbridge.app.ui.theme.Accent.COMO)) {
                 var unlocked by remember { mutableStateOf(app.prefs.pinRecord.value == null) }
                 if (!unlocked) LockScreen(onUnlocked = { unlocked = true })
                 else HighbridgeRoot(pendingRoute.value) { pendingRoute.value = null }
             }
         }
+    }
+
+    /** Light or dark status-bar icons to match the theme; the bars themselves stay see-through (edge to edge). */
+    private fun applySystemBars(dark: Boolean, oled: Boolean) {
+        val style = if (dark) androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            else androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        // The window behind the app matches it, so nothing lighter shows during rotations or under a navigation scrim.
+        window.decorView.setBackgroundColor(when { dark && oled -> android.graphics.Color.BLACK; dark -> 0xFF111912.toInt(); else -> 0xFFFDF6EC.toInt() })
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }

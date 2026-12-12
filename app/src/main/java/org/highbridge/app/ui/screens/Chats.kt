@@ -169,13 +169,23 @@ fun ChatsScreen(openDrawer: () -> Unit) {
                 if (radios.isNotEmpty()) TextButton(onClick = { radios.keys.first().let { nav.navigate("chat/${Uri.encode("${it.name}:ch:0")}") } }) { Text(tr("Open the primary channel")) }
             }
         }
+        // Only the chats with something new, when you want to catch up.
+        var unreadOnly by remember { mutableStateOf(false) }
+        val unreadChats = convs.count { it.unread > 0 }
+        if (unreadChats > 0 || unreadOnly) Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.FilterChip(!unreadOnly, { unreadOnly = false }, { Text(tr("All chats")) })
+            androidx.compose.material3.FilterChip(unreadOnly, { unreadOnly = true }, { Text(tr("Unread") + " ($unreadChats)") })
+        }
         Box(Modifier.weight(1f)) {
             LazyColumn {
+                val listed = if (unreadOnly) convs.filter { it.unread > 0 } else convs
                 val byConv = convs.associateBy { it.conversation }
                 val pinnedHere = org.highbridge.app.ui.PinnedChats.order(convs.map { it.conversation } + channelNames.keys, pinned).filter { it in pinned }
-                val (channels, dms) = convs.filterNot { it.conversation in pinned }.partition { it.conversation.split(':')[1] == "ch" }
+                    .filter { !unreadOnly || (byConv[it]?.unread ?: 0) > 0 }
+                val (channels, dms) = listed.filterNot { it.conversation in pinned }.partition { it.conversation.split(':')[1] == "ch" }
                 // Every channel on a connected radio shows here, even before its first message.
-                val quiet = channelNames.keys.filter { k -> k !in pinned && channels.none { it.conversation == k } }.sorted()
+                val quiet = if (unreadOnly) emptyList() else channelNames.keys.filter { k -> k !in pinned && channels.none { it.conversation == k } }.sorted()
+                if (unreadOnly && listed.isEmpty()) item { Text(tr("Nothing unread."), Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (pinnedHere.isNotEmpty()) item { SectionLabel(tr("Pinned")) }
                 items(pinnedHere) { k ->
                     val c = byConv[k]

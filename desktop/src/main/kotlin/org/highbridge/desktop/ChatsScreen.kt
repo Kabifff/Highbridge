@@ -74,8 +74,17 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
                 Text("No chats yet. Connect a radio on the Radios screen and its channels show up here.",
                     Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            // Only the chats with something new, when you want to catch up.
+            var unreadOnly by remember { mutableStateOf(false) }
+            val unreadChats = remember(messages, settings.lastRead, convs) { convs.count { hub.unread(it) > 0 } }
+            if (unreadChats > 0 || unreadOnly) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!unreadOnly, { unreadOnly = false }, { Text("All chats") })
+                FilterChip(unreadOnly, { unreadOnly = true }, { RawText(tr("Unread") + " ($unreadChats)") })
+            }
+            val listed = if (unreadOnly) convs.filter { hub.unread(it) > 0 } else convs
+            if (unreadOnly && listed.isEmpty()) Text("Nothing unread.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(Modifier.fillMaxSize()) {
-                items(convs, key = { it }) { conv ->
+                items(listed, key = { it }) { conv ->
                     val last = messages[conv]?.lastOrNull()
                     val unread = remember(messages, settings.lastRead) { hub.unread(conv) }
                     ChatRow(hub.chatTitle(conv), protoOf(conv), conv.contains(":ch:"), last, unread, conv == nav.chat, conv in settings.pinned) { nav.chat = conv }
@@ -434,6 +443,10 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
                             leadingIcon = { Icon(Icons.Default.Block, null) }, onClick = { menu = false; f() }) }
                     }
                 }
+            }
+            // Why the radio didn't deliver it, when it said.
+            if (mine && m.status == "failed") m.failReason?.let { why ->
+                Text(why, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp).widthIn(max = 420.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
             }
         }
     }

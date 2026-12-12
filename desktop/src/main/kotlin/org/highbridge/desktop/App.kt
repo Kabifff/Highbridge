@@ -110,7 +110,7 @@ fun App(hub: Hub, nav: Nav, onQuit: () -> Unit) {
     val dark = when (settings.theme) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }
     val accent = runCatching { Accent.valueOf(settings.accent) }.getOrDefault(Accent.COMO)
     // A new language redraws everything: every label goes through tr() as it's drawn.
-    key(settings.language) { StPaulMeshTheme(darkTheme = dark, accent = accent) {
+    key(settings.language) { StPaulMeshTheme(darkTheme = dark, accent = accent, oled = settings.oled) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val locked by hub.locked.collectAsState()
             if (locked) { LockScreen(hub); return@Surface }

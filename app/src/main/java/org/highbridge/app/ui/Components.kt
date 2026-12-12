@@ -43,7 +43,7 @@ import org.highbridge.app.ui.theme.StPaulMeshPalette
 import org.highbridge.app.ui.theme.protocolColor
 import org.highbridge.core.protocol.ProtocolType
 
-val isDarkUi: Boolean @Composable get() = MaterialTheme.colorScheme.background == StPaulMeshPalette.NightBg
+val isDarkUi: Boolean @Composable get() = org.highbridge.app.ui.theme.LocalHbDark.current
 
 /** Screen header: italic serif title, subtitle, optional West 7th skyline strip, gold rule. */
 @Composable
@@ -68,7 +68,7 @@ fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = nu
 @Composable
 fun Skyline(modifier: Modifier = Modifier) {
     val dark = isDarkUi
-    Canvas(modifier.background(if (dark) StPaulMeshPalette.NightBg else StPaulMeshPalette.Parchment)) {
+    Canvas(modifier.background(org.highbridge.app.ui.theme.hbCanvasBackground)) {
         val w = size.width; val h = size.height; val sx = w / 390f; val sy = h / 34f
         fun p(x: Float, y: Float) = Offset(x * sx, y * sy)
         val bluff = if (dark) StPaulMeshPalette.NightCard else StPaulMeshPalette.GreenSoft
@@ -89,7 +89,7 @@ fun Skyline(modifier: Modifier = Modifier) {
 @Composable
 fun ProtocolBadge(p: ProtocolType) {
     Box(Modifier.clip(RoundedCornerShape(4.dp)).background(protocolColor(p)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-        Text(p.shortTag, color = if (isDarkUi) StPaulMeshPalette.NightBg else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(p.shortTag, color = if (isDarkUi) MaterialTheme.colorScheme.background else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
 

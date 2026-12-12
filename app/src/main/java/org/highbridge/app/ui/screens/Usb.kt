@@ -142,7 +142,7 @@ private fun TerminalTab() {
     }
 
     Column(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().background(StPaulMeshPalette.NightBg).padding(8.dp), state = list) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().background(if (org.highbridge.app.ui.theme.LocalHbOled.current) androidx.compose.ui.graphics.Color.Black else StPaulMeshPalette.NightBg).padding(8.dp), state = list) {
             items(lines) { Text(it, color = if (it.startsWith(">")) StPaulMeshPalette.NightAmber else StPaulMeshPalette.NightFg, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
         }
         Row(Modifier.padding(8.dp)) {

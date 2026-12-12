@@ -39,3 +39,7 @@ Web Bluetooth (Chromium browsers on Windows, macOS, ChromeOS and Android; on Lin
 have neither. Both APIs need a secure (https) page, and a click to open the browser's device picker. The site must allow
 them in its `Permissions-Policy` header and allow WebAssembly (`'wasm-unsafe-eval'`) in its `Content-Security-Policy`.
 The screens are drawn with WebGL 2, so the browser's hardware acceleration has to be on.
+
+Wi-Fi uses the WebSocket API of Meshtastic firmware 2.8.3 and later (`wss://radio/api/v1/ws`). A secure page may only open
+secure sockets, so the radio's own certificate must be accepted once (open `https://` and the radio's address in a new
+tab), and the site's `Content-Security-Policy` must allow it with `connect-src 'self' wss:` (or a narrower list of hosts).

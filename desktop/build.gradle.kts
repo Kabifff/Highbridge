@@ -14,7 +14,7 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.19.0"
+val appVersion = "0.20.0"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
@@ -26,7 +26,9 @@ val sharedSources by tasks.registering(Sync::class) {
     from("../protocol-meshtastic/src/main/java") {
         include("org/highbridge/protocol/meshtastic/MeshtasticRadio.kt", "org/highbridge/protocol/meshtastic/MeshtasticLinks.kt",
             "org/highbridge/protocol/meshtastic/MqttProxy.kt", "org/highbridge/protocol/meshtastic/ProtoFields.kt",
-            "org/highbridge/protocol/meshtastic/MtSection.kt", "org/highbridge/protocol/meshtastic/TelemetryReadings.kt")
+            "org/highbridge/protocol/meshtastic/MtSection.kt", "org/highbridge/protocol/meshtastic/TelemetryReadings.kt",
+            "org/highbridge/protocol/meshtastic/ScreenMirror.kt", "org/highbridge/protocol/meshtastic/BeaconInvite.kt",
+            "org/highbridge/protocol/meshtastic/RoutingReasons.kt", "org/highbridge/protocol/meshtastic/MeshtasticWebSocketLink.kt")
     }
     from("../protocol-meshcore/src/main/java") { include("org/highbridge/protocol/meshcore/*.kt") }
     from("../protocol-reticulum/src/main/java") { include("org/highbridge/protocol/reticulum/*.kt") }
@@ -53,7 +55,8 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/ui/CrashReports.kt", "org/highbridge/app/ui/CrashReportUi.kt",
             "org/highbridge/app/ui/LocalPrefs.kt", "org/highbridge/app/ui/I18nParity.kt",
             "org/highbridge/app/ui/MessageFormat.kt", "org/highbridge/app/ui/I18nParity2.kt", "org/highbridge/app/ui/I18nFr.kt", "org/highbridge/app/ui/I18nDe.kt",
-            "org/highbridge/app/ui/LockdownPanel.kt", "org/highbridge/app/ui/I18nFirmware.kt")
+            "org/highbridge/app/ui/LockdownPanel.kt", "org/highbridge/app/ui/I18nFirmware.kt",
+            "org/highbridge/app/ui/RadioScreenMirror.kt", "org/highbridge/app/ui/BeaconInvites.kt", "org/highbridge/app/ui/I18nV20.kt", "org/highbridge/app/ui/I18nWardrive.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }

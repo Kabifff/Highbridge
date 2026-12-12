@@ -49,13 +49,15 @@ data class Settings(
     val lastRead: Map<String, Long> = emptyMap(),
     /** Crash and problem reports: "ask", "always" or "never" (asked once, as in the other Highbridge apps). */
     val reports: String = "ask",
+    /** Pure black instead of the night greens whenever the dark theme shows (OLED screens). */
+    val oled: Boolean = false,
 ) {
-    fun toJson(): JSONObject = JSONObject().put("name", name).put("theme", theme).put("reports", reports)
+    fun toJson(): JSONObject = JSONObject().put("name", name).put("theme", theme).put("reports", reports).put("oled", oled)
         .put("lastRead", JSONObject(lastRead))
     companion object {
         fun fromJson(o: JSONObject) = Settings(o.optString("name"), o.optString("theme", "system").ifBlank { "system" },
             o.optJSONObject("lastRead")?.let { r -> r.keySet().associateWith { r.optLong(it) } } ?: emptyMap(),
-            o.optString("reports", "ask").ifBlank { "ask" })
+            o.optString("reports", "ask").ifBlank { "ask" }, o.optBoolean("oled", false))
     }
 }
 

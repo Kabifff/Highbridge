@@ -238,6 +238,7 @@ fun CompassScreen(key: String) {
             Text(Geo.formatDistance(dist!!, metric), style = MaterialTheme.typography.headlineMedium, color = green)
             Text(tr("Bearing %.0f° %s").format(bearing, Geo.compassPoint(bearing.toDouble())))
             if (n?.lat != null && n.lon != null) Text(tr("Grid square") + ": " + Geo.maidenhead(n.lat, n.lon))
+            if (n?.lat != null && n.lon != null) Geo.mgrs(n.lat, n.lon)?.let { Text("MGRS: $it") }
             val myAlt by app.radios.myAltitudeM.collectAsState()
             elevationLine(n?.altM?.toDouble(), myAlt, metric)?.let { Text(it) }
             Text(tr("Hold the phone flat and point the arrow ahead of you."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

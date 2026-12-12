@@ -45,12 +45,14 @@ data class ChatMsg(
     val repeats: String? = null,
     /** Meshtastic: the repeater that passed a received message on (a node id, or the last byte of one in hex). */
     val relay: String? = null,
+    /** Why a sent message wasn't delivered, when the radio said (English; shown translated). */
+    val failReason: String? = null,
 ) {
     fun toJson() = JSONObject().put("id", id).put("conv", conv).put("from", fromId).put("name", fromName).put("text", text)
         .put("t", timeMs).put("mine", mine).put("st", status).put("br", bridged)
         .put("re", replyTo ?: JSONObject.NULL).put("rx", JSONObject(reactions.mapValues { JSONArray(it.value) })).put("img", image ?: JSONObject.NULL)
         .put("hops", hops ?: JSONObject.NULL).put("pb", pathBytes ?: JSONObject.NULL).put("rp", repeats ?: JSONObject.NULL)
-        .put("rl", relay ?: JSONObject.NULL)
+        .put("rl", relay ?: JSONObject.NULL).put("fr", failReason ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(o: JSONObject) = ChatMsg(o.optString("id"), o.optString("conv"), o.optString("from"), o.optString("name"),
@@ -61,7 +63,8 @@ data class ChatMsg(
             hops = if (o.has("hops") && !o.isNull("hops")) o.optInt("hops") else null,
             pathBytes = if (o.has("pb") && !o.isNull("pb")) o.optInt("pb") else null,
             repeats = if (o.has("rp") && !o.isNull("rp")) o.optString("rp").ifBlank { null } else null,
-            relay = if (o.has("rl") && !o.isNull("rl")) o.optString("rl").ifBlank { null } else null)
+            relay = if (o.has("rl") && !o.isNull("rl")) o.optString("rl").ifBlank { null } else null,
+            failReason = if (o.has("fr") && !o.isNull("fr")) o.optString("fr").ifBlank { null } else null)
     }
 }
 
@@ -81,6 +84,8 @@ data class Settings(
     val shortName: String = "",
     /** "system", "light" or "dark". */
     val theme: String = "system",
+    /** Pure black instead of the night greens whenever the dark theme shows (OLED screens). */
+    val oled: Boolean = false,
     val accent: String = "COMO",
     val notify: NotifySettings = NotifySettings(),
     /** Per-chat notification level: ALL, MENTIONS or NONE. */
@@ -175,7 +180,7 @@ data class Settings(
     val mapOpacity: Float = 1f,
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("longName", longName).put("shortName", shortName).put("theme", theme).put("accent", accent)
+        .put("longName", longName).put("shortName", shortName).put("theme", theme).put("oled", oled).put("accent", accent)
         .put("notify", notify.toJson()).put("notifyLevels", JSONObject(notifyLevels)).put("battery", JSONObject(battery)).put("radioGuard", radioGuard).put("radioGuardPct", radioGuardPct).put("powerSaving", powerSaving).put("updates", updates).put("keepInTray", keepInTray)
         .put("suggestions", suggestions).put("aprsCall", aprsCall).put("aprsSymbol", aprsSymbol).put("aprsComment", aprsComment)
         .put("aprsPath", aprsPath).put("aprsIsHost", aprsIsHost).put("aprsRadiusKm", aprsRadiusKm)
@@ -204,7 +209,7 @@ data class Settings(
             val d = Settings()
             return Settings(
                 longName = o.optString("longName", d.longName), shortName = o.optString("shortName", d.shortName),
-                theme = o.optString("theme", d.theme), accent = o.optString("accent", d.accent),
+                theme = o.optString("theme", d.theme), oled = o.optBoolean("oled", d.oled), accent = o.optString("accent", d.accent),
                 notify = NotifySettings.fromJson(o.optString("notify", "")), notifyLevels = o.strMap("notifyLevels"), battery = o.strMap("battery"), radioGuard = o.optBoolean("radioGuard", false), radioGuardPct = o.optInt("radioGuardPct", 25),
                 powerSaving = o.optString("powerSaving", "battery"), updates = o.optString("updates", ""),
                 keepInTray = o.optBoolean("keepInTray", d.keepInTray), suggestions = o.optBoolean("suggestions", d.suggestions),

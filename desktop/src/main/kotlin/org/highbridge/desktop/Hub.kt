@@ -53,6 +53,8 @@ sealed interface LinkSpec {
     val label: String
     data class Usb(val port: String, val protocol: ProtocolType?, override val label: String, val baud: Int = 115_200) : LinkSpec
     data class Tcp(val host: String, val port: Int, val protocol: ProtocolType, override val label: String = "$host:$port") : LinkSpec
+    /** A Meshtastic radio or meshtasticd over its WebSocket API (ws:// or wss://), firmware 2.8.3 and later. */
+    data class WebSocket(val url: String, override val label: String = url.substringAfter("://").substringBefore('/')) : LinkSpec
     data class Ble(val id: String, val protocol: ProtocolType, override val label: String, val pin: String = "") : LinkSpec
     /** An explicitly started local external Reticulum service; credentials are never saved. */
     data class Reticulum(val port: Int, val token: String) : LinkSpec { override val label = "Reticulum (local service)" }
@@ -271,6 +273,12 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                         lastSpecs[spec.protocol] = spec
                         remember(SavedLink("tcp", spec.protocol.name, "${spec.host}:${spec.port}", spec.label))
                     }
+                    is LinkSpec.WebSocket -> {
+                        val link = org.highbridge.protocol.meshtastic.MeshtasticWebSocketLink(spec.url)
+                        attachMeshtastic(link, AutoCloseable { })
+                        lastSpecs[ProtocolType.MESHTASTIC] = spec
+                        remember(SavedLink("ws", ProtocolType.MESHTASTIC.name, spec.url, spec.label))
+                    }
                     is LinkSpec.Ble -> {
                         if (!BleHelper.isSupported) error("Bluetooth requires Windows or macOS")
                         when (spec.protocol) {
@@ -305,6 +313,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         return when (s.kind) {
             "usb" -> LinkSpec.Usb(s.address, p, s.label, s.baud ?: 115_200)
             "tcp" -> s.address.substringBeforeLast(':').let { h -> LinkSpec.Tcp(h, s.address.substringAfterLast(':').toIntOrNull() ?: return null, p, s.label) }
+            "ws" -> LinkSpec.WebSocket(s.address, s.label)
             "ble" -> LinkSpec.Ble(s.address, p, s.label) // Pairing is managed by the operating system; do not store PINs.
             "aprs-is" -> LinkSpec.AprsInternet
             else -> null
@@ -550,7 +559,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         }
         when (e) {
             is RadioEvent.Ack -> store.updateMessages { m ->
-                m.mapValues { (_, list) -> list.map { if (it.mine && it.id == e.packetId) it.copy(status = if (e.delivered) "delivered" else "failed") else it } }
+                m.mapValues { (_, list) -> list.map { if (it.mine && it.id == e.packetId) it.copy(status = if (e.delivered) "delivered" else "failed",
+                    failReason = if (e.delivered || e.protocol != ProtocolType.MESHTASTIC) null else org.highbridge.protocol.meshtastic.RoutingReasons.explain(e.reason)) else it } }
             }
             is RadioEvent.Position -> _positions.update { it + ("${e.protocol.name}:${e.nodeId}" to NodePosition(e.lat, e.lon, e.timeMs)) }
             is RadioEvent.Log -> if (e.line.isNotBlank()) log("${e.protocol.shortTag}: ${e.line.take(300)}")

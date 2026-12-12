@@ -80,6 +80,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                         applyLanguage(v); set { it.copy(language = v) }
                     }
                 }
+                SwitchRow("Pure black (OLED)", "True black backgrounds whenever the dark theme shows. Saves battery on OLED screens and is easier on night vision.", s.oled) { v -> set { it.copy(oled = v) } }
             }
 
             SectionCard("Updates", if (Install.portable) "This is the portable edition: updates replace its App folder and keep your Data folder." else null) {

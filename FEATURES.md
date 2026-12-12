@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.19.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.20.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README. Highbridge for the web (stpaulmesh.com/highbridge/web) covers connecting by USB or Bluetooth, chats, nodes and channels in the browser; see the README for what each browser supports.
 
@@ -101,6 +101,65 @@ Found in the official Meshtastic and MeshCore apps and other free apps (December
 | MeshCore contacts export and import (JSON) | ✓ | Same file format as the MeshCore app |
 | Low-battery and node-gone-quiet alerts | ✓ | Automation templates; a node's battery dropping below a level, or a node not heard for a while |
 | French and German | ✓ | Along with English, Spanish and Norwegian |
+
+## Meshtastic firmware 2.8 (alpha) features
+
+What the 2.8.1 to 2.8.3 alpha firmware added for apps, and how Highbridge uses it (0.20.0). The protobufs match the Meshtastic definitions of 10 December 2026.
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| Screen mirroring | ✓ | Android, Windows and Mac: the radio's own screen, live or one picture at a time, with its buttons (arrow keys, Enter and Esc on a computer), touch on touchscreen radios, and typing on keyboard radios; monochrome, colour-tinted and colour screens |
+| WebSocket API (`/api/v1/ws`) | ✓ | Android, Windows and Mac by `ws://` or `wss://`; the web version by `wss://` after accepting the radio's certificate once |
+| Finding Wi-Fi radios (mDNS) | ✓ | Android and Windows/Mac list Meshtastic radios that announce themselves on the network |
+| Mesh beacons | ✓ | Beacons the radio hears are shown with their message; join the channel they offer, or move the radio to their region, preset and slot after a confirmation |
+| Refusals answered with a reason | ✓ | Rate-limited sends, refused admin changes, missing keys and airtime limits are explained in plain words |
+| Keyboard backlight | ✓ | Off, with the screen, or while typing |
+| Bluetooth address and nRF52 bootloader version | ✓ | On the radio's overview, with a note when the bootloader is older than 2.6.0 |
+| Screen description | ✓ | Size and type (OLED, colour, e-ink) on the overview |
+| Range Test module removed from firmware | ✓ | Highbridge's range test sends its own test messages, so it keeps working on 2.8 |
+| Receive amplifier Automatic, transparent mode, signed-packet policy, mesh beacon settings, traffic rules | ✓ | Already in 0.18 and 0.19 |
+| Private waypoints and privacy zones (`local_only`, `inside_position_precision`) | ✗ | In the protobufs, but no firmware acts on them yet; Highbridge won't send them until one does, so a "private" pin can't go out on the air by mistake |
+| Battery voltage curve (`power.ocv`) | ✗ | Same: defined, not yet read by any firmware |
+| TAK GeoChat | ✗ | Highbridge bridges ATAK positions; TAK chat is not carried yet |
+
+## From other free mesh apps (0.20.0)
+
+Compared with twenty of the most-used free Meshtastic and MeshCore apps (December 2026): the official apps, web clients, desktop monitors and dashboards, command-line tools, search-and-rescue and team apps, and coverage mappers. Most of what they offer was already here; these were missing.
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| Pure black (OLED) theme | ✓ | Android, Windows, Mac and web; the Wear OS app is already black |
+| Unread filter in the chat list | ✓ | Android, Windows, Mac and web |
+| Dew point | ✓ | Worked out from any node's temperature and humidity |
+| MGRS and UTM grid references | ✓ | Node pages, the compass and the desktop grid tool, beside the Maidenhead grid square |
+| Wi-Fi radio discovery and WebSocket connections | ✓ | See above |
+| Mesh beacon invitations | ✓ | See above |
+
+## Wardriving (0.20.0)
+
+Wardriving gained what free wardriving and coverage-mapping apps offer. It records where your radio hears the mesh and where the mesh hears you, and shares it with the stpaulmesh.com coverage map if you choose. It's on Android only, since it needs the phone's GPS on the move.
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| Modes | ✓ | Hybrid (asks nearby repeaters to answer, then pings, in turn), Active (pings), Passive (sends no messages), Trace (one repeater you pick) and Manual (Ping now). Meshtastic has Active, Passive and Manual |
+| Ask repeaters in range to answer | ✓ | MeshCore discovery requests, zero hops, nothing flooded. Each answer gives both directions: how you heard the repeater and how it heard you. Needs MeshCore 1.10 or later on the radio and the repeaters |
+| Trace to one repeater | ✓ | A direct trace by 1-, 2- or 4-byte id, both directions' signal; a missed trace stays on the phone as a grey mark |
+| Repeats checked against your own ping | ✓ | Only repeats of the ping you just sent count, not other traffic on #wardriving |
+| Anonymous pings | ✓ | By default a ping carries only a random tag, so people listening don't learn where you are; your position can be added |
+| Interval and distance | ✓ | Every 15, 30 or 60 seconds (Meshtastic at most once a minute), after moving 25 to 250 m |
+| Smart pinging | ✓ | Holds pings back in 300 m or 100 m squares that already answered within 1 to 90 days, and sends one as soon as you reach a square that hasn't; held-back pings show as yellow rings |
+| Your vehicle's repeater | ✓ | Ignored by its id, so a repeater riding along doesn't make everywhere look covered; signals at −30 dBm or stronger are ignored too |
+| Noise floor | ✓ | Read every 5 seconds (MeshCore), kept with every sample, shown against your quietest readings and graphed per session |
+| Overheard traffic | ✓ | The best copy from each sender, written every 25 m or 30 seconds |
+| Status | ✓ | Counts of pings, overheard, answers and traces, GPS accuracy, height, distance since the last ping, and the three best repeaters last time |
+| Event log | ✓ | Every ping, answer and error with filters and search; copy it, or export the samples as CSV |
+| Sessions | ✓ | Mode, length and counts, a live badge, show any past session on the map, noise floor graph, CSV export |
+| Map | ✓ | Dots or grid squares, opacity, five palettes for colour blindness, lines to repeaters that share their position, and an arrow, car, bike, walker, boat or dog for you |
+| Sounds | ✓ | Ping sent, an answer heard, radio lost (three beeps); off by default |
+| Repeater nicknames | ✓ | Up to 8 characters, shown in the log and the best-heard list |
+| Stops by itself | ✓ | After 30 minutes without moving; takes the #wardriving channel off the radio afterwards |
+| Send to your own endpoint | ✓ | MeshCore samples, 50 at a time, as JSON in the format other wardriving maps accept, with an optional API key; your radio's short id only if you turn it on. Only what you record after setting the address is sent |
+| Home privacy circle | ✓ | Nothing is recorded within 200, 400 or 800 m of home (already there) |
 
 ## Still to come
 

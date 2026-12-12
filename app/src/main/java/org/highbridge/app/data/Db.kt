@@ -88,9 +88,16 @@ data class WardriveSampleEntity(
     val session: Long, val protocol: String, val lat: Double, val lon: Double, val timeMs: Long,
     val kind: Int, val snr: Float?, val rssi: Int?, val heard: Int, val source: String?,
     @ColumnInfo(defaultValue = "0") val uploaded: Boolean = false,
+    /** Since database 6: the radio's noise floor, how well the repeater heard us, extra detail (heard repeats, node type), the mode. */
+    val noise: Int? = null, val remoteSnr: Float? = null, val detail: String? = null, val mode: String? = null,
+    /** Sent to the wardriving endpoint you set up yourself (Wardriving › Also send to). */
+    @ColumnInfo(defaultValue = "0") val forwarded: Boolean = false,
 )
 
-data class WardriveSession(val session: Long, val protocol: String, val samples: Int, val firstMs: Long, val lastMs: Long, val pending: Int)
+data class WardriveSession(val session: Long, val protocol: String, val samples: Int, val firstMs: Long, val lastMs: Long, val pending: Int,
+                           val mode: String? = null, val pings: Int = 0, val disc: Int = 0, val traces: Int = 0, val noiseReadings: Int = 0)
+
+data class WardrivePoint(val lat: Double, val lon: Double)
 
 @Entity(tableName = "telemetry", indices = [Index("nodeKey")])
 data class TelemetryEntity(
@@ -196,14 +203,31 @@ interface MeshDao {
     @Query("SELECT * FROM waypoints WHERE `key` = :key") suspend fun waypointNow(key: String): WaypointEntity?
 
     @Insert suspend fun insertWardrive(s: WardriveSampleEntity): Long
-    @Query("SELECT * FROM wardrive_samples WHERE session = :session ORDER BY timeMs ASC") fun wardriveSession(session: Long): Flow<List<WardriveSampleEntity>>
-    @Query("SELECT * FROM wardrive_samples WHERE protocol = :protocol ORDER BY timeMs DESC LIMIT 5000") fun wardriveAll(protocol: String): Flow<List<WardriveSampleEntity>>
-    @Query("SELECT * FROM wardrive_samples ORDER BY timeMs DESC LIMIT 5000") fun wardriveAllProtocols(): Flow<List<WardriveSampleEntity>>
+    // Kind 7 is a noise floor reading, not coverage: kept out of the maps and counted on its own.
+    @Query("SELECT * FROM wardrive_samples WHERE session = :session AND kind != 7 ORDER BY timeMs ASC") fun wardriveSession(session: Long): Flow<List<WardriveSampleEntity>>
+    @Query("SELECT * FROM wardrive_samples WHERE protocol = :protocol AND kind != 7 ORDER BY timeMs DESC LIMIT 5000") fun wardriveAll(protocol: String): Flow<List<WardriveSampleEntity>>
+    @Query("SELECT * FROM wardrive_samples WHERE kind NOT IN (6, 7) ORDER BY timeMs DESC LIMIT 5000") fun wardriveAllProtocols(): Flow<List<WardriveSampleEntity>>
+    @Query("SELECT * FROM wardrive_samples WHERE session = :session AND noise IS NOT NULL ORDER BY timeMs ASC") suspend fun wardriveNoise(session: Long): List<WardriveSampleEntity>
     @Query("SELECT * FROM wardrive_samples WHERE uploaded = 0 AND protocol = :protocol ORDER BY timeMs ASC LIMIT :n") suspend fun wardrivePending(protocol: String, n: Int): List<WardriveSampleEntity>
     @Query("UPDATE wardrive_samples SET uploaded = 1 WHERE rowId IN (:ids)") suspend fun markUploaded(ids: List<Long>)
     @Query("UPDATE wardrive_samples SET heard = :heard, snr = :snr WHERE rowId = :rowId") suspend fun markPing(rowId: Long, heard: Int, snr: Float?)
-    @Query("""SELECT session, protocol, COUNT(*) AS samples, MIN(timeMs) AS firstMs, MAX(timeMs) AS lastMs,
-              SUM(CASE WHEN uploaded = 0 THEN 1 ELSE 0 END) AS pending FROM wardrive_samples GROUP BY session ORDER BY session DESC""")
+    @Query("UPDATE wardrive_samples SET heard = :heard, snr = :snr, detail = :detail WHERE rowId = :rowId") suspend fun markPingHeard(rowId: Long, heard: Int, snr: Float?, detail: String?)
+    /**
+     * Where the mesh heard you since [since] on [protocol] (a ping repeated, a repeater answering): what smart pinging
+     * counts as already covered. Only overhearing the mesh doesn't count, since pings measure the other direction.
+     */
+    @Query("SELECT lat, lon FROM wardrive_samples WHERE protocol = :protocol AND timeMs >= :since AND (kind IN (3, 4) OR (kind = 1 AND heard > 0))")
+    suspend fun wardriveCovered(protocol: String, since: Long): List<WardrivePoint>
+    @Query("SELECT * FROM wardrive_samples WHERE forwarded = 0 AND protocol = 'MESHCORE' ORDER BY timeMs ASC LIMIT :n") suspend fun wardriveToForward(n: Int): List<WardriveSampleEntity>
+    @Query("UPDATE wardrive_samples SET forwarded = 1 WHERE rowId IN (:ids)") suspend fun markForwarded(ids: List<Long>)
+    /** A new forwarding address starts from now: nothing recorded before it was set goes there. */
+    @Query("UPDATE wardrive_samples SET forwarded = 1") suspend fun markAllForwarded()
+    @Query("SELECT * FROM wardrive_samples WHERE session = :session ORDER BY timeMs ASC") suspend fun wardriveSessionNow(session: Long): List<WardriveSampleEntity>
+    @Query("""SELECT session, protocol, SUM(CASE WHEN kind != 7 THEN 1 ELSE 0 END) AS samples, MIN(timeMs) AS firstMs, MAX(timeMs) AS lastMs,
+              SUM(CASE WHEN uploaded = 0 AND (kind IN (0, 1, 2, 3, 4) OR (kind = 5 AND detail != 'trace')) THEN 1 ELSE 0 END) AS pending, MAX(mode) AS mode,
+              SUM(CASE WHEN kind = 1 THEN 1 ELSE 0 END) AS pings, SUM(CASE WHEN kind = 3 THEN 1 ELSE 0 END) AS disc,
+              SUM(CASE WHEN kind = 4 THEN 1 ELSE 0 END) AS traces, SUM(CASE WHEN kind = 7 THEN 1 ELSE 0 END) AS noiseReadings
+              FROM wardrive_samples GROUP BY session ORDER BY session DESC""")
     fun wardriveSessions(): Flow<List<WardriveSession>>
     @Query("DELETE FROM wardrive_samples WHERE session = :session") suspend fun deleteWardriveSession(session: Long)
 
@@ -218,7 +242,7 @@ interface MeshDao {
 }
 
 @Database(entities = [MessageEntity::class, NodeEntity::class, TelemetryEntity::class, RangeTestEntity::class, TrackPointEntity::class,
-    RouteEntity::class, GeofenceEntity::class, ChannelEntity::class, WaypointEntity::class, WardriveSampleEntity::class], version = 5, exportSchema = true)
+    RouteEntity::class, GeofenceEntity::class, ChannelEntity::class, WaypointEntity::class, WardriveSampleEntity::class], version = 6, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): MeshDao
     companion object {
@@ -259,8 +283,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 5 → 6: wardriving keeps the noise floor, how well a repeater heard us, detail and the mode, and whether a
+         * sample went to an endpoint of your own. Samples from before can't go there.
+         */
+        val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `wardrive_samples` ADD COLUMN `noise` INTEGER")
+                db.execSQL("ALTER TABLE `wardrive_samples` ADD COLUMN `remoteSnr` REAL")
+                db.execSQL("ALTER TABLE `wardrive_samples` ADD COLUMN `detail` TEXT")
+                db.execSQL("ALTER TABLE `wardrive_samples` ADD COLUMN `mode` TEXT")
+                db.execSQL("ALTER TABLE `wardrive_samples` ADD COLUMN `forwarded` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `wardrive_samples` SET `forwarded` = 1")
+            }
+        }
+
         // Never wipe people's messages on an app update: every schema change gets a migration.
         fun build(ctx: Context) = Room.databaseBuilder(ctx, AppDatabase::class.java, NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).fallbackToDestructiveMigrationOnDowngrade().build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).fallbackToDestructiveMigrationOnDowngrade().build()
     }
 }

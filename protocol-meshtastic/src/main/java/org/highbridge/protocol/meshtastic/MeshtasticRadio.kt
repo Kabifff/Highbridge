@@ -128,7 +128,12 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             myNum = it.my_node_num
             _myId.value = idOf(myNum)
         }
-        f.metadata?.let { md -> _device.value = "Meshtastic ${md.firmware_version} · ${md.hw_model.name}"; _settings.value = _settings.value.copy(metadata = md) }
+        f.metadata?.let { md ->
+            _device.value = "Meshtastic ${md.firmware_version} · ${md.hw_model.name}"; _settings.value = _settings.value.copy(metadata = md)
+            _mirrorScreen.value = MirrorScreen.of(md.display)
+        }
+        f.display_palette?.let { mirror.onPalette(it) }
+        f.display_frame?.let { fr -> mirror.onFrame(fr)?.let { _mirrorFrame.value = it } }
         f.node_info?.let { if (it.num == myNum) { ownUser = it.user; _settings.value = _settings.value.copy(owner = it.user) }; upsertNode(it) }
         f.channel?.let { ch ->
             channelSlots[ch.index] = ch
@@ -274,6 +279,11 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
                 if (local) a.get_config_response?.lora?.let { loraConfig = it }
                 if (local) a.get_device_metadata_response?.let { _device.value = "Meshtastic ${it.firmware_version} · ${it.hw_model.name}" }
                 _events.emit(RadioEvent.AdminReply(protocol, from, a.toString().take(400)))
+            }
+            PortNum.MESH_BEACON_APP -> runCatching { org.meshtastic.proto.MeshBeacon.ADAPTER.decode(bytes) }.getOrNull()?.let { b ->
+                val inv = BeaconInvite.of(b, from, nodes[p.from]?.longName ?: from, System.currentTimeMillis()) ?: return@let
+                _beacons.value = (listOf(inv) + _beacons.value.filter { it.key != inv.key }).take(20)
+                _events.emit(RadioEvent.Log(protocol, "Mesh beacon from ${inv.fromName}: ${inv.message.ifBlank { inv.summary() }}"))
             }
             PortNum.PRIVATE_APP -> _incoming.emit(MeshPacket(idOf(p.id), protocol, from, nodes[p.from]?.shortName ?: from.takeLast(4),
                 toId, p.channel, MeshPayload.Binary(PortNum.PRIVATE_APP.value, bytes)))
@@ -499,6 +509,71 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
      * passphrase. [state] is NEEDS_PROVISION, LOCKED, UNLOCKED, UNLOCK_FAILED or DISABLED. Null until the radio reports
      * one, which means this firmware has no lockdown mode.
      */
+    // ---- The radio's own screen, mirrored (firmware 2.8.3 and later) ----
+
+    private val mirror = ScreenMirrorDecoder()
+    private val _mirrorScreen = MutableStateFlow<MirrorScreen?>(null)
+    /** The radio's screen, when its firmware can mirror it; null otherwise. */
+    val mirrorScreen: StateFlow<MirrorScreen?> = _mirrorScreen
+    private val _mirrorFrame = MutableStateFlow<MirrorFrame?>(null)
+    /** The latest complete picture of the radio's screen while mirroring is on. */
+    val mirrorFrame: StateFlow<MirrorFrame?> = _mirrorFrame
+
+    /**
+     * Starts or stops a live copy of the radio's screen. The radio sends a new picture after each change, and stops
+     * when asked or when this connection closes. Only works on the radio this app is connected to.
+     */
+    suspend fun setScreenMirror(on: Boolean): Result<Unit> = runCatching {
+        if (on) mirror.reset() else _mirrorFrame.value = null
+        localAdmin(AdminMessage(set_display_mirror = on))
+    }
+
+    /** Asks for one picture of the radio's screen (best for e-ink screens, which redraw slowly). */
+    suspend fun requestScreenFrame(): Result<Unit> = runCatching { localAdmin(AdminMessage(get_display_frame_request = true)) }
+
+    /** Presses one of the radio's buttons from the app ([ScreenMirrorDecoder.KEY_UP] and so on), or types [kbChar]. */
+    suspend fun pressRadioKey(eventCode: Int, kbChar: Int = 0): Result<Unit> = runCatching {
+        localAdmin(AdminMessage(send_input_event = AdminMessage.InputEvent(event_code = eventCode, kb_char = kbChar)))
+    }
+
+    /** Touches the radio's touchscreen at a point in screen pixels. */
+    suspend fun touchRadioScreen(x: Int, y: Int): Result<Unit> = runCatching {
+        localAdmin(AdminMessage(send_input_event = AdminMessage.InputEvent(touch_x = x, touch_y = y)))
+    }
+
+    /**
+     * An admin request to the connected radio only: no acknowledgement asked for (a key press each time would only add
+     * noise) and no airtime counted, since it never goes on the air.
+     */
+    private suspend fun localAdmin(msg: AdminMessage) {
+        val pkt = MtPacket(to = myNum, id = newPacketId(), want_ack = false, decoded = Data(portnum = PortNum.ADMIN_APP, payload = msg.encode().toByteString()))
+        link.send(ToRadio(packet = pkt).encode())
+    }
+
+    // ---- Mesh beacon invitations heard by the radio ----
+
+    private val _beacons = MutableStateFlow<List<BeaconInvite>>(emptyList())
+    /** Mesh beacons the radio passed on, newest first (needs "Listen for beacons" in the radio's beacon settings). */
+    val beacons: StateFlow<List<BeaconInvite>> = _beacons
+    fun dismissBeacon(key: String) { _beacons.value = _beacons.value.filter { it.key != key } }
+
+    /** True when the radio already uses the region, preset and slot a beacon offers (or the beacon offers none). */
+    fun matchesBeacon(inv: BeaconInvite): Boolean {
+        val l = loraConfig ?: return false
+        return (inv.region == null || l.region.value == inv.region) && (inv.preset == null || (l.use_preset && l.modem_preset.value == inv.preset)) &&
+            (inv.frequencySlot == null || l.channel_num == inv.frequencySlot)
+    }
+
+    /** Moves the radio to the region, preset and slot a beacon offers, keeping every other LoRa setting. The radio restarts. */
+    suspend fun applyBeaconRadio(inv: BeaconInvite): Result<Unit> = runCatching {
+        val base = loraConfig ?: Config.LoRaConfig()
+        val region = inv.region?.let { Config.LoRaConfig.RegionCode.fromValue(it) ?: error("This firmware doesn't know that region") } ?: base.region
+        val preset = inv.preset?.let { Config.LoRaConfig.ModemPreset.fromValue(it) ?: error("This firmware doesn't know that preset") } ?: base.modem_preset
+        val lora = base.copy(region = region, use_preset = true, modem_preset = preset, channel_num = inv.frequencySlot ?: base.channel_num)
+        admin(AdminMessage(set_config = Config(lora = lora)))
+        loraConfig = lora
+    }
+
     data class Lockdown(val state: String, val reason: String = "", val bootsRemaining: Int = 0, val validUntilEpoch: Long = 0, val backoffSeconds: Int = 0)
 
     private val _lockdown = MutableStateFlow<Lockdown?>(null)

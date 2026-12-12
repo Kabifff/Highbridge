@@ -274,12 +274,18 @@ internal fun HamTools(hub: Hub) {
     val settings by hub.store.settings.collectAsState()
     val scope = rememberCoroutineScope()
     HamReferenceTools()
-    SectionCard("Grid square", "Maidenhead locator, used by hams to say roughly where they are.") {
+    SectionCard("Grid square", "Maidenhead locator, used by hams to say roughly where they are, with the MGRS and UTM grids search-and-rescue teams use.") {
         var lat by remember { mutableStateOf(settings.homeLat?.toString() ?: "") }
         var lon by remember { mutableStateOf(settings.homeLon?.toString() ?: "") }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { DField("Latitude", lat) { lat = it }; DField("Longitude", lon) { lon = it } }
         val la = d(lat); val lo = d(lon)
-        if (la != null && lo != null && la in -90.0..90.0 && lo in -180.0..180.0) SelectionContainer { Text(Geo.maidenhead(la, lo, 8), style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Monospace) }
+        if (la != null && lo != null && la in -90.0..90.0 && lo in -180.0..180.0) SelectionContainer {
+            Column {
+                RawText(Geo.maidenhead(la, lo, 8), style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Monospace)
+                Geo.mgrs(la, lo)?.let { RawText("MGRS $it", fontFamily = FontFamily.Monospace) }
+                Geo.utm(la, lo)?.let { RawText("UTM $it", fontFamily = FontFamily.Monospace) }
+            }
+        }
     }
     SectionCard("Call sign lookup", "US call signs from the FCC (callook.info), others from HamDB. Needs the internet.") {
         var call by remember { mutableStateOf("") }

@@ -217,6 +217,7 @@ fun NodeDetailScreen(key: String) {
                 n.hops?.let { Text(if (it <= 0) "Heard directly" else "$it hops away") }
                 if (n.lat != null && n.lon != null) {
                     Text(tr("Position %.5f, %.5f").format(n.lat, n.lon) + " · " + Geo.maidenhead(n.lat, n.lon))
+                    Geo.mgrs(n.lat, n.lon)?.let { Text("MGRS $it", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     me?.let { Text("${Geo.formatDistance(Geo.distanceM(it.first, it.second, n.lat, n.lon), metric)} · ${Geo.compassPoint(Geo.bearingDeg(it.first, it.second, n.lat, n.lon))}") }
                 }
                 n.altM?.let { Text("Altitude ${if (metric) "$it m" else "${(it * 3.281).toInt()} ft"}") }
