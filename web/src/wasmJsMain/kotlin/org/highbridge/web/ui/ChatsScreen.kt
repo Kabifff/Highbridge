@@ -99,23 +99,29 @@ private fun EmptyHint(text: String) {
     }
 }
 
+/** All chats, only unread ones, only channels or only private chats. */
+private val chatFilter = androidx.compose.runtime.mutableStateOf("ALL")
+
 @Composable
 private fun ChatList(all: List<ChatSummary>, open: String?, onOpen: (String?) -> Unit) {
     if (all.isEmpty()) {
         EmptyHint("No chats yet. Connect a radio on the Radios page; its channels show up here.")
         return
     }
-    // Only the chats with something new, when you want to catch up.
-    var unreadOnly by remember { mutableStateOf(false) }
-    val unreadChats = all.count { it.unread > 0 }
-    val list = if (unreadOnly) all.filter { it.unread > 0 } else all
-    Column(Modifier.fillMaxSize()) {
-    if (unreadChats > 0 || unreadOnly) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.FilterChip(!unreadOnly, { unreadOnly = false }, { Text("All chats") })
-        androidx.compose.material3.FilterChip(unreadOnly, { unreadOnly = true }, { Text("Unread ($unreadChats)") })
-    }
-    if (unreadOnly && list.isEmpty()) Text("Nothing unread.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var filter by chatFilter
+    val list = all.filter { c -> when (filter) { "UNREAD" -> c.unread > 0; "CHANNELS" -> c.isChannel; "DIRECT" -> !c.isChannel; else -> true } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+        item(key = "filters") {
+            val unread = all.sumOf { it.unread }
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("ALL" to "All", "UNREAD" to "Unread" + if (unread > 0) " ($unread)" else "", "CHANNELS" to "Channels", "DIRECT" to "Direct").forEach { (k, label) ->
+                    androidx.compose.material3.FilterChip(filter == k, { filter = k }, { Text(label) })
+                }
+            }
+        }
+        if (list.isEmpty()) item(key = "none") {
+            Text(if (filter == "UNREAD") "Nothing unread." else "No chats here yet.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         items(list, key = { it.conv }) { c ->
             val selected = c.conv == open
             Row(Modifier.fillMaxWidth().clickable { onOpen(c.conv) }
@@ -140,7 +146,6 @@ private fun ChatList(all: List<ChatSummary>, open: String?, onOpen: (String?) ->
                 }
             }
         }
-    }
     }
 }
 

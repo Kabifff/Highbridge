@@ -47,9 +47,12 @@ import java.time.format.DateTimeFormatter
 private val TIME = DateTimeFormatter.ofPattern("h:mm a")
 private val DAY_TIME = DateTimeFormatter.ofPattern("MMM d, h:mm a")
 
-private fun stamp(ms: Long): String {
+private val FULL = DateTimeFormatter.ofPattern("EEE MMM d yyyy, h:mm:ss a")
+
+/** A message's time: just the time today, the day and time before; or always the full date with [full] (a chat option). */
+private fun stamp(ms: Long, full: Boolean = false): String {
     val t = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
-    return if (t.toLocalDate() == LocalDate.now()) TIME.format(t) else DAY_TIME.format(t)
+    return if (full) FULL.format(t) else if (t.toLocalDate() == LocalDate.now()) TIME.format(t) else DAY_TIME.format(t)
 }
 
 private fun protoOf(conv: String) = runCatching { ProtocolType.valueOf(conv.substringBefore(':')) }.getOrNull()
@@ -74,20 +77,33 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
                 Text("No chats yet. Connect a radio on the Radios screen and its channels show up here.",
                     Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            // Only the chats with something new, when you want to catch up.
-            var unreadOnly by remember { mutableStateOf(false) }
-            val unreadChats = remember(messages, settings.lastRead, convs) { convs.count { hub.unread(it) > 0 } }
-            if (unreadChats > 0 || unreadOnly) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!unreadOnly, { unreadOnly = false }, { Text("All chats") })
-                FilterChip(unreadOnly, { unreadOnly = true }, { RawText(tr("Unread") + " ($unreadChats)") })
+            // All chats, only unread ones, only channels or only private chats.
+            var filter by remember { mutableStateOf("ALL") }
+            if (convs.isNotEmpty()) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val unreadTotal = remember(messages, settings.lastRead) { convs.sumOf { hub.unread(it) } }
+                listOf("ALL" to tr("All"), "UNREAD" to tr("Unread") + (if (unreadTotal > 0) " ($unreadTotal)" else ""), "CHANNELS" to tr("Channels"), "DIRECT" to tr("Direct")).forEach { (k, label) ->
+                    FilterChip(filter == k, { filter = k }, { RawText(label, fontSize = 12.sp) })
+                }
             }
-            val listed = if (unreadOnly) convs.filter { hub.unread(it) > 0 } else convs
-            if (unreadOnly && listed.isEmpty()) Text("Nothing unread.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val shown = remember(convs, filter, messages, settings.lastRead) { convs.filter { org.highbridge.app.ui.ChatFilter.keep(filter, it, hub.unread(it)) } }
+            if (convs.isNotEmpty() && shown.isEmpty()) Text(if (filter == "UNREAD") "Nothing unread." else "No chats here yet.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(Modifier.fillMaxSize()) {
-                items(listed, key = { it }) { conv ->
+                items(shown, key = { it }) { conv ->
                     val last = messages[conv]?.lastOrNull()
                     val unread = remember(messages, settings.lastRead) { hub.unread(conv) }
-                    ChatRow(hub.chatTitle(conv), protoOf(conv), conv.contains(":ch:"), last, unread, conv == nav.chat, conv in settings.pinned) { nav.chat = conv }
+                    // Right-click for the same choices as a long press on a phone.
+                    androidx.compose.foundation.ContextMenuArea(items = {
+                        listOfNotNull(
+                            androidx.compose.foundation.ContextMenuItem(tr(if (conv in settings.pinned) "Unpin" else "Pin to top")) {
+                                hub.store.updateSettings { it.copy(pinned = org.highbridge.app.ui.PinnedChats.toggle(it.pinned, conv)) }
+                            },
+                            if (last != null) androidx.compose.foundation.ContextMenuItem(tr(if (unread > 0) "Mark as read" else "Mark as unread")) {
+                                if (unread > 0) hub.markRead(conv) else { hub.markUnread(conv); if (nav.chat == conv) nav.chat = null }
+                            } else null,
+                        )
+                    }) {
+                        ChatRow(hub.chatTitle(conv), protoOf(conv), conv.contains(":ch:"), last, unread, conv == nav.chat, conv in settings.pinned) { nav.chat = conv }
+                    }
                 }
             }
         }
@@ -284,6 +300,12 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
                             onResend = { scope.launch { error = hub.resend(conv, m.id) } },
                             onDelete = { hub.deleteMessage(conv, m.id) },
                             onBlock = if (!m.mine && m.fromId.isNotBlank() && p != null) ({ hub.block(p, m.fromId); error = tr("Blocked. Unblock in Settings › Blocked senders.") }) else null,
+                            // MeshCore keeps trying a direct message until a receipt comes back; this stops it early.
+                            onStopTrying = if (m.mine && m.status in setOf("sending", "sent") && p == ProtocolType.MESHCORE && !conv.contains(":ch:")) ({
+                                val ok = (hub.radio(ProtocolType.MESHCORE) as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.stopRetrying(m.id) == true
+                                error = tr(if (ok) "Stopped trying to deliver it" else "It isn't being tried any more")
+                            }) else null,
+                            fullTime = opts.fullTimestamps,
                             inside = { if (m.image == null) org.highbridge.app.ui.MessagePreviews(m.text, settings.linkPreviews,
                                 settings.homeLat?.let { la -> settings.homeLon?.let { lo -> la to lo } }, java.util.Locale.getDefault().country !in setOf("US", "LR", "MM"),
                                 onShowOnMap = { la, lo -> onShowOnMap(la, lo, m.fromName.substringBefore(" · ")) },
@@ -376,7 +398,8 @@ private val REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 @Composable
 private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boolean, route: String? = null, quickEmoji: List<String>, onReply: () -> Unit, onReact: (String) -> Unit,
                    onMoreEmoji: () -> Unit, onMention: (() -> Unit)?, onTraceroute: (() -> Unit)?, onResend: () -> Unit, onDelete: () -> Unit,
-                   onBlock: (() -> Unit)? = null, inside: @Composable () -> Unit = {}, below: @Composable () -> Unit = {}) {
+                   onBlock: (() -> Unit)? = null, onStopTrying: (() -> Unit)? = null, fullTime: Boolean = false,
+                   inside: @Composable () -> Unit = {}, below: @Composable () -> Unit = {}) {
     val mine = m.mine
     var menu by remember { mutableStateOf(false) }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -411,7 +434,7 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
                 }
             }
             Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stamp(m.timeMs), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                RawText(stamp(m.timeMs, fullTime), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 route?.let { RawText("  ·  $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (mine) {
                     Spacer(Modifier.width(4.dp))
@@ -438,6 +461,7 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
                         onTraceroute?.let { f -> DropdownMenuItem(text = { RawText(tr("Traceroute to") + " " + m.fromName.substringBefore(" · ")) }, leadingIcon = { Icon(Icons.Default.Route, null) }, onClick = { menu = false; f() }) }
                         DropdownMenuItem(text = { Text("Copy text") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
                             onClick = { menu = false; clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)) })
+                        onStopTrying?.let { f -> DropdownMenuItem(text = { Text("Stop trying") }, leadingIcon = { Icon(Icons.Default.Cancel, null) }, onClick = { menu = false; f() }) }
                         DropdownMenuItem(text = { Text("Delete from this computer") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = { menu = false; onDelete() })
                         onBlock?.let { f -> DropdownMenuItem(text = { RawText(tr("Block") + " " + m.fromName.substringBefore(" · "), color = MaterialTheme.colorScheme.error) },
                             leadingIcon = { Icon(Icons.Default.Block, null) }, onClick = { menu = false; f() }) }

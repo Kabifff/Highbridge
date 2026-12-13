@@ -3,7 +3,7 @@
 package org.highbridge.app.ui
 
 /**
- * Spanish, Norwegian, French and German for 0.20.0: the pure-black theme, Meshtastic firmware 2.8 features (the radio's
+ * Spanish, Norwegian, French and German for 0.21.0: the pure-black theme, Meshtastic firmware 2.8 features (the radio's
  * screen, the WebSocket API, Wi-Fi radio discovery, mesh beacons, refusal reasons, keyboard light) and features found
  * in other mesh apps (unread filter, dew point, MGRS). Shared with the desktop app.
  */

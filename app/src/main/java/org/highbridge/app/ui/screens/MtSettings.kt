@@ -88,13 +88,7 @@ fun MeshtasticSettingsScreen(target: String? = null) {
             MeshtasticSettingsPanel(
                 mt, target,
                 section = { title, subtitle, content ->
-                    SectionLabel(title)
-                    HbCard(Modifier.padding(16.dp, 4.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            content()
-                        }
-                    }
+                    org.highbridge.app.ui.HbFoldCard(title, subtitle, key = org.highbridge.app.ui.panelKey(title), modifier = Modifier.padding(16.dp, 4.dp)) { content() }
                 },
                 notify = { text, ok -> ctx.toast(text, long = !ok) },
                 myLocation = { app.radios.myLocation.value },

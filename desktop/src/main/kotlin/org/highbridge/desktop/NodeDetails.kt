@@ -3,6 +3,7 @@
 package org.highbridge.desktop
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -69,7 +70,8 @@ fun NodeDetails(hub: Hub, nav: Nav, key: String, onClose: () -> Unit) {
         }
         if (results.isNotEmpty()) ResultLines(results)
 
-        if (radio?.myNodeId?.value != id) SectionCard("Your name for this node", "Only on this computer. The node keeps its own name on the mesh.") {
+        if (radio?.myNodeId?.value != id) SectionCard("Your name for this node", "Only on this computer. The node keeps its own name on the mesh.", foldKey = "node:name",
+            summary = settings.nicknames[key] ?: tr("Only on this computer. The node keeps its own name on the mesh.")) {
             val current = settings.nicknames[key]
             var nick by remember(key, current) { mutableStateOf(current.orEmpty()) }
             if (current != null) hub.ownName(key)?.takeIf { it.isNotBlank() }?.let { RawText(tr("Its own name: %s").format(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -121,7 +123,15 @@ fun NodeDetails(hub: Hub, nav: Nav, key: String, onClose: () -> Unit) {
 
         // Telemetry
         val readings = telemetry[key].orEmpty()
-        SectionCard("Telemetry", if (readings.isEmpty()) "Readings appear here as the node sends them." else "${readings.size} readings this session") {
+        val aqi = remember(readings) { org.highbridge.app.ui.Aqi.of(hub.latestReadings(key)) }
+        SectionCard("Telemetry", if (readings.isEmpty()) "Readings appear here as the node sends them." else "${readings.size} readings this session", foldKey = "node:telemetry",
+            summary = aqi?.let { org.highbridge.app.ui.Aqi.line(it) } ?: if (readings.isEmpty()) tr("Readings appear here as the node sends them.") else tr("%d readings this session").format(readings.size)) {
+            aqi?.let { q ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(14.dp).background(org.highbridge.app.ui.Aqi.color(q.value), androidx.compose.foundation.shape.CircleShape))
+                    RawText(org.highbridge.app.ui.Aqi.line(q), fontWeight = FontWeight.SemiBold)
+                }
+            }
             readings.lastOrNull()?.let { t ->
                 val bits = listOfNotNull(t.batteryPct?.let { "battery ${if (it > 100) "plugged in" else "$it%"}" }, t.voltage?.let { "%.2f V".format(it) },
                     t.channelUtil?.let { "channel use %.1f%%".format(it) }, t.airUtilTx?.let { "airtime %.1f%%".format(it) },
@@ -138,13 +148,16 @@ fun NodeDetails(hub: Hub, nav: Nav, key: String, onClose: () -> Unit) {
             Spark("Battery %", readings.mapNotNull { r -> r.batteryPct?.takeIf { it in 0..100 }?.toFloat() }, Color(0xFF2E7D32))
             Spark("Temperature °C", readings.mapNotNull { it.temperatureC }, Color(0xFFD84315))
             Spark("Channel use %", readings.mapNotNull { it.channelUtil }, Color(0xFF1565C0))
+            Spark("Voltage", readings.mapNotNull { it.voltage }, Color(0xFF6A1B9A), floor = 3f)
             if (radio is MeshCoreRadio) OutlinedButton(onClick = { run("Telemetry requested") { radio.requestTelemetry(id) } }) { Text("Ask for telemetry") }
         }
 
         // Route
-        routes[key]?.let { r -> SectionCard("Route", "The latest traceroute") { RouteText(r, nodes) } }
+        routes[key]?.let { r -> SectionCard("Route", "The latest traceroute", foldKey = "node:route") { RouteText(r, nodes) } }
 
-        if (radio is MeshtasticRadio) SectionCard("Meshtastic") {
+        if (radio is MeshtasticRadio) NeighborsCard(radio, id, nodes)
+
+        if (radio is MeshtasticRadio) SectionCard("Meshtastic", foldKey = "node:mt", summary = tr("Ignore, stop ignoring, remote admin")) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { run("Ignored on the radio") { radio.setIgnoredOnRadio(id, true) } }) { Text("Ignore") }
                 OutlinedButton(onClick = { run("No longer ignored") { radio.setIgnoredOnRadio(id, false) } }) { Text("Stop ignoring") }
@@ -169,13 +182,34 @@ private fun RouteText(r: RadioEvent.Route, nodes: Map<String, org.highbridge.cor
 }
 
 /** A tiny line chart of recent values. */
+/** The nodes a Meshtastic node hears directly (its neighbor info), with a button to ask for the list. */
 @Composable
-fun Spark(label: String, values: List<Float>, color: Color) {
+private fun NeighborsCard(mt: MeshtasticRadio, id: String, nodes: Map<String, org.highbridge.core.protocol.MeshNode>) {
+    val scope = rememberCoroutineScope()
+    val all by mt.neighbors.collectAsState()
+    val report = all[id]
+    var note by remember(id) { mutableStateOf<String?>(null) }
+    SectionCard("Neighbors", "From the node's neighbor info module, which has to be on. Nodes answer a request at most every few minutes.", foldKey = "node:neighbors",
+        summary = report?.let { tr("%d heard directly").format(it.neighbors.size) + " · " + ago(it.timeMs) } ?: tr("Who this node hears directly")) {
+        OutlinedButton(onClick = { scope.launch { note = mt.requestNeighborInfo(id).exceptionOrNull()?.message ?: tr("Asked. The list shows here when it answers.") } }) { Text("Ask for its neighbors") }
+        note?.let { RawText(it, style = MaterialTheme.typography.bodySmall) }
+        report?.neighbors?.sortedByDescending { it.snr ?: -99f }?.forEach { l ->
+            Row(Modifier.fillMaxWidth()) {
+                RawText(nodes["MESHTASTIC:${l.nodeId}"]?.longName?.ifBlank { null } ?: l.nodeId, Modifier.weight(1f))
+                RawText(l.snr?.let { "SNR %.1f dB".format(it) } ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun Spark(label: String, values: List<Float>, color: Color, floor: Float? = null) {
     if (values.size < 2) return
     Column {
         Text("$label: " + "%.1f to %.1f".format(values.min(), values.max()), style = MaterialTheme.typography.bodySmall)
         Canvas(Modifier.fillMaxWidth().height(48.dp)) {
-            val lo = values.min(); val hi = values.max().let { if (it - lo < 0.01f) lo + 1f else it }
+            // A floor (3 V for a battery) keeps a small dip from filling the whole chart.
+            val lo = values.min().let { m -> floor?.let { minOf(it, m) } ?: m }; val hi = values.max().let { if (it - lo < 0.01f) lo + 1f else it }
             val path = Path()
             values.forEachIndexed { i, v ->
                 val x = size.width * i / (values.size - 1)

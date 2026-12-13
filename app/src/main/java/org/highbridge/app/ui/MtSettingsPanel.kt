@@ -138,11 +138,17 @@ fun MeshtasticSettingsPanel(
         partsShown.forEach { p -> extras.filter { it.before == p.key }.forEach { add(it.key to it.chip) }; add(p.key to p.chip) }
         extras.filter { e -> partsShown.none { it.key == e.before } }.forEach { add(it.key to it.chip) }
     }
+    // Every part folds away; the overview starts open, and a chip opens its part and scrolls to it.
+    val titleOf = (MtSpec.parts.associate { it.key to tr(it.title) } + extras.associate { it.key to tr(it.title) })
+    MtSpec.parts.firstOrNull { it.key == "glance" }?.let { OpenSections.preferOpen(panelKey(tr(it.title))) }
     Line(gapDp = 6) {
         chips.forEach { (k, label) ->
-            AssistChip(onClick = { scope.launch { anchors[k]?.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, 1f, 100_000f)) } },
-                label = { Text(tr(label), fontSize = 12.sp) })
+            AssistChip(onClick = {
+                titleOf[k]?.let { OpenSections.set(panelKey(it), true) }
+                scope.launch { androidx.compose.runtime.withFrameNanos { }; anchors[k]?.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, 1f, 100_000f)) }
+            }, label = { Text(tr(label), fontSize = 12.sp) })
         }
+        ExpandAllButton(chips.mapNotNull { (k, _) -> titleOf[k]?.let { panelKey(it) } })
     }
     if (target != null) {
         Text(tr("Settings come over the mesh a few at a time, so each part has its own Read button. %s only answers if it lists this radio's public key as an admin key, or still uses an old-style \"admin\" channel.").format(nodeName),
@@ -177,7 +183,9 @@ fun MeshtasticSettingsPanel(
         val secs = fields.mapNotNull { it.sec }.distinct().filter { !st.excludes(it) }
         val missing = secs.filter { !have(it) }
         val hasAdv = allAdv[p.key] != true && fields.any { it.adv && shown(it, p.key, ignoreAdv = true) }
-        anchored(p.key, tr(p.title), p.subtitle?.let { tr(it) }) {
+        // A closed part with edits in it says so, so they aren't forgotten.
+        val pending = secs.any { dirty(it) }
+        anchored(p.key, tr(p.title), if (pending) listOfNotNull(tr("Unsaved changes"), p.subtitle?.let { tr(it) }).joinToString(" · ") else p.subtitle?.let { tr(it) }) {
             if (target != null && missing.isNotEmpty()) {
                 Line {
                     OutlinedButton(enabled = busy == null, onClick = { read(p.key, missing) }) {
@@ -723,6 +731,7 @@ private fun MtPiece(
                 if (st.metadata?.canShutdown != false) OutlinedButton(onClick = { ask(tr("Turn %s off? Someone has to press its button to turn it back on.").format(name)) { mt.adminTo(AdminMessage(shutdown_seconds = 5), target) } }) { Text(tr("Shut down")) }
                 if (target == null) OutlinedButton(onClick = { ask(tr("Restart into the bootloader for a firmware update? nRF52 and RP2040 radios show up as a USB drive or for Bluetooth updates.")) { mt.enterDfuMode() } }) { Text(tr("Bootloader mode")) }
             }
+            if (target != null) RemoteNodeLists(mt, target, name, act, hint)
             Text(tr("Backup on the radio"), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Text(tr("Keeps a copy of the settings and channels in the radio's own memory, to put back after experiments. Not the same as saving a profile file."), fontSize = 12.sp, color = hint)
             Line {
@@ -740,6 +749,35 @@ private fun MtPiece(
                     Text(tr("Reset everything"), color = MaterialTheme.colorScheme.error)
                 }
             }
+        }
+    }
+}
+
+/** Favourites and ignored nodes on another node, changed over the mesh (remote admin). */
+@Composable
+private fun RemoteNodeLists(mt: MeshtasticRadio, target: String, name: String, act: (String, suspend () -> Result<*>) -> Unit, hint: Color) {
+    val known = mt.discoveredNodes.collectAsState().value.filter { it.id != target }.sortedBy { it.longName.lowercase() }
+    var pick by remember(target) { mutableStateOf<String?>(null) }
+    var open by remember { mutableStateOf(false) }
+    val sent = "Sent. Read it again in a minute to check it took."
+    Text(tr("Favorites and ignored nodes on %s").format(name), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    Text(tr("Favorites stay in its node list and show first; ignored nodes are dropped. Pick a node, then what to do."), fontSize = 12.sp, color = hint)
+    Box {
+        OutlinedButton(onClick = { open = true }) {
+            Text(known.firstOrNull { it.id == pick }?.let { "${it.longName.ifBlank { it.id }} · ${it.id}" } ?: tr("Choose a node"))
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            known.take(300).forEach { n ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text("${n.longName.ifBlank { n.shortName }} · ${n.id}") }, onClick = { pick = n.id; open = false })
+            }
+        }
+    }
+    pick?.let { id ->
+        Line {
+            OutlinedButton(onClick = { act(sent) { mt.setFavoriteOnRadio(id, true, target) } }) { Text(tr("Make favorite")) }
+            OutlinedButton(onClick = { act(sent) { mt.setFavoriteOnRadio(id, false, target) } }) { Text(tr("Remove favorite")) }
+            OutlinedButton(onClick = { act(sent) { mt.setIgnoredOnRadio(id, true, target) } }) { Text(tr("Ignore")) }
+            OutlinedButton(onClick = { act(sent) { mt.setIgnoredOnRadio(id, false, target) } }) { Text(tr("Stop ignoring")) }
         }
     }
 }

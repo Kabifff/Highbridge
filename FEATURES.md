@@ -1,7 +1,7 @@
 # Highbridge feature comparison
 
 How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.20.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+as of version 0.21.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README. Highbridge for the web (stpaulmesh.com/highbridge/web) covers connecting by USB or Bluetooth, chats, nodes and channels in the browser; see the README for what each browser supports.
 
@@ -102,9 +102,43 @@ Found in the official Meshtastic and MeshCore apps and other free apps (December
 | Low-battery and node-gone-quiet alerts | ✓ | Automation templates; a node's battery dropping below a level, or a node not heard for a while |
 | French and German | ✓ | Along with English, Spanish and Norwegian |
 
+## Added in 0.20.0
+
+Found in Meshtastic 2.8.1 to 2.8.5 and the MeshCore app 1.44 to 1.52 (December 2026).
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| Chat list filters: unread, channels, private chats | ✓ | Android, Windows, Mac and the web |
+| Mark a chat unread | ✓ | Press and hold a chat (Windows and Mac: right-click it) |
+| Full date and time on messages | ✓ | Settings › Chats |
+| MeshCore: how many times a private message is tried, on a known path and when flooding | ✓ | 1 to 10 each, in Settings › Chats |
+| MeshCore: stop the tries for a message | ✓ | From the message's menu while it waits for a receipt |
+| Meshtastic: neighbor info, asked for and shown | ✓ | On the node's page; broadcasts are picked up too |
+| Meshtastic: favorites and ignored nodes on another node | ✓ | Remote admin › Maintenance |
+| Meshtastic channel links: add or replace | ✓ | Android, Windows and Mac; the link's own choice is shown |
+| Satellite count and DOP with the phone's position | ✓ | Android, from the GPS's own readings |
+| Phone GPS rests while still | ✓ | Android; checks every 5 minutes until the phone moves, on by default |
+| Hops histogram | ✓ | Above the node list |
+| Air Quality Index | ✓ | US AQI estimate from the latest PM2.5 or PM10 reading |
+| Map filters: how a node was heard, and what kind it is | ✓ | Heard directly or through repeaters; repeaters and rooms or everyone else |
+| Voltage charts start at 3 V | ✓ | |
+
+## Calmer screens (0.20.0)
+
+| What | Where |
+|---|---|
+| Settings fold to their headings, grouped, each saying what's set; search opens what it finds; Expand all | Android, Windows, Mac, web |
+| Every part of a radio's settings folds; the jump bar opens the part it jumps to; a closed part with edits says "Unsaved changes" | Android, Windows, Mac |
+| Radio page: the region list folds into one "Region" card | Android |
+| Node page: actions on top, everything else folds | Android, Windows, Mac |
+| Field tools in six groups, with search and the tools used last | Android (Windows and Mac: a grouped menu down the side of Tools) |
+| Map: layers and node filters in one Filters menu | Android |
+| Node list: less-used switches in one View menu | Android |
+| Side menu in groups, with the websites folded away | Android |
+
 ## Meshtastic firmware 2.8 (alpha) features
 
-What the 2.8.1 to 2.8.3 alpha firmware added for apps, and how Highbridge uses it (0.20.0). The protobufs match the Meshtastic definitions of 10 December 2026.
+What the 2.8.1 to 2.8.3 alpha firmware added for apps, and how Highbridge uses it (0.21.0). The protobufs match the Meshtastic definitions of 10 December 2026.
 
 | Feature | Highbridge | Notes |
 |---|---|---|
@@ -122,20 +156,19 @@ What the 2.8.1 to 2.8.3 alpha firmware added for apps, and how Highbridge uses i
 | Battery voltage curve (`power.ocv`) | ✗ | Same: defined, not yet read by any firmware |
 | TAK GeoChat | ✗ | Highbridge bridges ATAK positions; TAK chat is not carried yet |
 
-## From other free mesh apps (0.20.0)
+## From other free mesh apps (0.21.0)
 
 Compared with twenty of the most-used free Meshtastic and MeshCore apps (December 2026): the official apps, web clients, desktop monitors and dashboards, command-line tools, search-and-rescue and team apps, and coverage mappers. Most of what they offer was already here; these were missing.
 
 | Feature | Highbridge | Notes |
 |---|---|---|
 | Pure black (OLED) theme | ✓ | Android, Windows, Mac and web; the Wear OS app is already black |
-| Unread filter in the chat list | ✓ | Android, Windows, Mac and web |
 | Dew point | ✓ | Worked out from any node's temperature and humidity |
 | MGRS and UTM grid references | ✓ | Node pages, the compass and the desktop grid tool, beside the Maidenhead grid square |
 | Wi-Fi radio discovery and WebSocket connections | ✓ | See above |
 | Mesh beacon invitations | ✓ | See above |
 
-## Wardriving (0.20.0)
+## Wardriving (0.21.0)
 
 Wardriving gained what free wardriving and coverage-mapping apps offer. It records where your radio hears the mesh and where the mesh hears you, and shares it with the stpaulmesh.com coverage map if you choose. It's on Android only, since it needs the phone's GPS on the move.
 
@@ -166,6 +199,11 @@ Wardriving gained what free wardriving and coverage-mapping apps offer. It recor
 | Feature | Highbridge | Notes |
 |---|---|---|
 | Find meshes nearby before setup | ✗ | Needs radio firmware support: today a Meshtastic radio restarts on every preset change and only passes on packets it can decode |
+| Connecting over the firmware's WebSocket phone API | ✗ | Meshtastic 2.8; waiting for the protocol to settle |
+| DMShell remote terminal | ✗ | A new Meshtastic module; waiting for its protocol to be published |
+| Message translation on the device | ✗ | The official app uses Google's on-device translator, which F-Droid builds can't include |
+| Live Update notification for a tracked node | ✗ | Android 16 |
+| MeshCore buzzer alerts switch | ✗ | Companion firmware 1.19 |
 | More languages | ◐ | English, Spanish, Norwegian, French and German today |
 
 ## Field, mapping and media features

@@ -64,12 +64,13 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
 - **Private channels**
   - Random 256-bit (Meshtastic), 128-bit (MeshCore) or 512-bit (Reticulum group) keys
   - Shared face to face with a QR code
+- **Calm screens.** Long pages open as a short list of headings that fold open when you tap them: Settings, the Radio page, every part of a radio's settings, and a node's page. Each heading says what's set inside it, so you can see where things stand without opening anything. A settings search opens what it finds, the jump bar opens the part it jumps to, and "Expand all" opens everything at once. Field tools are in six groups, with a search and the tools you used last on top; the side menu is grouped too.
 - **Map**
   - OpenStreetMap, with standard, topographic and night styles
   - Show one network or all of them, hide stale nodes
-  - Signal rings, a range-test heatmap and geofences
+  - One Filters menu: signal rings, a range-test heatmap, your coverage, traceroutes, and which nodes show (heard directly or through repeaters, repeaters and rooms or everyone else)
   - Offline `.mbtiles` import
-- **Field tools**
+- **Field tools** (in groups: safety and messages, maps and navigation, coverage and signal, network insight, ham radio, and links to other apps)
   - Topology graph by hop count and SNR
   - Compass that points to a node
   - Geofences: circle, area and trail drift
@@ -86,7 +87,10 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
 - **MeshCore admin.** Repeater login, status and remote commands, plus a visual path editor (1-, 2- and 3-byte paths). Each status and telemetry answer is saved, so a repeater, room server or sensor gets history charts of battery, noise floor, signal, traffic and sensor readings (copy them as CSV).
 - **MeshCore messages that other apps understand.** Emoji reactions use the text form other MeshCore apps read and send, in channels, private chats and room servers. Under a channel message you sent, "Heard 3 repeats" lists each repeater that passed it on and how strong it was; a received message shows the different routes it reached you by.
 - **Link previews, pictures and places.** Turn on link previews to see a web link's title and picture, and pictures and moving GIFs from picture links (secure links only, never devices on your own network). Coordinates (like "44.9537, -93.0900" or "44.95°N 93.09°W"), geo: links and map links in messages show how far away the place is and open it on the map.
-- **Chats your way.** Pin chats to the top, slide a message to the right to reply (Android), give nodes your own names (only on your device), and have channel messages deleted after a day, a week, a month or a year. Direct messages and pinned chats are always kept.
+- **Chats your way.** Pin chats to the top, show only unread chats, channels or private chats, mark a chat unread again, slide a message to the right to reply (Android), give nodes your own names (only on your device), show the full date and time on every message, and have channel messages deleted after a day, a week, a month or a year. Direct messages and pinned chats are always kept.
+- **MeshCore delivery your way.** Choose how many times a private message is tried on a known path and when flooding, and stop the tries for a message from its menu.
+- **Meshtastic extras.** Ask a node which nodes it hears directly (neighbor info), manage favorites and ignored nodes on another node over the mesh, join channel links (meshtastic.org/e/) by adding them or replacing your channels, and send your phone's satellite count and DOP with your position. While the phone sits still, its GPS rests and checks every 5 minutes.
+- **Mesh at a glance.** A histogram of how many hops away the nodes you hear are, and a US Air Quality Index estimate on nodes with particle sensors.
 - **Every sensor.** A node's page shows the newest value of every sensor it reports: air quality, light, wind, rain, soil and water, lightning, power channels and more, from Meshtastic telemetry and MeshCore Cayenne LPP.
 - **Block** anyone from a message's menu; their messages are dropped on every network. Unblock them in Settings.
 - **The radio's own screen in the app.** On Meshtastic firmware 2.8.3 and later, Settings › Meshtastic › Screen shows a live copy of the radio's screen, with its buttons underneath; tap a touchscreen radio's picture to touch it.
@@ -133,7 +137,10 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Node details**: signal, battery, telemetry graphs, grid square, distance and bearing, traceroute, favorites and ignore, remote admin, MeshCore paths, repeater login, status and remote commands with history charts, and finding contacts from adverts or links
 - **Chats**: replies, emoji reactions (understood by other MeshCore apps), photos over LoRa (WebP), search, resend, quick replies, CSV export, one-click check-in and SOS, repeats heard for MeshCore channel messages, optional link previews with pictures and GIFs, places from messages on the map, and blocking
 - **Map**: street, topographic, USGS topo, satellite, hybrid and terrain maps, and shared map pins (Meshtastic waypoints)
-- **Tools**: automations and scheduled broadcasts with webhooks and IFTTT, a range estimate, line of sight over real terrain, a network map by hops, a weather forecast from a node's pressure sensor, grid squares, call sign lookup, Morse code (translate, play as sound or a light on screen, and key with the keyboard or mouse), an airtime meter, and node positions for ATAK and WinTAK
+- **Tools**, in a grouped menu down the side: automations and scheduled broadcasts with webhooks and IFTTT, a range estimate, line of sight over real terrain, a network map by hops, a weather forecast from a node's pressure sensor, grid squares, call sign lookup, Morse code (translate, play as sound or a light on screen, and key with the keyboard or mouse), an airtime meter, and node positions for ATAK and WinTAK
+- **Calm screens**: Settings and every radio setting fold to their headings, each saying what's set; search opens what it finds, and "Expand all" opens everything
+- **Chats**: filter to unread, channels or private chats, mark a chat unread (right-click it), full date and time on messages, and stop the tries for a MeshCore message
+- **Meshtastic and MeshCore extras**: neighbor info, favorites and ignored nodes on another node, replace or add the channels from a meshtastic.org/e/ link, how many tries a MeshCore message gets, a hops histogram, an Air Quality Index estimate, and map filters for how a node was heard and what kind it is
 - **Backup**: settings and messages in one password-protected file
 - **PIN lock** with lockout after wrong guesses and an optional duress PIN that erases Highbridge's data on the computer
 - **Mesh ⇄ APRS gateway** for registered licensed users, and automatic station ID in Meshtastic licensed mode
@@ -159,8 +166,9 @@ The web version runs the same Meshtastic and MeshCore code as the other apps, co
 
 - **Connect** a Meshtastic radio and a MeshCore companion at the same time. On USB it works out which firmware is on the port, as the desktop app does. WhisperOS radios connect like MeshCore companions and show as WhisperOS
 - **Chats** for every channel and private chat, with delivery checkmarks and a byte counter; **Nodes** heard by each radio; **Channels**: join from a meshtastic.org/e/, meshcore:// or Highbridge link, by name (MeshCore #hashtag channels too) or make a private channel with a random key, and copy any channel's link
-- **Join Saint Paul Mesh** in one click, your name on the mesh, light, dark and pure black (OLED) themes, an Unread filter for chats, and bug and problem reports sent the same way as the apps (asked once)
+- **Join Saint Paul Mesh** in one click, your name on the mesh, light, dark and pure black (OLED) themes, and bug and problem reports sent the same way as the apps (asked once)
 - **Wi-Fi** Meshtastic radios on firmware 2.8.3 and later, through their WebSocket API (`wss://`). Because this page is secure, the browser has to trust the radio's own certificate first: open `https://` and the radio's address in a new tab once and accept it
+- Settings fold to their headings, and the chat list filters to unread, channels or private chats
 
 Maps, the bridge, firmware updates, Reticulum, photos and voice stay in the apps for now. MeshCore Wi-Fi companions can't connect from a browser, because browsers don't allow the raw network connections they need. Source and build notes: [web/README.md](web/README.md).
 

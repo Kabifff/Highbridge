@@ -208,17 +208,40 @@ fun ProtocolTag(p: ProtocolType) {
 /** The Settings search box's text. SectionCards outside Settings never see a query, so they always show. */
 val LocalSettingsQuery = androidx.compose.runtime.compositionLocalOf { "" }
 
+/** Pages whose cards fold away (Settings, a radio's settings) name themselves here; the name prefixes each card's open-state key. */
+val LocalFoldPage = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+/**
+ * A titled card. On a page that folds ([LocalFoldPage]), or with a [foldKey], it starts closed: just its title and the
+ * first line of [subtitle] (or [summary], when given, which says what's set). A settings search opens the cards it finds.
+ */
 @Composable
-fun SectionCard(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun SectionCard(title: String, subtitle: String? = null, foldKey: String? = null, summary: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val q = LocalSettingsQuery.current
-    if (q.isNotBlank() && !org.highbridge.app.ui.SettingsSearch.matches(q, title, tr(title), subtitle.orEmpty(), subtitle?.let { tr(it) }.orEmpty())) return
+    if (q.isNotBlank() && !org.highbridge.app.ui.SettingsSearch.matches(q, title, tr(title), subtitle.orEmpty(), subtitle?.let { tr(it) }.orEmpty(), summary.orEmpty())) return
+    val key = foldKey ?: LocalFoldPage.current?.let { "$it:$title" }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (key == null) Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             content()
+        } else Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+            org.highbridge.app.ui.CollapsibleSection(tr(title), summary ?: subtitle?.let { tr(it) }, key = key, forceOpen = q.isNotBlank(),
+                titleStyle = MaterialTheme.typography.titleMedium) {
+                // With a summary in the heading, the full explanation moves inside.
+                if (summary != null && subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+            }
         }
     }
+}
+
+/** A small heading above a group of cards on a long page. Hidden while a search is on, as the cards under it may be too. */
+@Composable
+fun GroupHeading(text: String) {
+    if (LocalSettingsQuery.current.isNotBlank()) return
+    RawText(tr(text).uppercase(), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.8.sp)
 }
 
 @Composable

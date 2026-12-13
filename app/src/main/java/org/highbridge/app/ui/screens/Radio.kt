@@ -5,6 +5,8 @@ package org.highbridge.app.ui.screens
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.ui.draw.clip
 import org.highbridge.app.ui.tr
 
 import org.highbridge.app.ui.toast
@@ -68,6 +70,7 @@ import org.highbridge.app.radio.BleScanner
 import org.highbridge.app.ui.BridgeSpans
 import org.highbridge.app.ui.Gap
 import org.highbridge.app.ui.HbCard
+import org.highbridge.app.ui.HbFoldCard
 import org.highbridge.app.ui.HbHeader
 import org.highbridge.app.ui.ProtocolBadge
 import org.highbridge.app.ui.SectionLabel
@@ -131,7 +134,9 @@ fun RadioScreen() {
         }
         item {
             Column(Modifier.padding(20.dp, 16.dp, 20.dp, 0.dp)) {
-                HbCard {
+                HbFoldCard(tr("Region"), if (region == MeshtasticRegion.UNSET) tr("Not set yet: pick the band that's legal where you are") else "${region.label} · ${region.bandLabel}",
+                    key = "radio:region", startOpen = region == MeshtasticRegion.UNSET,
+                    leading = { Icon(Icons.Filled.Public, null, tint = MaterialTheme.colorScheme.primary) }) {
                     Text(if (suggested != null) "Your phone says you're in ${Locale("", country).displayCountry}" else tr("Pick the band that's legal where you are"),
                         fontWeight = FontWeight.Bold)
                     Text(if (suggested != null) "We suggest ${suggested.name} · ${suggested.bandLabel}. Pick a different region if you're traveling or near a border. Only use the band that's legal where your radio is."
@@ -167,18 +172,14 @@ fun RadioScreen() {
                             }
                         }
                     }
-                }
-                Gap(12)
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text(tr("Search a country or frequency")) }, singleLine = true)
-            }
-        }
-        for ((label, names) in groups) {
-            val rows = visible.filter { it.name in names }
-            if (rows.isEmpty()) continue
-            item { SectionLabel(label, Modifier.padding(top = 8.dp)) }
-            items(rows) { r ->
-                Row(Modifier.fillMaxWidth().background(if (r == region) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
-                    .clickable { app.prefs.setRegion(r) }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text(tr("Search a country or frequency")) }, singleLine = true)
+                    for ((label, names) in groups) {
+                        val rows = visible.filter { it.name in names }
+                        if (rows.isEmpty()) continue
+                        SectionLabel(tr(label), Modifier.padding(top = 4.dp), inset = false)
+                        rows.forEach { r ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (r == region) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
+                    .clickable { app.prefs.setRegion(r) }.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(r == region, { app.prefs.setRegion(r) })
                     Column(Modifier.weight(1f)) {
                         Text(r.label, fontWeight = FontWeight.Bold)
@@ -187,15 +188,16 @@ fun RadioScreen() {
                     if (r.hasDutyCycleLimit) Text("${r.dutyCyclePercent}% airtime", Modifier.background(Color4E1, RoundedCornerShape(4.dp)).padding(6.dp, 3.dp),
                         fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color6B4)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        }
+                    }
+                    TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) tr("Show fewer regions") else tr("Show all %d regions").format(MeshtasticRegion.entries.size - 1)) }
+                }
             }
         }
-        item { TextButton(onClick = { showAll = !showAll }, Modifier.padding(horizontal = 12.dp)) { Text(if (showAll) "Show fewer regions" else "Show all ${MeshtasticRegion.entries.size - 1} regions") } }
 
         item {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                HbCard {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { ProtocolBadge(ProtocolType.MESHTASTIC); Text(tr("Meshtastic radio settings"), fontWeight = FontWeight.Bold) }
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HbFoldCard(tr("Meshtastic radio settings"), tr("Preset and transmit power"), key = "radio:mt", leading = { ProtocolBadge(ProtocolType.MESHTASTIC) }) {
                     var open by remember { mutableStateOf(false) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(tr("Preset: "), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -209,8 +211,7 @@ fun RadioScreen() {
                         scope.launch { app.radios.meshtastic?.applyLoRa(MeshtasticLoRaConfig(region, preset, 3, power))?.let { ctx.toast(long = true, message = it.exceptionOrNull()?.message ?: "Sent to the radio. It will restart.") } }
                     }) { Text(tr("Apply to Meshtastic radio")) }
                 }
-                HbCard {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { ProtocolBadge(ProtocolType.MESHCORE); Text(tr("MeshCore radio preset"), fontWeight = FontWeight.Bold) }
+                HbFoldCard(tr("MeshCore radio preset"), mcPreset.name + " · %.3f MHz".format(mcPreset.frequencyMHz), key = "radio:mc", leading = { ProtocolBadge(ProtocolType.MESHCORE) }) {
                     var open by remember { mutableStateOf(false) }
                     TextButton(onClick = { open = true }) { Text(mcPreset.name + " · %.3f MHz".format(mcPreset.frequencyMHz)) }
                     org.highbridge.app.ui.HbDropdownMenu(open, { open = false }) { MeshCorePresets.CURRENT.forEach { p -> DropdownMenuItem({ Text("${p.name} · %.3f MHz".format(p.frequencyMHz) + (p.pathHashBytes?.let { b -> " · $b B" } ?: "")) }, { mcPreset = p; open = false }) } }
@@ -223,18 +224,11 @@ fun RadioScreen() {
                         scope.launch { app.radios.meshcore?.applyPreset(mcPreset, mcPower)?.let { ctx.toast(long = true, message = it.exceptionOrNull()?.message ?: "MeshCore radio updated") } }
                     }) { Text(tr("Apply to MeshCore radio")) }
                 }
-                if (radios.containsKey(ProtocolType.MESHTASTIC)) HbCard {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { ProtocolBadge(ProtocolType.MESHTASTIC); Text(tr("All Meshtastic settings"), fontWeight = FontWeight.Bold) }
-                    Text(tr("Role, position, power, MQTT, telemetry, modules, security, restart and reset."), fontSize = 12.sp)
-                    TextButton(onClick = { navRadio.navigate("mtsettings") }) { Text(tr("Open settings")) }
-                }
-                if (radios.containsKey(ProtocolType.MESHCORE)) HbCard {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { ProtocolBadge(ProtocolType.MESHCORE); Text(tr("All MeshCore settings"), fontWeight = FontWeight.Bold) }
-                    Text(tr("Name, frequency and power, position, contacts, telemetry sharing, Bluetooth PIN, clock, Wi-Fi, identity, restart and reset."), fontSize = 12.sp)
-                    TextButton(onClick = { navRadio.navigate("mcsettings") }) { Text(tr("Open settings")) }
-                }
-                if (radios.containsKey(ProtocolType.MESHCORE)) HbCard {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { ProtocolBadge(ProtocolType.MESHCORE); Text(tr("Announce and share"), fontWeight = FontWeight.Bold) }
+                if (radios.containsKey(ProtocolType.MESHTASTIC)) org.highbridge.app.ui.HbNavCard(tr("All Meshtastic settings"),
+                    tr("Role, position, power, MQTT, telemetry, modules, security, restart and reset."), leading = { ProtocolBadge(ProtocolType.MESHTASTIC) }) { navRadio.navigate("mtsettings") }
+                if (radios.containsKey(ProtocolType.MESHCORE)) org.highbridge.app.ui.HbNavCard(tr("All MeshCore settings"),
+                    tr("Name, frequency and power, position, contacts, telemetry sharing, Bluetooth PIN, clock, Wi-Fi, identity, restart and reset."), leading = { ProtocolBadge(ProtocolType.MESHCORE) }) { navRadio.navigate("mcsettings") }
+                if (radios.containsKey(ProtocolType.MESHCORE)) HbFoldCard(tr("Announce and share"), tr("Adverts, your QR code, region scope and config backup"), key = "radio:announce", leading = { ProtocolBadge(ProtocolType.MESHCORE) }) {
                     Text(tr("An advert lets others add you as a contact. Zero-hop reaches radios in direct range only; flood goes across the mesh."), fontSize = 12.sp)
                     var showQr by remember { mutableStateOf(false) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -269,8 +263,7 @@ fun RadioScreen() {
                         confirmButton = { TextButton(onClick = { showQr = false }) { Text(tr("Done")) } },
                         dismissButton = { TextButton(onClick = { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, link), "Share contact")) }) { Text(tr("Share link")) } })
                 }
-                HbCard {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { ProtocolBadge(ProtocolType.RETICULUM); Text("RNode (Reticulum)", fontWeight = FontWeight.Bold) }
+                HbFoldCard("RNode (Reticulum)", tr("Set from your region when it connects"), key = "radio:rnode", leading = { ProtocolBadge(ProtocolType.RETICULUM) }) {
                     val p = app.radios.rnodeParamsForRegion()
                     Text("An RNode is set to %.3f MHz · 125 kHz · SF8 · CR5 · ${p.txPowerDbm} dBm when it connects, inside your region's band.".format(p.frequencyHz / 1e6),
                         style = MaterialTheme.typography.bodyMedium)

@@ -3,6 +3,15 @@
 package org.highbridge.app.ui.screens
 
 import org.highbridge.app.ui.tr
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SettingsInputAntenna
 
 import org.highbridge.app.ui.toast
 import android.content.Context
@@ -88,47 +97,129 @@ import org.highbridge.app.ui.SectionLabel
 import org.highbridge.app.ui.theme.StPaulMeshPalette
 import org.highbridge.app.ui.theme.protocolColorOf
 import org.highbridge.app.ui.timeAgo
+import org.highbridge.app.ui.Gap
 import org.highbridge.core.protocol.ProtocolType
 import java.io.File
 import java.util.Calendar
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Field tools, in six groups that open like menus, with a search and the tools you used last on top. */
+val FIELD_TOOL_GROUPS: List<org.highbridge.app.ui.MenuGroup> get() {
+    fun e(route: String, title: String, sub: String, keys: String = "") = org.highbridge.app.ui.MenuEntry(route, title, sub, keys)
+    return listOf(
+        org.highbridge.app.ui.MenuGroup("safety", "Safety and messages", "Check in, call for help, find and automate messages", listOf(
+            e("checkin", "Check-in & SOS", "One tap to tell everyone you're OK, or that you need help", "emergency help ok"),
+            e("search", "Search messages", "Find any message on any network", "find"),
+            e("automations", "Automations", "Scheduled messages, keyword replies and webhooks such as IFTTT", "schedule webhook ifttt auto reply"),
+            e("ringtones", "Ringtones", "Tunes for your radio's buzzer and this phone's message alerts", "rtttl buzzer tune sound"),
+        )),
+        org.highbridge.app.ui.MenuGroup("maps", "Maps and navigation", "Where you are, where you've been and what's around you", listOf(
+            e("geofences", "Geofences", "Alerts when a node leaves an area or drifts off a trail", "fence area trail alert"),
+            e("tracks", "GPX tracks", "Record where you went and export GPX 1.1", "gpx record trail"),
+            e("ar", "AR view", "Point the camera to see nodes, pins and landmarks; drop a pin ahead", "camera augmented reality"),
+            e("rangefinder", "Rangefinder", "How far away and how tall something is, using the camera and the phone's tilt", "distance height"),
+            e("weather", "Barometer forecast", "Offline Zambretti forecast from pressure", "weather pressure"),
+        )),
+        org.highbridge.app.ui.MenuGroup("coverage", "Coverage and signal", "How far your radios reach, and how much airtime you use", listOf(
+            e("wardrive", "Wardriving", "Map where Meshtastic and MeshCore reach, live on stpaulmesh.com", "coverage map drive"),
+            e("rangetest", "Range test", "Ping, log signal by location, see a heatmap", "heatmap ping"),
+            e("predict", "Coverage prediction", "How far an antenna should reach, from height, power and gain", "antenna link budget"),
+            e("los", "Line of sight", "Hills and the earth's curve between you and a node", "terrain fresnel"),
+            e("airtime", "Airtime meter", "How much of the legal duty cycle you've used", "duty cycle"),
+        )),
+        org.highbridge.app.ui.MenuGroup("network", "Network insight", "Who hears whom, and what your radio hears", listOf(
+            e("topology", "Topology graph", "Who hears whom, by hops and signal, without GPS", "graph hops"),
+            e("packetlog", "Packet log (MeshCore)", "Every packet your radio hears, live: type, route, repeaters and signal", "rx log sniffer"),
+            e("discover", "Discover (MeshCore)", "Adverts heard nearby, with one tap to add them", "adverts contacts nearby"),
+        )),
+        org.highbridge.app.ui.MenuGroup("ham", "Ham radio", "APRS, call signs and Morse code", listOf(
+            e("aprs", "APRS", "Ham radio positions and messages: internet, TNC, beacons and a mesh gateway", "aprs-is tnc kiss"),
+            e("callsign", "Call sign lookup", "Who holds a ham radio call sign, with grid square and license class", "fcc license qrz"),
+            e("morse", "Morse code", "Translate, play as sound, light or vibration, and key Morse", "cw"),
+        )),
+        org.highbridge.app.ui.MenuGroup("links", "Links to other apps", "ATAK and Reticulum pages", listOf(
+            e("atak", "ATAK bridge", "Send node positions to ATAK as Cursor on Target", "tak cot itak wintak"),
+            e("micron", "NomadNet browser", "Read Micron pages from Reticulum nodes", "reticulum nomadnet micron"),
+        ).filter { it.route != "micron" || org.highbridge.app.rns.ReticulumSupport.AVAILABLE }),
+    )
+}
+
 @Composable
 fun ToolsScreen() {
     val nav = LocalNav.current
-    val tools = listOf(
-        "wardrive" to ("Wardriving" to "Map where Meshtastic and MeshCore reach, live on stpaulmesh.com"),
-        "search" to ("Search messages" to "Find any message on any network"),
-        "aprs" to ("APRS" to "Ham radio positions and messages: internet, TNC, beacons and a mesh gateway"),
-        "callsign" to ("Call sign lookup" to "Who holds a ham radio call sign, with grid square and license class"),
-        "ar" to ("AR view" to "Point the camera to see nodes, pins and landmarks; drop a pin ahead"),
-        "rangefinder" to ("Rangefinder" to "How far away and how tall something is, using the camera and the phone's tilt"),
-        "los" to ("Line of sight" to "Hills and the earth's curve between you and a node"),
-        "automations" to ("Automations" to "Scheduled messages, keyword replies and webhooks such as IFTTT"),
-        "ringtones" to ("Ringtones" to "Tunes for your radio's buzzer and this phone's message alerts"),
-        "predict" to ("Coverage prediction" to "How far an antenna should reach, from height, power and gain"),
-        "discover" to ("Discover (MeshCore)" to "Adverts heard nearby, with one tap to add them"),
-        "checkin" to ("Check-in & SOS" to "One tap to tell everyone you're OK, or that you need help"),
-        "topology" to ("Topology graph" to "Who hears whom, by hops and signal, without GPS"),
-        "geofences" to ("Geofences" to "Alerts when a node leaves an area or drifts off a trail"),
-        "weather" to ("Barometer forecast" to "Offline Zambretti forecast from pressure"),
-        "morse" to ("Morse code" to "Translate, play as sound, light or vibration, and key Morse"),
-        "rangetest" to ("Range test" to "Ping, log signal by location, see a heatmap"),
-        "tracks" to ("GPX tracks" to "Record where you went and export GPX 1.1"),
-        "atak" to ("ATAK bridge" to "Send node positions to ATAK as Cursor on Target"),
-        "airtime" to ("Airtime meter" to "How much of the legal duty cycle you've used"),
-        "packetlog" to ("Packet log (MeshCore)" to "Every packet your radio hears, live: type, route, repeaters and signal"),
-        "micron" to ("NomadNet browser" to "Read Micron pages from Reticulum nodes"),
-    ).filter { it.first != "micron" || org.highbridge.app.rns.ReticulumSupport.AVAILABLE }
+    val app = HighbridgeApp.instance
+    val groups = remember { FIELD_TOOL_GROUPS }
+    val recentStored by app.prefs.recentTools.collectAsState()
+    var query by remember { mutableStateOf("") }
+    fun open(route: String) { app.prefs.setRecentTools(org.highbridge.app.ui.GroupedMenu.pushRecent(app.prefs.recentTools.value, route)); nav.navigate(route) }
+    val found = org.highbridge.app.ui.GroupedMenu.search(groups, query)
+    val recent = org.highbridge.app.ui.GroupedMenu.recent(groups, recentStored)
     LazyColumn(Modifier.fillMaxSize()) {
         item { HbHeader(tr("Field tools"), tr("Work offline, anywhere"), onBack = { nav.popBackStack() }) }
-        items(tools) { (route, t) ->
-            Column(Modifier.fillMaxWidth().clickable { nav.navigate(route) }.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text(tr(t.first), fontWeight = FontWeight.Bold); Text(tr(t.second), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        item {
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), singleLine = true,
+                placeholder = { Text(tr("Search tools")) },
+                leadingIcon = { androidx.compose.material3.Icon(Icons.Filled.Search, null) },
+                trailingIcon = { if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text(tr("Clear")) } })
         }
+        if (query.isNotBlank()) {
+            if (found.isEmpty()) item { Text(tr("No tool matches that."), Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(found, key = { "f:" + it.route }) { t -> ToolRow(t) { open(t.route) } }
+        } else {
+            if (recent.isNotEmpty()) {
+                item { SectionLabel(tr("Used lately")) }
+                item {
+                    androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(recent, key = { "r:" + it.route }) { t -> androidx.compose.material3.AssistChip(onClick = { open(t.route) }, label = { Text(tr(t.title)) }) }
+                    }
+                }
+            }
+            item { SectionLabel(tr("All tools")) }
+            items(groups, key = { "g:" + it.key }) { g ->
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 5.dp)) {
+                    HbCard {
+                        org.highbridge.app.ui.CollapsibleSection(tr(g.title), org.highbridge.app.ui.GroupedMenu.summary(g), key = "tools:" + g.key,
+                            titleStyle = MaterialTheme.typography.titleMedium,
+                            leading = { ToolGroupIcon(g.key) }) {
+                            g.entries.forEachIndexed { i, t ->
+                                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                ToolRow(t, inset = false) { open(t.route) }
+                            }
+                        }
+                    }
+                }
+            }
+            item { Gap(16) }
+        }
+    }
+}
+
+@Composable
+private fun ToolRow(t: org.highbridge.app.ui.MenuEntry, inset: Boolean = true, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = if (inset) 20.dp else 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tr(t.title), fontWeight = FontWeight.Bold); Text(tr(t.subtitle), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A coloured tile with an icon for each group, so the closed list is quick to scan. */
+@Composable
+private fun ToolGroupIcon(key: String) {
+    val icons = Icons.Filled
+    val dark = org.highbridge.app.ui.isDarkUi
+    val (icon, color) = when (key) {
+        "safety" -> icons.HealthAndSafety to (if (dark) StPaulMeshPalette.BrickLight else StPaulMeshPalette.SchmidtBrick)
+        "maps" -> icons.Explore to (if (dark) StPaulMeshPalette.NightWave else StPaulMeshPalette.Wave)
+        "coverage" -> icons.CellTower to (if (dark) StPaulMeshPalette.NightAmber else StPaulMeshPalette.Bronze)
+        "network" -> icons.Hub to (if (dark) StPaulMeshPalette.MeshCoreDark else StPaulMeshPalette.MeshCore)
+        "ham" -> icons.SettingsInputAntenna to (if (dark) StPaulMeshPalette.AprsDark else StPaulMeshPalette.Aprs)
+        else -> icons.Link to MaterialTheme.colorScheme.primary
+    }
+    Box(Modifier.size(40.dp).background(color.copy(alpha = 0.18f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Icon(icon, null, tint = color)
     }
 }
 

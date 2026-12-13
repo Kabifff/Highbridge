@@ -49,11 +49,19 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = tr("Clear")) } })
         }
-        CompositionLocalProvider(LocalSettingsQuery provides query) {
+        CompositionLocalProvider(LocalSettingsQuery provides query, LocalFoldPage provides "settings") {
         ScrollPage {
+            // Every card folds to its title and what's set; a search opens the cards it finds.
+            val cardKeys = listOf("Your name", "Your location", "Power saving", "Join Saint Paul Mesh", "Chats", "Quick replies", "Notifications", "Blocked senders",
+                "Look", "APRS", "PIN lock", "Backup", "Crash and problem reports", "Your data", "Updates", "Mac downloads").map { "settings:$it" }
+            if (query.isBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Click a heading to open it.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                org.highbridge.app.ui.ExpandAllButton(cardKeys)
+            }
             if (query.isNotBlank()) Text("Radio settings are on each radio's own page.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            GroupHeading("You and this computer")
             var nameResult by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
-            SectionCard("Your name", "What other people see on the mesh. Highbridge sets it on each radio you connect.") {
+            SectionCard("Your name", "What other people see on the mesh. Highbridge sets it on each radio you connect.", summary = s.longName.ifBlank { tr("Not set") }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(s.longName, { v -> set { it.copy(longName = v.take(36)) } }, Modifier.width(300.dp), singleLine = true, label = { Text("Name") })
                     OutlinedTextField(s.shortName, { v -> set { it.copy(shortName = v.take(4)) } }, Modifier.width(140.dp), singleLine = true, label = { Text("Short (4)") })
@@ -62,46 +70,22 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 ResultLines(nameResult)
             }
 
-            var joinResult by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
-            var joining by remember { mutableStateOf(false) }
-            SectionCard("Join Saint Paul Mesh", "Adds the local channels (Meshtastic \"West7th\" and \"StPaul\", MeshCore \"West Seventh\" and \"St Paul\") and the radio settings used around Saint Paul: US, Medium Fast for Meshtastic and USA for MeshCore.") {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { joining = true; scope.launch { joinResult = hub.joinSaintPaul(); joining = false } }, enabled = !joining) { Text("Join") }
-                    if (joining) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            var posResult by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
+            SectionCard("Your location", "A desktop has no GPS, so type where you are. Leave it empty to never share a position.", summary = if (s.homeLat != null && s.homeLon != null) "%.4f, %.4f".format(s.homeLat, s.homeLon) else tr("Not set")) {
+                var lat by remember { mutableStateOf(s.homeLat?.toString() ?: "") }
+                var lon by remember { mutableStateOf(s.homeLon?.toString() ?: "") }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(lat, { v -> lat = v.trim(); set { it.copy(homeLat = v.trim().toDoubleOrNull()?.takeIf { d -> d in -90.0..90.0 }) } },
+                        Modifier.width(180.dp), singleLine = true, label = { Text("Latitude") }, isError = lat.isNotEmpty() && lat.toDoubleOrNull() == null)
+                    OutlinedTextField(lon, { v -> lon = v.trim(); set { it.copy(homeLon = v.trim().toDoubleOrNull()?.takeIf { d -> d in -180.0..180.0 }) } },
+                        Modifier.width(180.dp), singleLine = true, label = { Text("Longitude") }, isError = lon.isNotEmpty() && lon.toDoubleOrNull() == null)
+                    Picker("Share", listOf(0 to "Exact", 100 to "Within 100 m", 1000 to "Within 1 km", 5000 to "Within 5 km"), s.sharePrecisionM) { v -> set { it.copy(sharePrecisionM = v) } }
                 }
-                ResultLines(joinResult)
+                Button(onClick = { scope.launch { posResult = hub.sendPosition() } }, enabled = s.homeLat != null && s.homeLon != null) { Text("Send my position now") }
+                ResultLines(posResult)
             }
 
-            SectionCard("Look") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Picker("Theme", listOf("system" to (if (Install.isMacOS) "Match macOS" else "Match Windows"), "light" to "Light", "dark" to "Dark"), s.theme) { v -> set { it.copy(theme = v) } }
-                    Picker("Color", Accent.entries.map { it.name to it.label }, s.accent) { v -> set { it.copy(accent = v) } }
-                    Picker("Language", listOf("" to (if (Install.isMacOS) "Same as macOS" else "Same as Windows"), "en" to "English", "es" to "Español", "fr" to "Français", "de" to "Deutsch", "nb" to "Norsk (bokmål)"), s.language) { v ->
-                        applyLanguage(v); set { it.copy(language = v) }
-                    }
-                }
-                SwitchRow("Pure black (OLED)", "True black backgrounds whenever the dark theme shows. Saves battery on OLED screens and is easier on night vision.", s.oled) { v -> set { it.copy(oled = v) } }
-            }
-
-            SectionCard("Updates", if (Install.portable) "This is the portable edition: updates replace its App folder and keep your Data folder." else null) {
-                val ust by hub.updater.state.collectAsState()
-                org.highbridge.app.ui.UpdatePanel(hub.updater.current, ust, hub.updater.settings(), onSettings = { hub.updater.setSettings(it) },
-                    onCheck = { hub.updater.check() },
-                    onInstall = { remember -> ((ust as? org.highbridge.app.update.UpdateState.Available)?.release ?: (ust as? org.highbridge.app.update.UpdateState.Ready)?.release)?.let { hub.updater.install(it, remember) } },
-                    onSkip = { hub.updater.skip(it) },
-                    anyNetworkLabel = tr("Also download on metered connections (phone hotspots, capped plans)"),
-                    manualInstall = Install.isMacOS,
-                    onOpenDownloaded = { hub.updater.openDownloaded() },
-                    installNote = tr(if (Install.isMacOS) "Highbridge downloads the disk image for your Mac, checks its SHA-256 and opens it. Quit Highbridge, then drag the new Highbridge into Applications. macOS asks you to allow the new version once, as it did the first time. Your messages and settings are kept separately." else if (Install.portable) "Highbridge closes, replaces its program files and starts again. No administrator permission is needed."
-                        else "Highbridge closes, Windows asks for administrator permission to install, and Highbridge starts again. While saving power on battery, automatic updates wait for wall power."))
-            }
-
-            if (Install.isMacOS) SectionCard("Mac downloads", "You can also download Highbridge for Mac from stpaulmesh.com or GitHub.") {
-                LinkText("Download the newest Mac version", "https://stpaulmesh.com/highbridge#mac")
-                LinkText("Highbridge releases", AppInfo.REPO + "/releases")
-            }
-
-            SectionCard("Power saving", "For laptops. While saving power, Highbridge checks MeshCore radios' batteries every 5 minutes instead of every minute, reuses saved map tiles instead of refreshing them, and waits for wall power before downloading updates. Power plans for the radios themselves are in each radio's settings.") {
+            SectionCard("Power saving", summary = tr(when (s.powerSaving) { "off" -> "Never"; "always" -> "Always"; else -> "On battery or battery saver" }), subtitle = "For laptops. While saving power, Highbridge checks MeshCore radios' batteries every 5 minutes instead of every minute, reuses saved map tiles instead of refreshing them, and waits for wall power before downloading updates. Power plans for the radios themselves are in each radio's settings.") {
                 val pc by hub.pcPower.collectAsState()
                 val saving by hub.saving.collectAsState()
                 Picker("Save power", listOf("off" to "Never", "battery" to "On battery or battery saver", "always" to "Always"), s.powerSaving) { v -> set { it.copy(powerSaving = v) } }
@@ -111,6 +95,17 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 ).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
+            var joinResult by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
+            var joining by remember { mutableStateOf(false) }
+            SectionCard("Join Saint Paul Mesh", summary = tr("Local channels and radio settings used around Saint Paul"), subtitle = "Adds the local channels (Meshtastic \"West7th\" and \"StPaul\", MeshCore \"West Seventh\" and \"St Paul\") and the radio settings used around Saint Paul: US, Medium Fast for Meshtastic and USA for MeshCore.") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { joining = true; scope.launch { joinResult = hub.joinSaintPaul(); joining = false } }, enabled = !joining) { Text("Join") }
+                    if (joining) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                }
+                ResultLines(joinResult)
+            }
+
+            GroupHeading("Messages")
             SectionCard("Chats", "How conversations open, what each message shows, and how MeshCore messages are delivered.") {
                 org.highbridge.app.ui.ChatOptionsPanel(s.chat, { o ->
                     set { it.copy(chat = o) }
@@ -120,8 +115,10 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                     s.linkPreviews) { v -> set { it.copy(linkPreviews = v) } }
             }
 
-            SectionCard("Blocked senders", "Messages from these people are dropped and hidden, on every network.") {
-                org.highbridge.app.ui.BlockedSendersList(s.blocked) { hub.unblock(it) }
+            SectionCard("Quick replies", "One-click messages in chats (the lightning button next to Send). One per line.", summary = tr("%d quick replies").format(s.quickReplies.size)) {
+                var text by remember { mutableStateOf(s.quickReplies.joinToString("\n")) }
+                OutlinedTextField(text, { text = it }, Modifier.width(420.dp), minLines = 3, maxLines = 8)
+                OutlinedButton(onClick = { set { it.copy(quickReplies = text.lines().map { l -> l.trim() }.filter { l -> l.isNotEmpty() }.take(12)) } }) { Text("Save quick replies") }
             }
 
             SectionCard("Notifications", if (Install.isMacOS) "Shown while Highbridge is running, when system notifications are supported." else "Shown in the Windows notification area while Highbridge is running.") {
@@ -153,22 +150,27 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 SwitchRow("Word suggestions while typing", "Learns from what you send. Stays on this computer.", s.suggestions) { v -> set { it.copy(suggestions = v) } }
             }
 
-            var posResult by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
-            SectionCard("Your location", "A desktop has no GPS, so type where you are. Leave it empty to never share a position.") {
-                var lat by remember { mutableStateOf(s.homeLat?.toString() ?: "") }
-                var lon by remember { mutableStateOf(s.homeLon?.toString() ?: "") }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(lat, { v -> lat = v.trim(); set { it.copy(homeLat = v.trim().toDoubleOrNull()?.takeIf { d -> d in -90.0..90.0 }) } },
-                        Modifier.width(180.dp), singleLine = true, label = { Text("Latitude") }, isError = lat.isNotEmpty() && lat.toDoubleOrNull() == null)
-                    OutlinedTextField(lon, { v -> lon = v.trim(); set { it.copy(homeLon = v.trim().toDoubleOrNull()?.takeIf { d -> d in -180.0..180.0 }) } },
-                        Modifier.width(180.dp), singleLine = true, label = { Text("Longitude") }, isError = lon.isNotEmpty() && lon.toDoubleOrNull() == null)
-                    Picker("Share", listOf(0 to "Exact", 100 to "Within 100 m", 1000 to "Within 1 km", 5000 to "Within 5 km"), s.sharePrecisionM) { v -> set { it.copy(sharePrecisionM = v) } }
-                }
-                Button(onClick = { scope.launch { posResult = hub.sendPosition() } }, enabled = s.homeLat != null && s.homeLon != null) { Text("Send my position now") }
-                ResultLines(posResult)
+            SectionCard("Blocked senders", "Messages from these people are dropped and hidden, on every network.", summary = if (s.blocked.isEmpty()) tr("No one is blocked") else tr("%d blocked").format(s.blocked.size)) {
+                org.highbridge.app.ui.BlockedSendersList(s.blocked) { hub.unblock(it) }
             }
 
-            SectionCard("APRS", "For licensed amateur radio operators. Used by the APRS connections on the Radios screen.") {
+            GroupHeading("Look and language")
+            SectionCard("Look", summary = listOf(tr(when (s.theme) { "light" -> "Light"; "dark" -> "Dark"; else -> if (Install.isMacOS) "Match macOS" else "Match Windows" }),
+                tr(runCatching { Accent.valueOf(s.accent).label }.getOrDefault("Como green")),
+                *(if (s.oled) arrayOf(tr("Pure black (OLED)")) else emptyArray()),
+                when (s.language) { "en" -> "English"; "es" -> "Español"; "fr" -> "Français"; "de" -> "Deutsch"; "nb" -> "Norsk (bokmål)"; else -> tr(if (Install.isMacOS) "Same as macOS" else "Same as Windows") }).joinToString(" · ")) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Picker("Theme", listOf("system" to (if (Install.isMacOS) "Match macOS" else "Match Windows"), "light" to "Light", "dark" to "Dark"), s.theme) { v -> set { it.copy(theme = v) } }
+                    Picker("Color", Accent.entries.map { it.name to it.label }, s.accent) { v -> set { it.copy(accent = v) } }
+                    Picker("Language", listOf("" to (if (Install.isMacOS) "Same as macOS" else "Same as Windows"), "en" to "English", "es" to "Español", "fr" to "Français", "de" to "Deutsch", "nb" to "Norsk (bokmål)"), s.language) { v ->
+                        applyLanguage(v); set { it.copy(language = v) }
+                    }
+                }
+                SwitchRow("Pure black (OLED)", "True black backgrounds whenever the dark theme shows. Saves battery on OLED screens and is easier on night vision.", s.oled) { v -> set { it.copy(oled = v) } }
+            }
+
+            GroupHeading("Ham radio")
+            SectionCard("APRS", "For licensed amateur radio operators. Used by the APRS connections on the Radios screen.", summary = s.aprsCall.ifBlank { tr("For licensed amateur radio operators") }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(s.aprsCall, { v -> set { it.copy(aprsCall = v.uppercase().trim().take(9)) } }, Modifier.width(170.dp), singleLine = true, label = { Text("Call sign-SSID") })
                     OutlinedTextField(s.aprsSymbol, { v -> set { it.copy(aprsSymbol = v.take(2)) } }, Modifier.width(110.dp), singleLine = true, label = { Text("Symbol") })
@@ -194,12 +196,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 }
             }
 
-            SectionCard("Quick replies", "One-click messages in chats (the lightning button next to Send). One per line.") {
-                var text by remember { mutableStateOf(s.quickReplies.joinToString("\n")) }
-                OutlinedTextField(text, { text = it }, Modifier.width(420.dp), minLines = 3, maxLines = 8)
-                OutlinedButton(onClick = { set { it.copy(quickReplies = text.lines().map { l -> l.trim() }.filter { l -> l.isNotEmpty() }.take(12)) } }) { Text("Save quick replies") }
-            }
-
+            GroupHeading("Privacy and safety")
             PinLockCard(hub)
 
             SectionCard("Backup", "Saves your settings and messages in one file, locked with a password (AES-256). Use it to move to a new computer.") {
@@ -223,15 +220,36 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                 result?.let { ResultLines(listOf(it)) }
             }
 
-            SectionCard("Crash and problem reports") {
+            SectionCard("Crash and problem reports", summary = tr(when (org.highbridge.app.ui.CrashReports.Policy.of(s.reportPolicy)) {
+                org.highbridge.app.ui.CrashReports.Policy.ASK -> "Ask me first"; org.highbridge.app.ui.CrashReports.Policy.AUTO -> "Send automatically"; else -> "Don't make reports" })) {
                 org.highbridge.app.ui.CrashReportSetting(org.highbridge.app.ui.CrashReports.Policy.of(s.reportPolicy)) { DesktopReports.setPolicy(hub.store, it) }
             }
+
             SectionCard("Your data", "Settings and messages are saved on this computer only.") {
                 Text(hub.store.dir.absolutePath, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { runCatching { java.awt.Desktop.getDesktop().open(hub.store.dir) } }) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(6.dp)); Text("Open folder") }
                     OutlinedButton(onClick = onQuit) { Icon(Icons.Default.PowerSettingsNew, null); Spacer(Modifier.width(6.dp)); Text("Quit Highbridge") }
                 }
+            }
+
+            GroupHeading("Updates")
+            SectionCard("Updates", summary = "Highbridge ${AppInfo.version}", subtitle = if (Install.portable) "This is the portable edition: updates replace its App folder and keep your Data folder." else null) {
+                val ust by hub.updater.state.collectAsState()
+                org.highbridge.app.ui.UpdatePanel(hub.updater.current, ust, hub.updater.settings(), onSettings = { hub.updater.setSettings(it) },
+                    onCheck = { hub.updater.check() },
+                    onInstall = { remember -> ((ust as? org.highbridge.app.update.UpdateState.Available)?.release ?: (ust as? org.highbridge.app.update.UpdateState.Ready)?.release)?.let { hub.updater.install(it, remember) } },
+                    onSkip = { hub.updater.skip(it) },
+                    anyNetworkLabel = tr("Also download on metered connections (phone hotspots, capped plans)"),
+                    manualInstall = Install.isMacOS,
+                    onOpenDownloaded = { hub.updater.openDownloaded() },
+                    installNote = tr(if (Install.isMacOS) "Highbridge downloads the disk image for your Mac, checks its SHA-256 and opens it. Quit Highbridge, then drag the new Highbridge into Applications. macOS asks you to allow the new version once, as it did the first time. Your messages and settings are kept separately." else if (Install.portable) "Highbridge closes, replaces its program files and starts again. No administrator permission is needed."
+                        else "Highbridge closes, Windows asks for administrator permission to install, and Highbridge starts again. While saving power on battery, automatic updates wait for wall power."))
+            }
+
+            if (Install.isMacOS) SectionCard("Mac downloads", "You can also download Highbridge for Mac from stpaulmesh.com or GitHub.") {
+                LinkText("Download the newest Mac version", "https://stpaulmesh.com/highbridge#mac")
+                LinkText("Highbridge releases", AppInfo.REPO + "/releases")
             }
         }
         }

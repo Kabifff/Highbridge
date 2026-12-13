@@ -882,6 +882,12 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         if ((store.settings.value.lastRead[conv] ?: 0) < last) store.updateSettings { it.copy(lastRead = it.lastRead + (conv to last)) }
     }
 
+    /** Shows a chat as unread again, from the newest message someone else sent in it. */
+    fun markUnread(conv: String) {
+        val lastIn = store.messages.value[conv]?.lastOrNull { !it.mine }?.timeMs ?: return
+        store.updateSettings { it.copy(lastRead = it.lastRead + (conv to lastIn - 1)) }
+    }
+
     fun unread(conv: String): Int {
         val since = store.settings.value.lastRead[conv] ?: 0
         return store.messages.value[conv].orEmpty().count { !it.mine && it.timeMs > since }
@@ -1002,6 +1008,24 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         radio.applyChannel(c.copy(slotIndex = slot)).getOrThrow()
         log("${label(p)}: added channel $shown in slot $slot")
         "${label(p)}: $shown added in slot $slot"
+    }
+
+    /**
+     * Puts a Meshtastic link's channels in slots 0, 1, 2… in order (the first becomes the primary channel) and empties
+     * the slots after them, as "replace" does in the official apps.
+     */
+    suspend fun replaceMeshtasticChannels(list: List<EncryptedChannel>): List<Pair<Boolean, String>> {
+        val radio = radio(ProtocolType.MESHTASTIC) as? MeshtasticRadio ?: return listOf(false to tr("Connect a Meshtastic radio first."))
+        val out = mutableListOf<Pair<Boolean, String>>()
+        list.take(8).forEachIndexed { i, c ->
+            val shown = c.name.ifBlank { "Default" }
+            out += radio.applyChannel(c.copy(slotIndex = i)).fold({ true to "Meshtastic: $shown in slot $i" }, { false to "$shown: ${it.message}" })
+        }
+        radio.channels.value.map { it.index }.filter { it in list.size..7 }.forEach { idx ->
+            out += removeChannel(ProtocolType.MESHTASTIC, idx).fold({ true to "Meshtastic: emptied slot $idx" }, { false to (it.message ?: "Couldn't empty slot $idx") })
+        }
+        log("Meshtastic: replaced channels with ${list.size} from a link")
+        return out
     }
 
     suspend fun removeChannel(p: ProtocolType, index: Int): Result<Unit> {

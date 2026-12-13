@@ -169,23 +169,28 @@ fun ChatsScreen(openDrawer: () -> Unit) {
                 if (radios.isNotEmpty()) TextButton(onClick = { radios.keys.first().let { nav.navigate("chat/${Uri.encode("${it.name}:ch:0")}") } }) { Text(tr("Open the primary channel")) }
             }
         }
-        // Only the chats with something new, when you want to catch up.
-        var unreadOnly by remember { mutableStateOf(false) }
-        val unreadChats = convs.count { it.unread > 0 }
-        if (unreadChats > 0 || unreadOnly) Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.FilterChip(!unreadOnly, { unreadOnly = false }, { Text(tr("All chats")) })
-            androidx.compose.material3.FilterChip(unreadOnly, { unreadOnly = true }, { Text(tr("Unread") + " ($unreadChats)") })
+        // Which chats to list: all, only unread ones, only channels or only direct messages.
+        val filter by app.prefs.chatFilter.collectAsState()
+        val unreadTotal = convs.sumOf { it.unread }
+        if (convs.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(listOf("ALL" to tr("All"), "UNREAD" to (tr("Unread") + if (unreadTotal > 0) " ($unreadTotal)" else ""), "CHANNELS" to tr("Channels"), "DIRECT" to tr("Direct"))) { (k, label) ->
+                androidx.compose.material3.FilterChip(filter == k, { app.prefs.setChatFilter(k) }, { Text(label) })
+            }
         }
         Box(Modifier.weight(1f)) {
             LazyColumn {
-                val listed = if (unreadOnly) convs.filter { it.unread > 0 } else convs
+                fun keep(conv: String, unread: Int) = org.highbridge.app.ui.ChatFilter.keep(filter, conv, unread)
+                val shown = convs.filter { keep(it.conversation, it.unread) }
                 val byConv = convs.associateBy { it.conversation }
-                val pinnedHere = org.highbridge.app.ui.PinnedChats.order(convs.map { it.conversation } + channelNames.keys, pinned).filter { it in pinned }
-                    .filter { !unreadOnly || (byConv[it]?.unread ?: 0) > 0 }
-                val (channels, dms) = listed.filterNot { it.conversation in pinned }.partition { it.conversation.split(':')[1] == "ch" }
+                val pinnedHere = org.highbridge.app.ui.PinnedChats.order(convs.map { it.conversation } + channelNames.keys, pinned)
+                    .filter { it in pinned && keep(it, byConv[it]?.unread ?: 0) }
+                val (channels, dms) = shown.filterNot { it.conversation in pinned }.partition { it.conversation.split(':')[1] == "ch" }
                 // Every channel on a connected radio shows here, even before its first message.
-                val quiet = if (unreadOnly) emptyList() else channelNames.keys.filter { k -> k !in pinned && channels.none { it.conversation == k } }.sorted()
-                if (unreadOnly && listed.isEmpty()) item { Text(tr("Nothing unread."), Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                val quiet = channelNames.keys.filter { k -> k !in pinned && channels.none { it.conversation == k } && keep(k, 0) }.sorted()
+                if (filter != "ALL" && pinnedHere.isEmpty() && channels.isEmpty() && dms.isEmpty() && quiet.isEmpty()) item {
+                    Text(tr(if (filter == "UNREAD") "Nothing unread." else "No chats here yet."), Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (pinnedHere.isNotEmpty()) item { SectionLabel(tr("Pinned")) }
                 items(pinnedHere) { k ->
                     val c = byConv[k]
@@ -211,12 +216,17 @@ fun ChatsScreen(openDrawer: () -> Unit) {
 @Composable
 private fun ConversationRow(conv: String, title: String, preview: String, time: Long, unread: Int, isPinned: Boolean, onTogglePin: () -> Unit) {
     val nav = LocalNav.current
+    val rowScope = rememberCoroutineScope()
     val proto = runCatching { ProtocolType.valueOf(conv.substringBefore(':')) }.getOrDefault(ProtocolType.MESHTASTIC)
     val isChannel = conv.split(':')[1] == "ch"
     var menu by remember { mutableStateOf(false) }
     Box {
         androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
             androidx.compose.material3.DropdownMenuItem(text = { Text(if (isPinned) tr("Unpin") else tr("Pin to top")) }, onClick = { menu = false; onTogglePin() })
+            if (time > 0) androidx.compose.material3.DropdownMenuItem(text = { Text(tr(if (unread > 0) "Mark as read" else "Mark as unread")) }, onClick = {
+                menu = false
+                rowScope.launch { HighbridgeApp.instance.db.dao().let { d -> if (unread > 0) d.markRead(conv) else d.markUnread(conv) } }
+            })
         }
     Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menu = true }, onLongClickLabel = if (isPinned) tr("Unpin") else tr("Pin to top")) { nav.navigate("chat/${Uri.encode(conv)}") }
         .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -527,6 +537,12 @@ fun ChatScreen(conversation: String) {
                 }) { Text(tr("Block") + " " + m.fromName.substringBefore(" · "), color = MaterialTheme.colorScheme.error) }
                 if (m.status == 3) TextButton(onClick = { actionsFor = null; scope.launch {
                     app.db.dao().deleteMessage(m.rowId); app.radios.sendText(conversation, m.text, m.replyTo).onFailure { ctx.toast(it.message, long = true) } } }) { Text(tr("Send again")) }
+                // MeshCore keeps trying a direct message until a receipt comes back; this stops it early.
+                if (m.outgoing && (m.status == 0 || m.status == 1) && target.protocol == ProtocolType.MESHCORE && target.toNodeId != null) TextButton(onClick = {
+                    actionsFor = null
+                    val ok = app.radios.meshcore?.stopRetrying(m.packetId) == true
+                    ctx.toast(tr(if (ok) "Stopped trying to deliver it" else "It isn't being tried any more"))
+                }) { Text(tr("Stop trying")) }
                 TextButton(onClick = { actionsFor = null; scope.launch { app.db.dao().deleteMessage(m.rowId) } }) { Text(tr("Delete from this phone")) }
             } },
             confirmButton = { TextButton(onClick = { actionsFor = null }) { Text(tr("Close")) } })
@@ -582,7 +598,9 @@ private fun MessageBubble(m: MessageEntity, progress: Map<Int, Pair<Int, Int>>, 
         }
         below()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(m.timeMs)), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val full = HighbridgeApp.instance.prefs.chatOptions.collectAsState().value.fullTimestamps
+            Text((if (full) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) else DateFormat.getTimeInstance(DateFormat.SHORT)).format(Date(m.timeMs)),
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (mine) Icon(when (m.status) { 0 -> Icons.Filled.Schedule; 2 -> Icons.Filled.DoneAll; 3 -> Icons.Filled.ErrorOutline; else -> Icons.Filled.Done },
                 when (m.status) { 0 -> "Sending"; 2 -> "Delivered"; 3 -> "Failed"; else -> "Sent" }, Modifier.size(14.dp),
                 tint = if (m.status == 3) StPaulMeshPalette.Danger else MaterialTheme.colorScheme.primary)

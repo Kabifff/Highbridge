@@ -157,7 +157,7 @@ private fun MeshtasticSettings(
     )
     org.highbridge.app.ui.MeshtasticSettingsPanel(
         mt, target,
-        section = { title, subtitle, content -> SectionCard(title, subtitle) { content() } },
+        section = { title, subtitle, content -> SectionCard(title, subtitle, foldKey = org.highbridge.app.ui.panelKey(title)) { content() } },
         notify = { text, ok -> show(listOf(ok to text)) },
         myLocation = { app.let { s -> if (s.homeLat != null && s.homeLon != null) s.homeLat to s.homeLon else null } },
         extras = extras,
@@ -174,17 +174,17 @@ private fun MeshCoreSettings(
     val settings by hub.store.settings.collectAsState()
     org.highbridge.app.ui.MeshCoreSettingsPanel(
         mc,
-        section = { title, subtitle, content -> SectionCard(title, subtitle) { content() } },
+        section = { title, subtitle, content -> SectionCard(title, subtitle, foldKey = org.highbridge.app.ui.panelKey(title)) { content() } },
         notify = { text, ok -> show(listOf(ok to text)) },
         savedRegion = settings.mcRegion,
         onRegion = { r -> hub.store.updateSettings { it.copy(mcRegion = r) } },
     )
-    SectionCard("Power saving", "Plans that make this radio's battery last longer.") {
+    SectionCard("Power saving", "Plans that make this radio's battery last longer.", foldKey = "radio:power") {
         org.highbridge.app.ui.RadioPowerPanel(mc, { t, ok -> show(listOf(ok to t)) }, settings.radioGuard, settings.radioGuardPct) { on, pct ->
             hub.store.updateSettings { it.copy(radioGuard = on, radioGuardPct = pct) }
         }
     }
-    SectionCard("Share your contact", "Others scan this in the MeshCore app or Highbridge to add you.") {
+    SectionCard("Share your contact", "Others scan this in the MeshCore app or Highbridge to add you.", foldKey = "radio:share") {
         var showQr by remember { mutableStateOf(false) }
         val link = mc.myContactUri()
         OutlinedButton(enabled = link != null, onClick = { showQr = true }) { Text("My contact QR") }
@@ -197,7 +197,7 @@ private fun MeshCoreSettings(
             } },
             confirmButton = { TextButton(onClick = { showQr = false }) { Text("Close") } })
     }
-    SectionCard("Back up or copy this radio", "Choose what goes in the file, then load it onto this or another MeshCore radio. Loading uses the same choices.") {
+    SectionCard("Back up or copy this radio", "Choose what goes in the file, then load it onto this or another MeshCore radio. Loading uses the same choices.", foldKey = "radio:backup") {
         var parts by remember { mutableStateOf(MeshCoreRadio.BackupPart.DEFAULT) }
         org.highbridge.app.ui.McBackupParts(parts) { parts = it }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
