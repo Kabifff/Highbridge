@@ -64,6 +64,7 @@ import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.create
 import platform.Foundation.writeToFile
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /** A Meshtastic radio that answers want_config with a full setup, as firmware 2.8 does, so every settings part shows. */
 private class SetUpMeshtastic : MeshtasticLink {
@@ -181,10 +182,10 @@ class ScreensTest {
         // Every section open at once: each setting's editor has to draw.
         onNodeWithText("Expand all").performClick()
         waitForIdle()
-        onNodeWithText("Collapse all").assertExists()
-        onNodeWithText("Use this device's time zone").assertExists()
-        onNodeWithText("Power saving").assertExists()
         snap("meshtastic-settings-open")
+        listOf("Collapse all", "Use this device's time zone", "Review and apply", "Set the radio's clock from this device").forEach { text ->
+            assertTrue(onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty(), "Not on the page with every section open: $text")
+        }
     }
 
     @Test

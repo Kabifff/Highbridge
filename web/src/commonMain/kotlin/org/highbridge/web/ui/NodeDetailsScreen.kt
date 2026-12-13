@@ -165,8 +165,8 @@ fun NodeDetailsScreen(hub: WebHub, key: String, onBack: () -> Unit, openChat: (S
             if (facts.isEmpty()) Text("Nothing heard from this node yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             facts.forEach { (k, v) ->
                 Row {
-                    Text(k, Modifier.width(150.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    SelectionContainer { Text(v, style = MaterialTheme.typography.bodyMedium) }
+                    Text(k, Modifier.weight(0.45f).padding(end = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SelectionContainer(Modifier.weight(0.55f)) { Text(v, style = MaterialTheme.typography.bodyMedium) }
                 }
             }
         }

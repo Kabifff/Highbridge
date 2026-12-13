@@ -117,4 +117,5 @@ kotlin {
 // The simulator the iPhone screen tests run in: IOS_SIMULATOR (a name or id) when set, as the iOS workflow does.
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
     providers.environmentVariable("IOS_SIMULATOR").orNull?.let { device.set(it) }
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
