@@ -33,17 +33,49 @@ class LocationScheduler(private val ctx: Context, private val prefs: Prefs, priv
     private var running = false
 
     /** What the GPS is doing: satellites seen and used, accuracy, and when the last fix came in. */
-    data class GpsStatus(val satsInView: Int = 0, val satsUsed: Int = 0, val accuracyM: Float? = null, val lastFixMs: Long = 0, val provider: String = "")
+    data class GpsStatus(val satsInView: Int = 0, val satsUsed: Int = 0, val accuracyM: Float? = null, val lastFixMs: Long = 0, val provider: String = "",
+                         val pdop: Double? = null, val hdop: Double? = null)
     val status = MutableStateFlow(GpsStatus())
 
     private val listener = LocationListener { l: Location ->
         status.value = status.value.copy(accuracyM = if (l.hasAccuracy()) l.accuracy else null, lastFixMs = System.currentTimeMillis(), provider = l.provider ?: "")
         radios.onLocation(l.latitude, l.longitude, if (l.hasAltitude()) l.altitude else null)
+        status.value.let { st -> radios.onGpsQuality(st.satsInView.takeIf { it > 0 }, st.pdop, st.hdop) }
+        stillCheck(l)
+    }
+
+    /** Still for a few minutes: the GPS rests (one check every 5 minutes) until the phone moves again. */
+    val resting = MutableStateFlow(false)
+    private var anchor: Location? = null
+    private var anchorSince = 0L
+    private val sensors = ctx.getSystemService(android.hardware.SensorManager::class.java)
+    private val motion = object : android.hardware.TriggerEventListener() {
+        override fun onTrigger(e: android.hardware.TriggerEvent?) { anchor = null; resting.value = false }
+    }
+
+    private fun stillCheck(l: Location) {
+        if (!prefs.gpsRestWhenStill.value || radios.trackRecording.value) { anchor = null; if (resting.value) resting.value = false; return }
+        val a = anchor
+        // Fixes wander a little even when nothing moves, more so when they're rough.
+        val slack = maxOf(30f, if (l.hasAccuracy()) l.accuracy * 1.5f else 30f)
+        if (a == null || a.distanceTo(l) > slack) {
+            anchor = l; anchorSince = System.currentTimeMillis()
+            if (resting.value) resting.value = false
+        } else if (!resting.value && System.currentTimeMillis() - anchorSince >= StillDetector.STILL_AFTER_MS) {
+            resting.value = true
+            // The motion sensor wakes the GPS as soon as the phone is carried off, without waiting for the next check.
+            runCatching { sensors?.getDefaultSensor(android.hardware.Sensor.TYPE_SIGNIFICANT_MOTION)?.let { sensors.requestTriggerSensor(motion, it) } }
+        }
     }
     private val gnss = object : android.location.GnssStatus.Callback() {
         override fun onSatelliteStatusChanged(s: android.location.GnssStatus) {
             status.value = status.value.copy(satsInView = s.satelliteCount, satsUsed = (0 until s.satelliteCount).count { s.usedInFix(it) })
         }
+    }
+
+    /** Dilution of precision from the GPS's own GSA sentences (Android doesn't give it any other way). */
+    private val nmea = android.location.OnNmeaMessageListener { msg, _ ->
+        NmeaDop.parse(msg)?.let { (p, h) -> status.value = status.value.copy(pdop = p, hdop = h) }
     }
 
     private var started = false
@@ -54,18 +86,16 @@ class LocationScheduler(private val ctx: Context, private val prefs: Prefs, priv
         started = true
         scope.launch {
             runCatching { lm.registerGnssStatusCallback(gnss, android.os.Handler(Looper.getMainLooper())) }
-            combine(prefs.locationMode, prefs.powerProfile, radios.trackRecording) { m, p, rec -> Triple(m, p, rec) }.collect { (mode, profile, recording) ->
+            runCatching { lm.addNmeaListener(nmea, android.os.Handler(Looper.getMainLooper())) }
+            launch { prefs.gpsRestWhenStill.collect { on -> if (!on) { anchor = null; resting.value = false } } }
+            combine(prefs.locationMode, prefs.powerProfile, radios.trackRecording, resting) { m, p, rec, rest -> StillDetector.Plan(m, p, rec, rest) }.collect { (mode, profile, recording, rest) ->
                 stopUpdates()
                 val provider = when {
                     Build.VERSION.SDK_INT >= 31 && lm.allProviders.contains(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
                     lm.allProviders.contains(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
                     else -> LocationManager.NETWORK_PROVIDER
                 }
-                val interval = when {
-                    recording -> TRACK_INTERVAL_MS   // a recorded track needs frequent fixes; points are kept every 10 m moved
-                    profile == PowerProfile.ULTRA_LOW_POWER -> maxOf(mode.intervalMs, profile.locationMode.intervalMs)
-                    else -> mode.intervalMs
-                }
+                val interval = StillDetector.intervalMs(mode, profile, recording, rest)
                 runCatching {
                     lm.requestLocationUpdates(provider, interval, if (recording) 0f else profile.minDistanceMeters, listener, Looper.getMainLooper())
                     lm.getLastKnownLocation(provider)?.let { listener.onLocationChanged(it) }
@@ -75,7 +105,7 @@ class LocationScheduler(private val ctx: Context, private val prefs: Prefs, priv
         }
     }
 
-    companion object { const val TRACK_INTERVAL_MS = 10_000L }
+    companion object { const val TRACK_INTERVAL_MS = StillDetector.TRACK_INTERVAL_MS }
 
     private fun stopUpdates() { if (running) runCatching { lm.removeUpdates(listener) }; running = false }
 }
@@ -124,5 +154,36 @@ class PowerProfileManager(private val ctx: Context, private val prefs: Prefs) {
         saverChanged()
         // Bluetooth link speed follows the power profile.
         scope.launch { prefs.powerProfile.collect { org.highbridge.core.protocol.link.GattClient.setPriorityForAll(it.blePriority.gattValue) } }
+    }
+}
+
+/** How often the GPS checks, from the GPS mode, the power plan, track recording and whether the phone is resting. */
+object StillDetector {
+    const val TRACK_INTERVAL_MS = 10_000L
+    /** Still this long (within a fix's wander) before the GPS rests. */
+    const val STILL_AFTER_MS = 3 * 60_000L
+    const val REST_INTERVAL_MS = 5 * 60_000L
+    data class Plan(val mode: org.highbridge.core.protocol.LocationUpdateMode, val profile: PowerProfile, val recording: Boolean, val resting: Boolean)
+
+    fun intervalMs(mode: org.highbridge.core.protocol.LocationUpdateMode, profile: PowerProfile, recording: Boolean, resting: Boolean): Long {
+        val base = when {
+            recording -> TRACK_INTERVAL_MS   // a recorded track needs frequent fixes; points are kept every 10 m moved
+            profile == PowerProfile.ULTRA_LOW_POWER -> maxOf(mode.intervalMs, profile.locationMode.intervalMs)
+            else -> mode.intervalMs
+        }
+        return if (resting && !recording) maxOf(base, REST_INTERVAL_MS) else base
+    }
+}
+
+/** PDOP and HDOP from an NMEA GSA sentence ("$GNGSA,A,3,…,PDOP,HDOP,VDOP*cs"), or null if it isn't one or has none. */
+object NmeaDop {
+    fun parse(sentence: String): Pair<Double?, Double?>? {
+        val body = sentence.trim().substringBefore('*')
+        if (body.length < 6 || !body.startsWith("$") || body.substring(3, 6) != "GSA") return null
+        val f = body.split(',')
+        if (f.size < 17) return null
+        val pdop = f[15].toDoubleOrNull()?.takeIf { it > 0 && it < 99.9 }
+        val hdop = f[16].toDoubleOrNull()?.takeIf { it > 0 && it < 99.9 }
+        return if (pdop == null && hdop == null) null else pdop to hdop
     }
 }

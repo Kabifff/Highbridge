@@ -47,13 +47,7 @@ fun MeshCoreSettingsScreen() {
             MeshCoreSettingsPanel(
                 mc,
                 section = { title, subtitle, content ->
-                    SectionLabel(title)
-                    HbCard(Modifier.padding(16.dp, 4.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            subtitle?.let { Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant) }
-                            content()
-                        }
-                    }
+                    org.highbridge.app.ui.HbFoldCard(title, subtitle, key = org.highbridge.app.ui.panelKey(title), modifier = Modifier.padding(16.dp, 4.dp)) { content() }
                 },
                 notify = { text, ok -> ctx.toast(text, long = !ok) },
                 myLocation = { app.radios.myLocation.value },
@@ -61,8 +55,7 @@ fun MeshCoreSettingsScreen() {
                 onRegion = { app.prefs.setMcRegion(it) },
             )
             val guardOn by app.prefs.radioGuard.collectAsState(); val guardPct by app.prefs.radioGuardPct.collectAsState()
-            SectionLabel(tr("Power saving"))
-            HbCard(Modifier.padding(16.dp, 4.dp)) {
+            org.highbridge.app.ui.HbFoldCard(tr("Power saving"), tr("Plans that make the battery last longer"), key = org.highbridge.app.ui.panelKey(tr("Power saving")), modifier = Modifier.padding(16.dp, 4.dp)) {
                 org.highbridge.app.ui.RadioPowerPanel(mc, { t, ok -> ctx.toast(t, long = !ok) }, guardOn, guardPct) { on, pct -> app.prefs.setRadioGuard(on, pct) }
             }
             Spacer(Modifier.height(24.dp))

@@ -26,6 +26,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -99,6 +103,8 @@ fun MapScreen() {
     var favoritesOnly by remember { mutableStateOf(false) }
     var coverage by remember { mutableStateOf(false) }
     var showRoutes by remember { mutableStateOf(false) }
+    var heard by remember { mutableStateOf("ALL") }
+    var kind by remember { mutableStateOf("ALL") }
     val predicted by org.highbridge.app.pro.LinkBudget.shownOnMap.collectAsState()
     val routes by app.db.dao().routes().collectAsState(emptyList())
     val waypoints by remember { app.db.dao().waypoints(System.currentTimeMillis()) }.collectAsState(emptyList())
@@ -157,12 +163,32 @@ fun MapScreen() {
         })
         LazyRow(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(shownProtocols) { p -> FilterChip(p in filter, { filter = if (p in filter) filter - p else filter + p }, { Text(p.shortTag) }) }
-            item { FilterChip(rings, { rings = !rings }, { Text(tr("Signal rings")) }) }
-            item { FilterChip(heatmap, { heatmap = !heatmap }, { Text(tr("Range test")) }) }
-            item { FilterChip(hideStale, { hideStale = !hideStale }, { Text(tr("Hide stale")) }) }
-            item { FilterChip(favoritesOnly, { favoritesOnly = !favoritesOnly }, { Text(tr("Favorites only")) }) }
-            item { FilterChip(coverage, { coverage = !coverage }, { Text(tr("My coverage")) }) }
-            item { FilterChip(showRoutes, { showRoutes = !showRoutes }, { Text(tr("Traceroutes")) }) }
+            // Layers and node filters in one menu, so the row above the map stays short.
+            item {
+                var open by remember { mutableStateOf(false) }
+                val n = org.highbridge.app.ui.MapNodeFilter.count(heard, kind, heatmap, favoritesOnly, coverage, showRoutes, !hideStale, !rings)
+                Box {
+                    FilterChip(n > 0, { open = true }, { Text(tr("Filters") + if (n > 0) " · $n" else "") }, leadingIcon = { Icon(Icons.Filled.Tune, null, Modifier.size(18.dp)) })
+                    org.highbridge.app.ui.HbDropdownMenu(open, { open = false }) {
+                        @Composable fun check(label: String, on: Boolean, flip: () -> Unit) = DropdownMenuItem({ Text(tr(label)) }, flip,
+                            leadingIcon = { if (on) Icon(Icons.Filled.Check, null) else androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp)) })
+                        @Composable fun head(t: String) = Text(tr(t).uppercase(), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), fontSize = 11.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        head("On the map")
+                        check("Signal rings", rings) { rings = !rings }
+                        check("Range test", heatmap) { heatmap = !heatmap }
+                        check("My coverage", coverage) { coverage = !coverage }
+                        check("Traceroutes", showRoutes) { showRoutes = !showRoutes }
+                        head("Which nodes")
+                        check("Hide stale", hideStale) { hideStale = !hideStale }
+                        check("Favorites only", favoritesOnly) { favoritesOnly = !favoritesOnly }
+                        head("Heard")
+                        org.highbridge.app.ui.MapNodeFilter.HEARD.forEach { (k, l) -> check(l, heard == k) { heard = k } }
+                        head("Kind")
+                        org.highbridge.app.ui.MapNodeFilter.KINDS.forEach { (k, l) -> check(l, kind == k) { kind = k } }
+                    }
+                }
+            }
             if (predicted != null) item { FilterChip(true, { org.highbridge.app.pro.LinkBudget.shownOnMap.value = null }, { Text(tr("Prediction ✕")) }) }
             if (pinned != null) item { FilterChip(true, { org.highbridge.app.ui.MapFocus.point.value = null }, { Text(tr("Place from a message") + " ✕") }) }
         }
@@ -205,6 +231,7 @@ fun MapScreen() {
                 }
                 nodes.filter { it.lat != null && it.lon != null && ProtocolType.valueOf(it.protocol) in filter && !it.ignored && (!favoritesOnly || it.favorite) }
                     .filter { !hideStale || it.lastHeardMs == 0L || now - it.lastHeardMs < stale * 60_000L }
+                    .filter { org.highbridge.app.ui.MapNodeFilter.keep(it.hops?.takeIf { h -> h >= 0 }, it.longName, heard, kind) }
                     .forEach { n -> mv.overlays += nodeMarker(mv, n, me) { nav.navigate("node/${Uri.encode(n.key)}") } }
                 mv.invalidate()
             })

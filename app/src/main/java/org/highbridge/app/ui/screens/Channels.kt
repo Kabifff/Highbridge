@@ -68,6 +68,20 @@ fun ChannelsScreen(importUri: String?) {
     var slot by remember { mutableStateOf("") } // empty = next free slot
     var showing by remember { mutableStateOf<EncryptedChannel?>(null) }
     var pendingImport by remember { mutableStateOf<EncryptedChannel?>(null) }
+    // A Meshtastic channel link (meshtastic.org/e/#…) can carry several channels: add them, or replace yours with them.
+    var pendingSet by remember { mutableStateOf<Pair<List<EncryptedChannel>, Boolean>?>(null) }
+    var pasted by remember { mutableStateOf("") }
+    fun openLink(text: String): Boolean {
+        val t = text.trim()
+        if (org.highbridge.protocol.meshtastic.MeshtasticChannelLink.isLink(t)) {
+            runCatching { org.highbridge.protocol.meshtastic.MeshtasticChannelLink.channels(t) }
+                .onSuccess { pendingSet = it to org.highbridge.protocol.meshtastic.MeshtasticChannelLink.wantsAdd(t) }
+                .onFailure { ctx.toast(it.message, long = true) }
+            return true
+        }
+        EncryptedChannel.fromShareUri(t)?.let { pendingImport = it; return true }
+        return false
+    }
     val slotNum = slot.toIntOrNull() ?: EncryptedChannel.AUTO_SLOT
     val error = EncryptedChannel.validate(proto, slotNum, name.trim())
 
@@ -79,7 +93,7 @@ fun ChannelsScreen(importUri: String?) {
             mc.importContact(u).onSuccess { ctx.toast("Added $it to your MeshCore contacts") }.onFailure { ctx.toast(it.message, long = true) }
             return@LaunchedEffect
         }
-        EncryptedChannel.fromShareUri(u)?.let { c -> pendingImport = c } ?: ctx.toast(tr("That channel link isn't valid"), long = true)
+        if (!openLink(u)) ctx.toast(tr("That channel link isn't valid"), long = true)
     }
     val scan = rememberLauncherForActivityResult(ScanContract()) { r ->
         val text = r.contents
@@ -91,8 +105,7 @@ fun ChannelsScreen(importUri: String?) {
             }
             return@rememberLauncherForActivityResult
         }
-        val c = text?.let { EncryptedChannel.fromShareUri(it) }
-        if (c == null) { if (text != null) ctx.toast(tr("That QR code isn't a channel or contact code"), long = true) } else pendingImport = c
+        if (text != null && !openLink(text)) ctx.toast(tr("That QR code isn't a channel or contact code"), long = true)
     }
 
     LazyColumn(Modifier.fillMaxSize()) {
@@ -120,8 +133,12 @@ fun ChannelsScreen(importUri: String?) {
                         }
                     }) { Text(tr("Create and load")) }
                 }
-                OutlinedButton(onClick = { scan.launch(ScanOptions().setPrompt("Scan a Highbridge channel QR code").setBeepEnabled(false).setOrientationLocked(false)) }, Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { scan.launch(ScanOptions().setPrompt("Scan a channel QR code").setBeepEnabled(false).setOrientationLocked(false)) }, Modifier.fillMaxWidth()) {
                     Text(tr("Scan a channel QR code"))
+                }
+                org.highbridge.app.ui.HbFoldCard(tr("Join with a link"), tr("Paste a channel link from the Meshtastic app (meshtastic.org/e/…), the MeshCore app (meshcore://channel/…) or Highbridge."), key = "channels:link") {
+                    OutlinedTextField(pasted, { pasted = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("https://meshtastic.org/e/#…") })
+                    Button(enabled = pasted.isNotBlank(), onClick = { if (openLink(pasted)) pasted = "" else ctx.toast(tr("That channel link isn't valid"), long = true) }) { Text(tr("Join")) }
                 }
             }
         }
@@ -140,6 +157,30 @@ fun ChannelsScreen(importUri: String?) {
     }
 
     showing?.let { c -> ChannelQrDialog(c) { showing = null } }
+    pendingSet?.let { (list, add) ->
+        val mt = app.radios.meshtastic
+        fun done(lines: List<Result<*>>) { val bad = lines.mapNotNull { it.exceptionOrNull()?.message }; ctx.toast(bad.firstOrNull() ?: tr("Channels loaded on your radio"), long = true) }
+        org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { pendingSet = null },
+            title = { Text(tr("%d Meshtastic channels").format(list.size)) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                list.forEachIndexed { i, c -> Text("${i + 1}. " + c.name.ifBlank { tr("Default (primary)") }) }
+                Text(tr(if (add) "The link asks to add these to your channels." else "The link asks to replace your channels with these."), fontSize = 12.sp)
+                Text(tr("Replacing makes the first one your primary channel and empties the slots after the last one."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (mt == null) Text(tr("Connect a Meshtastic radio first."), color = MaterialTheme.colorScheme.error)
+            } },
+            confirmButton = { Row {
+                TextButton(enabled = mt != null, onClick = { pendingSet = null; scope.launch { done(list.map { app.radios.applyChannel(it) }) } }) { Text(tr("Add")) }
+                TextButton(enabled = mt != null, onClick = {
+                    pendingSet = null
+                    scope.launch {
+                        val results = list.mapIndexed { i, c -> app.radios.applyChannel(c.copy(slotIndex = i)) }
+                        val extra = mt?.channels?.value?.map { it.index }?.filter { it in list.size..7 }.orEmpty().map { mt!!.removeChannel(it) }
+                        done(results + extra)
+                    }
+                }) { Text(tr("Replace")) }
+            } },
+            dismissButton = { TextButton(onClick = { pendingSet = null }) { Text(tr("Cancel")) } })
+    }
     pendingImport?.let { c ->
         org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { pendingImport = null },
             confirmButton = { TextButton(onClick = { pendingImport = null; scope.launch { app.radios.applyChannel(c).let { ctx.toast(it.exceptionOrNull()?.message ?: "Joined ${c.name}", long = true) } } }) { Text(tr("Join")) } },

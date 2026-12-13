@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -93,9 +95,10 @@ fun ProtocolBadge(p: ProtocolType) {
     }
 }
 
+/** A small capitalised heading. [inset] lines it up with a screen's edge padding; off, it lines up with the cards beside it. */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium,
+fun SectionLabel(text: String, modifier: Modifier = Modifier, inset: Boolean = true) {
+    Text(text.uppercase(), modifier.padding(horizontal = if (inset) 20.dp else 4.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -104,6 +107,31 @@ fun HbCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    }
+}
+
+/** A card that folds away to its title and a one-line [summary]; closed until opened (see [CollapsibleSection]). */
+@Composable
+fun HbFoldCard(title: String, summary: String? = null, key: String = title, forceOpen: Boolean = false, startOpen: Boolean = false,
+               modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+    HbCard(modifier) { CollapsibleSection(title, summary, key, forceOpen, startOpen, leading = leading, content = content) }
+}
+
+/** A card that opens another page: title, a line about what's there, and an arrow. */
+@Composable
+fun HbNavCard(title: String, summary: String? = null, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    Card(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            leading?.invoke()
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (!summary.isNullOrBlank()) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

@@ -96,7 +96,7 @@ fun ChannelsScreen(hub: Hub) {
                 }
             }
 
-            JoinByLinkCard(busy) { link ->
+            JoinByLinkCard(busy, replace = { link -> run { hub.replaceMeshtasticChannels(ChannelLinks.parse(link)) } }) { link ->
                 run {
                     val added = ChannelLinks.parse(link).map { c -> hub.addChannel(c).fold({ true to it }, { false to "${c.name.ifBlank { "Channel" }}: ${it.message}" }) }
                     // A Meshtastic channel only works between radios on the same LoRa preset.
@@ -137,11 +137,18 @@ fun ChannelsScreen(hub: Hub) {
 }
 
 @Composable
-private fun JoinByLinkCard(busy: Boolean, join: (String) -> Unit) {
+private fun JoinByLinkCard(busy: Boolean, replace: (String) -> Unit, join: (String) -> Unit) {
     var link by remember { mutableStateOf("") }
     SectionCard("Join with a link", "Paste a channel link from the Meshtastic app (meshtastic.org/e/…), the MeshCore app (meshcore://channel/…) or Highbridge.") {
         OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("https://meshtastic.org/e/#…  or  meshcore://channel/add?…") })
-        Button(onClick = { join(link) }, enabled = !busy && link.isNotBlank()) { Text("Join") }
+        val meshtastic = org.highbridge.protocol.meshtastic.MeshtasticChannelLink.isLink(link)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { join(link) }, enabled = !busy && link.isNotBlank()) { Text(if (meshtastic) "Add to my channels" else "Join") }
+            // A Meshtastic link can also replace your channels, as the official apps offer.
+            if (meshtastic) OutlinedButton(onClick = { replace(link) }, enabled = !busy) { Text("Replace my channels") }
+        }
+        if (meshtastic) Text("Replacing makes the first one your primary channel and empties the slots after the last one.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -411,7 +411,23 @@ Builds:
       - hb.liteOnly=true
     ndk: 28.2.13676358
 
+  - versionName: 0.20.0
+    versionCode: 37
+    commit: v0.20.0
+    subdir: app
+    rm:
+      - wear
+      - desktop
+      - app/play.gradle.kts
+      - app/src/play
+      - app/src/selfupdate
+    gradle:
+      - lite
+    gradleprops:
+      - hb.liteOnly=true
+    ndk: 28.2.13676358
+
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 0.19.0
-CurrentVersionCode: 36
+CurrentVersion: 0.20.0
+CurrentVersionCode: 37

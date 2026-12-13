@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.size
@@ -145,15 +148,36 @@ fun NodesScreen() {
         LazyRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { FilterChip(filter == null, { filter = null }, { Text(tr("All")) }) }
             items(shownProtocols) { p -> FilterChip(filter == p, { filter = p }, { Text("${p.shortTag} ${nodes.count { it.protocol == p.name }}") }) }
-            item { FilterChip(showStale, { showStale = !showStale }, { Text(tr("Include stale")) }) }
             item { FilterChip(favOnly, { favOnly = !favOnly }, { Text(tr("Favorites")) }) }
             items(groups.keys.toList()) { g -> FilterChip(group == g, { group = if (group == g) null else g }, { Text("$g ${groups[g].orEmpty().size}") }) }
-            item { FilterChip(compact, { app.prefs.setCompactNodes(!compact) }, { Text(tr("Compact")) }) }
-            if (nodes.any { it.ignored }) item { FilterChip(showIgnored, { showIgnored = !showIgnored }, { Text(tr("Ignored")) }) }
+            // The less-used switches live in one menu, so the row stays short.
+            item {
+                var viewMenu by remember { mutableStateOf(false) }
+                val on = listOf(showStale, compact, showIgnored).count { it }
+                androidx.compose.foundation.layout.Box {
+                    FilterChip(on > 0, { viewMenu = true }, { Text(tr("View") + if (on > 0) " · $on" else "") },
+                        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) })
+                    org.highbridge.app.ui.HbDropdownMenu(viewMenu, { viewMenu = false }) {
+                        @Composable fun check(label: String, value: Boolean, toggle: () -> Unit) = androidx.compose.material3.DropdownMenuItem({ Text(tr(label)) }, toggle,
+                            leadingIcon = { if (value) Icon(Icons.Filled.Check, null) else androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp)) })
+                        check("Include stale", showStale) { showStale = !showStale }
+                        check("Compact list", compact) { app.prefs.setCompactNodes(!compact) }
+                        if (nodes.any { it.ignored }) check("Show ignored nodes", showIgnored) { showIgnored = !showIgnored }
+                    }
+                }
+            }
         }
         if (shown.isEmpty() && searching) EmptyState(tr("No matches"), tr("No node's name or ID matches that. Try part of the name, or check the filters above."))
         else if (shown.isEmpty()) EmptyState("No nodes yet", "Nodes appear as your radios hear them. Try sending an advert or a message.")
         LazyColumn {
+            // How far away the listed nodes are, folded away until wanted.
+            if (!searching && shown.size >= 2) item(key = "hops") {
+                androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    org.highbridge.app.ui.HbFoldCard(tr("Hops from you"), org.highbridge.app.ui.HopHistogram.summary(shown.map { it.hops?.takeIf { h -> h >= 0 } }), key = "nodes:hops") {
+                        org.highbridge.app.ui.HopHistogramBars(shown.map { it.hops?.takeIf { h -> h >= 0 } })
+                    }
+                }
+            }
             items(shown, key = { it.key }) { n ->
                 if (compact) {
                     Row(Modifier.fillMaxWidth().clickable { nav.navigate("node/${Uri.encode(n.key)}") }.padding(horizontal = 20.dp, vertical = 6.dp),
@@ -225,32 +249,7 @@ fun NodeDetailScreen(key: String) {
                 (n.battery ?: n.voltage)?.let { Text("Battery ${n.battery?.let { "$it%" } ?: ""} ${n.voltage?.let { "%.2f V".format(it) } ?: ""}") }
             }
             if (proto == ProtocolType.APRS) AprsStationDetails(n.id)
-            val readingsByNode by app.radios.readings.collectAsState()
-            readingsByNode[key]?.takeIf { it.isNotEmpty() }?.let { rs ->
-                SectionLabel(tr("Sensor readings"), Modifier.padding(0.dp))
-                HbCard { rs.forEach { r -> Text(org.highbridge.app.ui.Readings.line(r)) } }
-            }
-            val nicks by app.prefs.nicknames.collectAsState()
-            val own by app.prefs.nodeOwnNames.collectAsState()
-            var nick by remember(key, nicks[key]) { mutableStateOf(nicks[key].orEmpty()) }
-            if (app.radios.radio(proto)?.myNodeId?.value != n.id) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(tr("Your name for this node"))
-                Text(tr("Only on this device. The node keeps its own name on the mesh."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                own[key]?.takeIf { nicks[key] != null }?.let { Text(tr("Its own name: %s").format(it), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(nick, { nick = it.take(org.highbridge.app.ui.Nicknames.MAX) }, Modifier.weight(1f), singleLine = true)
-                    OutlinedButton(onClick = { app.radios.setNickname(key, nick) }, enabled = nick.trim() != nicks[key].orEmpty()) { Text(tr("Save")) }
-                    if (nicks[key] != null) OutlinedButton(onClick = { nick = ""; app.radios.setNickname(key, "") }) { Text(tr("Clear")) }
-                }
-            }
-            NodeGroupsAndPing(key, proto, n.id, app.radios.radio(proto)?.myNodeId?.value == n.id)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(tr("Ignore this node"))
-                    Text(tr("Hides it from lists and the map and drops its messages."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                androidx.compose.material3.Switch(n.ignored, { v -> scope.launch { app.db.dao().setIgnored(key, v); if (proto == ProtocolType.MESHTASTIC) app.radios.meshtastic?.setIgnoredOnRadio(n.id, v) } })
-            }
+            // What you do most, always in view; everything else folds away below.
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { nav.navigate("chat/${Uri.encode("${n.protocol}:dm:${n.id}")}") }) { Text(tr("Message")) }
                 if (proto != ProtocolType.APRS) OutlinedButton(onClick = { scope.launch { val r = app.radios.radio(proto)?.requestTraceroute(n.id); ctx.toast(r?.exceptionOrNull()?.message ?: "Traceroute sent") } }) { Text("Traceroute") }
@@ -260,19 +259,65 @@ fun NodeDetailScreen(key: String) {
                     scope.launch { ctx.toast(app.radios.meshcore?.requestTelemetry(n.id)?.exceptionOrNull()?.message ?: "Asked for telemetry; the answer shows below when it arrives") }
                 }) { Text(tr("Telemetry")) }
                 if (n.lat != null) OutlinedButton(onClick = { nav.navigate("compass/${Uri.encode(key)}") }) { Text(tr("Compass")) }
+                if (proto == ProtocolType.MESHCORE) OutlinedButton(onClick = { nav.navigate("repeater/${Uri.encode(n.id)}") }) { Text(tr("Repeater admin & path")) }
             }
-            if (proto == ProtocolType.MESHCORE) OutlinedButton(onClick = { nav.navigate("repeater/${Uri.encode(n.id)}") }) { Text(tr("Repeater admin & path")) }
-            if (proto == ProtocolType.MESHCORE) app.radios.meshcore?.let { mc -> org.highbridge.app.ui.McContactPermissions(mc, n.id) { t, ok -> ctx.toast(t, long = !ok) } }
+            val readingsByNode by app.radios.readings.collectAsState()
+            readingsByNode[key]?.takeIf { it.isNotEmpty() }?.let { rs ->
+                val aqi = org.highbridge.app.ui.Aqi.of(rs)
+                org.highbridge.app.ui.HbFoldCard(tr("Sensor readings"), aqi?.let { org.highbridge.app.ui.Aqi.line(it) } ?: tr("%d readings").format(rs.size), key = "node:readings") {
+                    aqi?.let { q ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.foundation.layout.Box(Modifier.size(14.dp).background(org.highbridge.app.ui.Aqi.color(q.value), androidx.compose.foundation.shape.CircleShape))
+                            Text(org.highbridge.app.ui.Aqi.line(q), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    rs.forEach { r -> Text(org.highbridge.app.ui.Readings.line(r)) }
+                }
+            }
+            if (proto == ProtocolType.MESHTASTIC) NeighborsCard(n.id)
+            val nicks by app.prefs.nicknames.collectAsState()
+            val own by app.prefs.nodeOwnNames.collectAsState()
+            var nick by remember(key, nicks[key]) { mutableStateOf(nicks[key].orEmpty()) }
+            val isMe = app.radios.radio(proto)?.myNodeId?.value == n.id
+            org.highbridge.app.ui.HbFoldCard(tr("Name, groups and ignoring"), listOfNotNull(nicks[key]?.let { tr("Your name: %s").format(it) },
+                if (n.ignored) tr("Ignored") else null).joinToString(" · ").ifBlank { tr("Your own name for it, groups, ping and ignore") }, key = "node:more") {
+                if (!isMe) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(tr("Your name for this node"))
+                    Text(tr("Only on this device. The node keeps its own name on the mesh."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    own[key]?.takeIf { nicks[key] != null }?.let { Text(tr("Its own name: %s").format(it), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(nick, { nick = it.take(org.highbridge.app.ui.Nicknames.MAX) }, Modifier.weight(1f), singleLine = true)
+                        OutlinedButton(onClick = { app.radios.setNickname(key, nick) }, enabled = nick.trim() != nicks[key].orEmpty()) { Text(tr("Save")) }
+                        if (nicks[key] != null) OutlinedButton(onClick = { nick = ""; app.radios.setNickname(key, "") }) { Text(tr("Clear")) }
+                    }
+                }
+                NodeGroupsAndPing(key, proto, n.id, isMe)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Ignore this node"))
+                        Text(tr("Hides it from lists and the map and drops its messages."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.Switch(n.ignored, { v -> scope.launch { app.db.dao().setIgnored(key, v); if (proto == ProtocolType.MESHTASTIC) app.radios.meshtastic?.setIgnoredOnRadio(n.id, v) } })
+                }
+            }
+            if (proto == ProtocolType.MESHCORE) app.radios.meshcore?.let { mc ->
+                org.highbridge.app.ui.HbFoldCard(tr("Permissions"), tr("What this contact may ask your radio for"), key = "node:perms") {
+                    org.highbridge.app.ui.McContactPermissions(mc, n.id) { t, ok -> ctx.toast(t, long = !ok) }
+                }
+            }
             if (telemetry.isNotEmpty()) {
-                SectionLabel(tr("Telemetry"), Modifier.padding(0.dp))
-                TelemetryChart("Battery %", telemetry.mapNotNull { t -> t.battery?.takeIf { it <= 100 }?.let { t.timeMs to it.toFloat() } })
-                TelemetryChart("Voltage", telemetry.mapNotNull { t -> t.voltage?.let { t.timeMs to it } })
-                TelemetryChart("Channel use %", telemetry.mapNotNull { t -> t.channelUtil?.let { t.timeMs to it } })
-                TelemetryChart("Temperature °C", telemetry.mapNotNull { t -> t.temperatureC?.let { t.timeMs to it } })
+                val last = telemetry.maxByOrNull { it.timeMs }
+                org.highbridge.app.ui.HbFoldCard(tr("Telemetry"), listOfNotNull(last?.battery?.takeIf { it <= 100 }?.let { "$it%" }, last?.voltage?.let { "%.2f V".format(it) },
+                    last?.channelUtil?.let { tr("channel use") + " %.0f%%".format(it) }, last?.temperatureC?.let { "%.1f °C".format(it) }).joinToString(" · "), key = "node:telemetry") {
+                    TelemetryChart("Battery %", telemetry.mapNotNull { t -> t.battery?.takeIf { it <= 100 }?.let { t.timeMs to it.toFloat() } })
+                    // Voltage starts at 3 V, about empty for a lithium cell, so the curve shows how much is left.
+                    TelemetryChart("Voltage", telemetry.mapNotNull { t -> t.voltage?.let { t.timeMs to it } }, floor = 3f)
+                    TelemetryChart("Channel use %", telemetry.mapNotNull { t -> t.channelUtil?.let { t.timeMs to it } })
+                    TelemetryChart("Temperature °C", telemetry.mapNotNull { t -> t.temperatureC?.let { t.timeMs to it } })
+                }
             }
             val myRoutes = routes.filter { it.destId == n.id && it.protocol == n.protocol }.take(5)
-            if (myRoutes.isNotEmpty()) {
-                SectionLabel(tr("Traceroutes"), Modifier.padding(0.dp))
+            if (myRoutes.isNotEmpty()) org.highbridge.app.ui.HbFoldCard(tr("Traceroutes"), tr("Latest %s").format(timeAgo(myRoutes.first().timeMs)), key = "node:routes") {
                 myRoutes.forEach { r ->
                     Text("${timeAgo(r.timeMs)}: You → ${r.hops.split(',').filter { it.isNotBlank() }.joinToString(" → ").ifBlank { "direct" }} → ${n.shortName}" +
                         (if (r.snrs.isNotBlank()) "  (SNR ${r.snrs})" else ""), fontSize = 13.sp)
@@ -282,8 +327,35 @@ fun NodeDetailScreen(key: String) {
     }
 }
 
+/** The nodes a Meshtastic node hears directly, from its neighbor info, with a button to ask for it. */
 @Composable
-fun TelemetryChart(label: String, points: List<Pair<Long, Float>>) {
+private fun NeighborsCard(nodeId: String) {
+    val app = HighbridgeApp.instance
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val mt = app.radios.meshtastic ?: return
+    val all by mt.neighbors.collectAsState()
+    val report = all[nodeId]
+    val nodes by app.db.dao().nodes().collectAsState(emptyList())
+    val names = nodes.filter { it.protocol == ProtocolType.MESHTASTIC.name }.associate { it.id to it.longName }
+    org.highbridge.app.ui.HbFoldCard(tr("Neighbors"), report?.let { tr("%d heard directly").format(it.neighbors.size) + " · " + timeAgo(it.timeMs) } ?: tr("Who this node hears directly"),
+        key = "node:neighbors") {
+        Text(tr("From the node's neighbor info module, which has to be on. Nodes answer a request at most every few minutes."),
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = { scope.launch { ctx.toast(mt.requestNeighborInfo(nodeId).exceptionOrNull()?.message ?: tr("Asked. The list shows here when it answers.")) } }) {
+            Text(tr("Ask for its neighbors"))
+        }
+        report?.neighbors?.sortedByDescending { it.snr ?: -99f }?.forEach { l ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(names[l.nodeId]?.ifBlank { null } ?: l.nodeId, Modifier.weight(1f))
+                Text(l.snr?.let { "SNR %.1f dB".format(it) } ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun TelemetryChart(label: String, points: List<Pair<Long, Float>>, floor: Float? = null) {
     if (points.size < 2) return
     val line = MaterialTheme.colorScheme.primary
     val sorted = points.sortedBy { it.first }
@@ -291,7 +363,9 @@ fun TelemetryChart(label: String, points: List<Pair<Long, Float>>) {
         Text("$label · latest %.1f".format(sorted.last().second), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Canvas(Modifier.fillMaxWidth().height(80.dp)) {
             val t0 = sorted.first().first; val t1 = sorted.last().first.coerceAtLeast(t0 + 1)
-            val lo = sorted.minOf { it.second }; val hi = sorted.maxOf { it.second }.let { if (it == lo) lo + 1 else it }
+            // A floor (3 V for a battery) keeps the scale honest instead of stretching a small dip across the whole chart.
+            val lo = sorted.minOf { it.second }.let { m -> floor?.let { f -> minOf(f, m) } ?: m }
+            val hi = sorted.maxOf { it.second }.let { if (it == lo) lo + 1 else it }
             val path = Path()
             sorted.forEachIndexed { i, (t, v) ->
                 val x = (t - t0).toFloat() / (t1 - t0) * size.width

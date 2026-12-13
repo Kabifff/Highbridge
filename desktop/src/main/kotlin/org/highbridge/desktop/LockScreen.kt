@@ -69,7 +69,8 @@ fun PinLockCard(hub: Hub) {
     var duress by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     val scope = rememberCoroutineScope()
-    SectionCard("PIN lock", "Asks for a PIN when Highbridge opens, when you minimize it or close it to the tray. Notifications don't show names or text while it's locked.") {
+    SectionCard("PIN lock", "Asks for a PIN when Highbridge opens, when you minimize it or close it to the tray. Notifications don't show names or text while it's locked.",
+        summary = tr(if (s.pinRecord == null) "Off" else "On")) {
         if (s.pinRecord == null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(pin1, { pin1 = it.filter { c -> c.isDigit() }.take(12) }, Modifier.width(180.dp), singleLine = true, label = { Text(tr("New PIN (4–12 digits)")) }, visualTransformation = PasswordVisualTransformation())

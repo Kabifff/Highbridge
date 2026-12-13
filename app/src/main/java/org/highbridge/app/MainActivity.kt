@@ -217,13 +217,17 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         NavigationDrawerItem(label = { Text(label) }, icon = { Icon(icon, null) }, selected = here == r, onClick = { go(r) },
                             modifier = Modifier.padding(horizontal = 12.dp))
                     tabs.forEach { t -> item(t.route, tr(t.label), t.icon) }
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    // The rest in three short groups, so the menu reads at a glance.
+                    @Composable fun head(text: String) = org.highbridge.app.ui.SectionLabel(text, Modifier.padding(start = 8.dp, top = 10.dp))
+                    head(tr("Radios"))
                     item("connect", tr("Connect a radio"), Icons.Filled.Bluetooth)
                     item("channels", tr("Channels & QR codes"), Icons.Filled.Key)
-                    item("tools", tr("Field tools"), Icons.Filled.Build)
-                    item("aprs", "APRS", Icons.Filled.CellTower)
                     item("usb", tr("USB terminal & flashing"), Icons.Filled.Usb)
                     item("updates", tr("Firmware updates"), Icons.Filled.SettingsInputAntenna)
+                    head(tr("Tools"))
+                    item("tools", tr("Field tools"), Icons.Filled.Build)
+                    item("aprs", "APRS", Icons.Filled.CellTower)
+                    head("Highbridge")
                     item("settings", tr("Settings"), Icons.Filled.Settings)
                     item("bugreport", tr("Report a bug"), Icons.Filled.BugReport)
                     item("about", tr("About us"), Icons.Filled.Info)
@@ -231,10 +235,16 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     fun open(url: String) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                     val pad = Modifier.padding(horizontal = 12.dp)
+                    Column(Modifier.padding(horizontal = 24.dp)) {
+                        org.highbridge.app.ui.CollapsibleSection(tr("Websites and manuals"), "stpaulmesh.com, Meshtastic, MeshCore", key = "drawer:links") {}
+                    }
+                    if (org.highbridge.app.ui.OpenSections.isOpen("drawer:links")) {
                     NavigationDrawerItem(label = { Text("stpaulmesh.com") }, selected = false, onClick = { open("https://stpaulmesh.com") }, modifier = pad)
                     NavigationDrawerItem(label = { Text(tr("Meshtastic docs")) }, selected = false, onClick = { open("https://meshtastic.org/docs/") }, modifier = pad)
                     NavigationDrawerItem(label = { Text("MeshCore") }, selected = false, onClick = { open("https://meshcore.io") }, modifier = pad)
                     if (org.highbridge.app.rns.ReticulumSupport.AVAILABLE) NavigationDrawerItem(label = { Text(tr("Reticulum manual")) }, selected = false, onClick = { open("https://reticulum.network/manual/") }, modifier = pad)
+                    }
+                    Gap(12)
                 }
             }
         }) {

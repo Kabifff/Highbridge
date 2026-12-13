@@ -54,15 +54,22 @@ data class ChatOptions(
     val drafts: Boolean = true,
     /** Delete channel messages older than this many days; 0 keeps them. Direct messages and pinned chats stay. */
     val channelRetentionDays: Int = 0,
+    /** MeshCore: how many times a direct message is sent on a known path, and when it floods (each 1–10). */
+    val directAttempts: Int = 5,
+    val floodAttempts: Int = 3,
+    /** Under each message: its full date and time instead of a short time. */
+    val fullTimestamps: Boolean = false,
 ) {
     fun applyTo(mc: MeshCoreRadio) {
         mc.autoRetry = autoRetry; mc.resetPathOnLastTry = resetPathOnLastTry; mc.useRadioClock = radioClock
+        mc.directAttempts = directAttempts.coerceIn(1, 10); mc.floodAttempts = floodAttempts.coerceIn(1, 10)
     }
 
     fun toJson(): String = JSONObject().put("retry", autoRetry).put("resetPath", resetPathOnLastTry).put("radioClock", radioClock)
         .put("hops", showHops).put("pathSize", showPathSize).put("keys", showKeys).put("awake", keepScreenOn)
         .put("focus", focusComposer).put("firstUnread", firstUnread).put("drafts", drafts)
-        .put("retentionDays", channelRetentionDays).toString()
+        .put("retentionDays", channelRetentionDays).put("directTries", directAttempts).put("floodTries", floodAttempts)
+        .put("fullTime", fullTimestamps).toString()
 
     /** "2 hops · 2-byte path" style text for a received message, or null when the options hide both. */
     /** [relay] is the repeater's display name, already looked up. */
@@ -79,7 +86,9 @@ data class ChatOptions(
             ChatOptions(o.optBoolean("retry", d.autoRetry), o.optBoolean("resetPath", d.resetPathOnLastTry), o.optBoolean("radioClock", d.radioClock),
                 o.optBoolean("hops", d.showHops), o.optBoolean("pathSize", d.showPathSize), o.optBoolean("keys", d.showKeys),
                 o.optBoolean("awake", d.keepScreenOn), o.optBoolean("focus", d.focusComposer), o.optBoolean("firstUnread", d.firstUnread),
-                o.optBoolean("drafts", d.drafts), o.optInt("retentionDays", d.channelRetentionDays).coerceAtLeast(0))
+                o.optBoolean("drafts", d.drafts), o.optInt("retentionDays", d.channelRetentionDays).coerceAtLeast(0),
+                o.optInt("directTries", d.directAttempts).coerceIn(1, 10), o.optInt("floodTries", d.floodAttempts).coerceIn(1, 10),
+                o.optBoolean("fullTime", d.fullTimestamps))
         }.getOrDefault(ChatOptions())
     }
 }
@@ -96,9 +105,14 @@ fun ChatOptionsPanel(o: ChatOptions, onChange: (ChatOptions) -> Unit, phone: Boo
         OptionSwitch(tr("Show hops"), tr("How many repeaters each received message passed through."), o.showHops) { onChange(o.copy(showHops = it)) }
         OptionSwitch(tr("Show path hash size"), tr("The bytes per hop a MeshCore sender used: 1, 2 or 3."), o.showPathSize) { onChange(o.copy(showPathSize = it)) }
         OptionSwitch(tr("Show keys in the node list"), tr("Each node's key (its ID), under its name."), o.showKeys) { onChange(o.copy(showKeys = it)) }
+        OptionSwitch(tr("Full date and time on messages"), tr("Instead of just the time, or how long ago."), o.fullTimestamps) { onChange(o.copy(fullTimestamps = it)) }
         RetentionPicker(o.channelRetentionDays) { onChange(o.copy(channelRetentionDays = it)) }
         Text(tr("MeshCore delivery"), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-        OptionSwitch(tr("Try again when there's no receipt"), tr("Up to 5 tries on a known path, or 3 when the message floods."), o.autoRetry) { onChange(o.copy(autoRetry = it)) }
+        OptionSwitch(tr("Try again when there's no receipt"), tr("Up to %1\$d tries on a known path, or %2\$d when the message floods.").format(o.directAttempts, o.floodAttempts), o.autoRetry) { onChange(o.copy(autoRetry = it)) }
+        if (o.autoRetry) {
+            CountPicker(tr("Tries on a known path"), o.directAttempts) { onChange(o.copy(directAttempts = it)) }
+            CountPicker(tr("Tries when flooding"), o.floodAttempts) { onChange(o.copy(floodAttempts = it)) }
+        }
         if (o.autoRetry) OptionSwitch(tr("Flood the last try"), tr("Forgets the saved path before the last try, so the message can find a new route."), o.resetPathOnLastTry) { onChange(o.copy(resetPathOnLastTry = it)) }
         OptionSwitch(tr("Use the radio's clock"), tr("Stamps messages and repeater commands with the radio's time instead of this device's. For a device whose clock is wrong."), o.radioClock) { onChange(o.copy(radioClock = it)) }
     }
@@ -120,6 +134,21 @@ private fun RetentionPicker(days: Int, onChange: (Int) -> Unit) {
                 ChannelRetention.CHOICES.forEach { d ->
                     DropdownMenuItem(text = { Text(ChannelRetention.label(d)) }, onClick = { open = false; onChange(d) })
                 }
+            }
+        }
+    }
+}
+
+/** A number of tries, 1 to 10. */
+@Composable
+private fun CountPicker(label: String, value: Int, onChange: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Box {
+            TextButton(onClick = { open = true }) { Text("$value") }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                (1..10).forEach { n -> DropdownMenuItem(text = { Text("$n") }, onClick = { open = false; onChange(n) }) }
             }
         }
     }
