@@ -1,0 +1,1 @@
+Channel chats keep their names. A busy MeshCore radio could stop listing its channels partway, and every chat after that showed as "Channel 3" and so on. Slow slots are now asked again, a slot that stays silent keeps its name, and every chat remembers the name its radio last gave it, even while the radio is away.

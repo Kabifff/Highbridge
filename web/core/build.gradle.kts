@@ -16,7 +16,7 @@ plugins {
 val sharedSources by tasks.registering(Sync::class) {
     from("../../core-protocol/src/main/java") {
         include("org/highbridge/core/protocol/MeshModels.kt", "org/highbridge/core/protocol/RadioConfigModels.kt",
-            "org/highbridge/core/protocol/LoRaAirtime.kt", "org/highbridge/core/protocol/LoRaRegions.kt",
+            "org/highbridge/core/protocol/LoRaAirtime.kt", "org/highbridge/core/protocol/LoRaRegions.kt", "org/highbridge/core/protocol/ChannelTitles.kt",
             "org/highbridge/core/protocol/link/StreamLinkApi.kt")
     }
     from("../../protocol-meshtastic/src/main/java") {
