@@ -1,0 +1,121 @@
+# Merges pull requests on their own once their checks pass, and publishes a release when main's version goes up.
+#
+# Merging: a pull request into main merges once every check on its newest commit has passed, as long as it
+#   - was opened by the repository owner from a branch of this repository (never from a fork or by anyone else),
+#   - isn't a draft (to keep one open, use "Convert to draft" on the pull request), and
+#   - has a passing Android check (android.yml runs on every pull request; Web and macOS preview run when
+#     their files change).
+# It runs when one of those checks finishes, and once an hour in case a check finished without telling it.
+# A pull request that can't be merged (a conflict with main, for example) is left open with a warning here.
+# GitHub may also refuse to let a workflow merge changes to the workflow files themselves; merge those by hand.
+#
+# Releasing: when app/build.gradle.kts on main has a versionName newer than the latest release, and the watch app,
+# Windows and Mac (desktop/build.gradle.kts) and web (web/build.gradle.kts) versions match it, this tags main as
+# v<version>, publishes the release with GitHub's generated notes, and starts the Release and Web workflows for the
+# tag, which build and attach every file just as for a release published by hand. (A release published by a
+# workflow doesn't start other workflows by itself, so they're started here.) Pushing the version to main by hand,
+# or merging by hand, releases the same way. Run this workflow by hand to try again after a failure.
+name: Merge and release
+on:
+  workflow_run:
+    workflows: ["Android", "Web", "macOS preview"]
+    types: [completed]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  checks: read
+
+# One at a time, so two runs never merge or release the same thing.
+concurrency:
+  group: merge-and-release
+  cancel-in-progress: false
+
+jobs:
+  merge-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      # Nothing from a pull request is checked out or run here; this only reads results through the GitHub API.
+      - name: Merge pull requests whose checks passed
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          shopt -s inherit_errexit
+          owner="${REPO%%/*}"
+          merged=0
+          prs="$(gh api "repos/$REPO/pulls?state=open&base=main&per_page=100")"
+          while read -r n sha; do
+            [ -n "$n" ] || continue
+            # The newest run of each workflow for this commit (a re-run keeps its run number), and every check on it.
+            runs="$(gh api "repos/$REPO/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
+              --jq '[.workflow_runs | group_by(.workflow_id)[] | max_by(.run_number) | {name, status, conclusion}]')"
+            checks="$(gh api "repos/$REPO/commits/$sha/check-runs?per_page=100" --jq '[.check_runs[] | {name, status, conclusion}]')"
+            android="$(jq -r '[.[] | select(.name == "Android")][0].conclusion // "not run"' <<<"$runs")"
+            running="$(jq -s 'add | [.[] | select(.status != "completed")] | length' <<<"$runs $checks")"
+            failed="$(jq -s 'add | [.[] | select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not))] | length' <<<"$runs $checks")"
+            if [ "$android" != success ] || [ "$running" -gt 0 ] || [ "$failed" -gt 0 ]; then
+              echo "#$n isn't ready: Android $android, $running still running, $failed not passed."
+              continue
+            fi
+            if gh pr merge "$n" --repo "$REPO" --merge --match-head-commit "$sha"; then
+              echo "Merged #$n." | tee -a "$GITHUB_STEP_SUMMARY"
+              merged=1
+            else
+              echo "::warning::Pull request #$n passed its checks but couldn't be merged here, so it's left open."
+            fi
+          done < <(jq -r --arg repo "$REPO" --arg owner "$owner" \
+            '.[] | select(.draft == false and .head.repo.full_name == $repo and .user.login == $owner) | "\(.number) \(.head.sha)"' <<<"$prs")
+          # A merge made here doesn't start the workflows that run on pushes to main, so the Mac test builds of the
+          # newest code (linked from the README) are started here instead.
+          if [ "$merged" = 1 ]; then gh workflow run macos-preview.yml --repo "$REPO" --ref main; fi
+          echo "merged=$merged" >> "$GITHUB_OUTPUT"
+
+      - name: Release a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          # Version problems fail the run only when something just reached main; otherwise they're a warning, so the
+          # hourly run doesn't fail over and over.
+          LOUD: ${{ steps.merge.outputs.merged == '1' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -euo pipefail
+          shopt -s inherit_errexit
+          problem() { if [ "$LOUD" = true ]; then echo "::error::$1"; exit 1; else echo "::warning::$1"; exit 0; fi; }
+          sha="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          version() {
+            local text
+            text="$(gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/$1?ref=$sha")"
+            sed -n "/$2 *= *\"/{s/.*$2 *= *\"\([^\"]*\)\".*/\1/p;q}" <<<"$text"
+          }
+          app="$(version app/build.gradle.kts versionName)"
+          wear="$(version wear/build.gradle.kts versionName)"
+          desktop="$(version desktop/build.gradle.kts 'val appVersion')"
+          web="$(version web/build.gradle.kts 'val appVersion')"
+          echo "Versions on main (${sha:0:7}): phone $app, watch $wear, Windows and Mac $desktop, web $web."
+          [[ "$app" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || problem "Couldn't read versionName from app/build.gradle.kts (found \"$app\")."
+          tag="v$app"
+          if gh api "repos/$REPO/git/ref/tags/$tag" > /dev/null 2>&1; then
+            echo "$tag already exists; nothing to release."
+            exit 0
+          fi
+          latest="$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2> /dev/null || true)"
+          if [ -n "$latest" ] && [ "$(printf '%s\n' "${latest#v}" "$app" | sort -V | tail -n 1)" != "$app" ]; then
+            echo "$app isn't newer than the latest release, $latest; nothing to release."
+            exit 0
+          fi
+          if [ "$wear" != "$app" ] || [ "$desktop" != "$app" ] || [ "$web" != "$app" ]; then
+            problem "Not releasing $tag: the versions on main don't match (phone $app, watch $wear, Windows and Mac $desktop, web $web)."
+          fi
+          gh release create "$tag" --repo "$REPO" --target "$sha" --title "$tag" --generate-notes
+          gh workflow run release.yml --repo "$REPO" --ref "$tag" -f release_tag="$tag"
+          gh workflow run web.yml --repo "$REPO" --ref "$tag" -f release_tag="$tag"
+          echo "Published $tag and started the Release and Web workflows for it." | tee -a "$GITHUB_STEP_SUMMARY"

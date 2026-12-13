@@ -1,6 +1,7 @@
 # When you publish a GitHub release (tag like v0.2.0), builds the signed full and lite APKs, the
 # Windows installers, Highbridge Portable and the Mac disk images, attaches them to it, then adds SHA-256 checksums. The files keep the same names in every release, so
 # links like .../releases/latest/download/Highbridge-full.apk always get the newest one.
+# A release published by the Merge and release workflow starts this with release_tag set, which does the same.
 # The Windows installers are code signed by the SignPath Foundation (see the signing steps below). "Run workflow" by hand builds the same files as a downloadable artifact,
 # including the Play bundle (.aab). The signing key lives only in this repository's secrets:
 #   HB_KEYSTORE_BASE64   the .jks file, base64-encoded
@@ -11,6 +12,10 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
+      release_tag:
+        description: "Build everything from this existing release's tag and attach it to that release, as publishing it does (for example v0.21.0)."
+        required: false
+        default: ""
       macos_for_tag:
         description: "Only build the Mac disk images and add them to this existing release (for example v0.13.0). Leave empty to build everything as an artifact."
         required: false
@@ -19,6 +24,10 @@ on:
 permissions:
   contents: write
 
+# The release this run builds for: the one just published, or release_tag. Empty for a plain "Run workflow".
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+
 jobs:
   build:
     if: github.event_name == 'release' || inputs.macos_for_tag == ''
@@ -26,7 +35,9 @@ jobs:
     steps:
       # The token isn't kept in .git/config: build tools and their downloads never see it. Uploads pass it explicitly.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { persist-credentials: false }
+        with:
+          ref: ${{ inputs.release_tag != '' && format('refs/tags/{0}', inputs.release_tag) || '' }}
+          persist-credentials: false
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with: { distribution: temurin, java-version: "21" }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
@@ -55,7 +66,7 @@ jobs:
       - name: Collect
         run: |
           mkdir out
-          v="${GITHUB_REF_NAME#v}"; v="${v//\//-}"
+          v="${RELEASE_TAG:-$GITHUB_REF_NAME}"; v="${v#v}"; v="${v//\//-}"
           cp app/build/outputs/apk/full/release/*.apk "out/Highbridge-full.apk"
           cp app/build/outputs/apk/lite/release/*.apk "out/Highbridge-lite.apk"
           cp app/build/outputs/bundle/liteRelease/*.aab "out/Highbridge-$v-play.aab"
@@ -64,9 +75,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: highbridge-release, path: out/ }
       - name: Attach to the release
-        if: github.event_name == 'release'
-        env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.event.release.tag_name }}" }
-        run: gh release upload "$TAG" out/*.apk --clobber
+        if: env.RELEASE_TAG != ''
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "$RELEASE_TAG" out/*.apk --clobber
 
   windows:
     if: github.event_name == 'release' || inputs.macos_for_tag == ''
@@ -74,7 +85,9 @@ jobs:
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { persist-credentials: false }
+        with:
+          ref: ${{ inputs.release_tag != '' && format('refs/tags/{0}', inputs.release_tag) || '' }}
+          persist-credentials: false
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with: { distribution: temurin, java-version: "21" }
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
@@ -103,7 +116,7 @@ jobs:
         with: { name: highbridge-windows-unsigned, path: out/ }
       - name: Sign with SignPath
         id: sign
-        if: github.event_name == 'release' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: env.RELEASE_TAG != '' && vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
         with:
           api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
@@ -130,10 +143,10 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: highbridge-windows, path: out/ }
       - name: Attach to the release
-        if: github.event_name == 'release'
+        if: env.RELEASE_TAG != ''
         shell: bash
-        env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.event.release.tag_name }}" }
-        run: gh release upload "$TAG" out/* --clobber
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "$RELEASE_TAG" out/* --clobber
 
   # Mac disk images, one for Apple silicon and one for Intel, each built on that kind of Mac. Not signed or
   # notarized yet, so macOS asks people to allow them once (stpaulmesh.com/highbridge#mac explains how).
@@ -149,12 +162,12 @@ jobs:
       # A manual backfill must build the requested release tag, not dispatch-branch HEAD.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.macos_for_tag != '' && format('refs/tags/{0}', inputs.macos_for_tag) || github.sha }}
+          ref: ${{ (inputs.macos_for_tag || inputs.release_tag) != '' && format('refs/tags/{0}', inputs.macos_for_tag || inputs.release_tag) || github.sha }}
           persist-credentials: false
       - name: Record source and verify runner architecture
         env:
           ARCH: ${{ matrix.arch }}
-          EXPECTED_TAG: ${{ inputs.macos_for_tag || github.event.release.tag_name }}
+          EXPECTED_TAG: ${{ inputs.macos_for_tag || env.RELEASE_TAG }}
         run: |
           set -euo pipefail
           case "$ARCH:$(uname -m)" in
@@ -219,10 +232,10 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: "highbridge-macos-${{ matrix.arch }}", path: out/ }
       - name: Attach to the release
-        if: github.event_name == 'release' || inputs.macos_for_tag != ''
+        if: env.RELEASE_TAG != '' || inputs.macos_for_tag != ''
         env:
           GH_TOKEN: "${{ github.token }}"
-          TAG: "${{ github.event.release.tag_name || inputs.macos_for_tag }}"
+          TAG: "${{ inputs.macos_for_tag || env.RELEASE_TAG }}"
         # Do not silently replace a Mac binary already distributed to testers.
         run: gh release upload "$TAG" "out/${{ matrix.file }}"
 
@@ -230,7 +243,7 @@ jobs:
   # release, and a table at the end of the release notes. stpaulmesh.com/highbridge shows them too.
   checksums:
     needs: [build, windows, macos]
-    if: (github.event_name == 'release' || inputs.macos_for_tag != '') && !cancelled()
+    if: (github.event_name == 'release' || inputs.release_tag != '' || inputs.macos_for_tag != '') && !cancelled()
     runs-on: ubuntu-latest
     steps:
       # A release needs its Android and Windows builds; a Mac backfill needs its Mac builds. While the Mac app is
@@ -256,7 +269,7 @@ jobs:
       - name: Checksums
         env:
           GH_TOKEN: "${{ github.token }}"
-          TAG: "${{ github.event.release.tag_name || inputs.macos_for_tag }}"
+          TAG: "${{ inputs.macos_for_tag || env.RELEASE_TAG }}"
           REPO: "${{ github.repository }}"
           MAC_RESULT: ${{ needs.macos.result }}
         run: |
