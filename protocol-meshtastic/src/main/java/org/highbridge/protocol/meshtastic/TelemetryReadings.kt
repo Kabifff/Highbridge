@@ -13,6 +13,8 @@ object TelemetryReadings {
     fun of(t: Telemetry): List<SensorReading> = buildList {
         fun add(name: String, v: Number?, unit: String = "") { if (v != null && !v.toDouble().isNaN()) add(SensorReading(name, v.toDouble(), unit)) }
         t.environment_metrics?.let { e ->
+            // Worked out here from temperature and humidity: the temperature at which dew (or fog) forms.
+            dewPointC(e.temperature, e.relative_humidity)?.let { add("Dew point", it, "°C") }
             add("Air quality (IAQ)", e.iaq)
             add("Gas resistance", e.gas_resistance, "MΩ")
             add("Current", e.current, "mA")
@@ -83,8 +85,19 @@ object TelemetryReadings {
         }
     }
 
+    /**
+     * Dew point from air temperature (°C) and relative humidity (%), by the Magnus formula (Sonntag 1990 constants,
+     * good to a few tenths of a degree from -45 to 60 °C). Null without both readings or with a humidity of 0.
+     */
+    fun dewPointC(tempC: Float?, rhPct: Float?): Double? {
+        if (tempC == null || rhPct == null || rhPct <= 0f || rhPct > 100f || tempC.isNaN() || rhPct.isNaN()) return null
+        val a = 17.62; val b = 243.12
+        val g = kotlin.math.ln(rhPct / 100.0) + a * tempC / (b + tempC)
+        return kotlin.math.round(b * g / (a - g) * 10.0) / 10.0
+    }
+
     /** English names used above, for translation tests. */
-    val NAMES = listOf("Air quality (IAQ)", "Gas resistance", "Current", "Light", "White light", "Infrared light", "Ultraviolet light",
+    val NAMES = listOf("Dew point", "Air quality (IAQ)", "Gas resistance", "Current", "Light", "White light", "Infrared light", "Ultraviolet light",
         "Wind direction", "Wind speed", "Wind gust", "Wind lull", "Rain, last hour", "Rain, last 24 hours", "Soil moisture", "Soil temperature",
         "Lightning strikes, last hour", "Storm distance", "Radiation", "Distance", "Weight", "Temperature probe %d", "Analog input %d",
         "PM1.0", "PM2.5", "PM4.0", "PM10", "CO₂", "Formaldehyde", "VOC index", "NOx index", "Typical particle size",

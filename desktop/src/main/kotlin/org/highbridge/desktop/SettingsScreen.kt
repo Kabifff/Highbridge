@@ -157,6 +157,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
             GroupHeading("Look and language")
             SectionCard("Look", summary = listOf(tr(when (s.theme) { "light" -> "Light"; "dark" -> "Dark"; else -> if (Install.isMacOS) "Match macOS" else "Match Windows" }),
                 tr(runCatching { Accent.valueOf(s.accent).label }.getOrDefault("Como green")),
+                *(if (s.oled) arrayOf(tr("Pure black (OLED)")) else emptyArray()),
                 when (s.language) { "en" -> "English"; "es" -> "Español"; "fr" -> "Français"; "de" -> "Deutsch"; "nb" -> "Norsk (bokmål)"; else -> tr(if (Install.isMacOS) "Same as macOS" else "Same as Windows") }).joinToString(" · ")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Picker("Theme", listOf("system" to (if (Install.isMacOS) "Match macOS" else "Match Windows"), "light" to "Light", "dark" to "Dark"), s.theme) { v -> set { it.copy(theme = v) } }
@@ -165,6 +166,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                         applyLanguage(v); set { it.copy(language = v) }
                     }
                 }
+                SwitchRow("Pure black (OLED)", "True black backgrounds whenever the dark theme shows. Saves battery on OLED screens and is easier on night vision.", s.oled) { v -> set { it.copy(oled = v) } }
             }
 
             GroupHeading("Ham radio")

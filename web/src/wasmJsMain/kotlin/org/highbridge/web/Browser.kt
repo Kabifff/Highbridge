@@ -18,6 +18,12 @@ private fun jsOpen(url: String): Unit = js("{ window.open(url, '_blank', 'noopen
 private fun jsCopy(text: String): Unit = js("{ try { navigator.clipboard.writeText(text); } catch (e) {} }")
 private fun jsLang(): String = js("(navigator.language || 'en').toLowerCase()")
 private fun jsOnUnload(cb: () -> Unit): Unit = js("{ window.addEventListener('pagehide', () => cb()); }")
+private fun jsPageColors(bg: String, fg: String, bar: String): Unit = js("""{
+    try {
+        document.documentElement.style.setProperty('--bg', bg); document.documentElement.style.setProperty('--fg', fg);
+        document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', bar));
+    } catch (e) {}
+}""")
 
 /** What this browser can do, and small helpers around browser APIs. */
 object Browser {
@@ -50,6 +56,12 @@ object Browser {
     fun open(url: String) = jsOpen(url)
     fun copy(text: String) = jsCopy(text)
     fun onLeave(cb: () -> Unit) = jsOnUnload(cb)
+    /** The page's own background and the browser's toolbar colour, to match the app's theme. */
+    fun setPageColors(dark: Boolean, oled: Boolean) = when {
+        dark && oled -> jsPageColors("#000000", "#F1EAD8", "#000000")
+        dark -> jsPageColors("#111912", "#F1EAD8", "#111912")
+        else -> jsPageColors("#FDF6EC", "#243320", "#2D6A2E")
+    }
 
     object Storage {
         fun get(key: String): String? = lsGet(key)

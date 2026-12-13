@@ -75,7 +75,9 @@ enum class Screen(val label: String, val icon: ImageVector) {
 fun App(hub: WebHub) {
     val settings by hub.store.settings.collectAsState()
     val dark = when (settings.theme) { "dark" -> true; "light" -> false; else -> Browser.prefersDark }
-    StPaulMeshTheme(darkTheme = dark) {
+    // The page behind the app (seen while it loads and at the edges) follows the theme too.
+    LaunchedEffect(dark, settings.oled) { Browser.setPageColors(dark, settings.oled) }
+    StPaulMeshTheme(darkTheme = dark, oled = settings.oled) {
         var screen by remember { mutableStateOf(Screen.RADIOS) }
         var openChat by remember { mutableStateOf<String?>(null) }
         val snackbar = remember { SnackbarHostState() }

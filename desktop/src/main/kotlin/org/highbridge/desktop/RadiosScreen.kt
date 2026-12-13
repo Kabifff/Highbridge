@@ -36,6 +36,7 @@ fun RadiosScreen(hub: Hub, nav: Nav) {
     val settings by hub.store.settings.collectAsState()
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
     fun go(spec: LinkSpec) { error = null; scope.launch { hub.connect(spec).onFailure { error = it.message ?: it.toString() } } }
 
     Column(Modifier.fillMaxSize()) {
@@ -72,6 +73,11 @@ fun RadiosScreen(hub: Hub, nav: Nav) {
                     }
                 }
             }
+            // Mesh beacons the Meshtastic radio heard, with their invitations.
+            (radios[ProtocolType.MESHTASTIC] as? org.highbridge.protocol.meshtastic.MeshtasticRadio)?.let { mt ->
+                org.highbridge.app.ui.BeaconInvitesCard(mt, addChannel = { c -> hub.addChannel(c) }, notify = { text, ok -> hub.log(text); if (ok) { note = text; error = null } else error = text })
+            }
+            note?.let { RawText(it, color = MaterialTheme.colorScheme.primary) }
             busy?.let { b ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -211,10 +217,37 @@ private fun NetworkTab(enabled: Boolean, connect: (LinkSpec) -> Unit) {
         OutlinedTextField(host, { host = it.trim() }, Modifier.width(260.dp), singleLine = true, label = { Text("Address, like 192.168.1.40") })
         OutlinedTextField(port, { v -> port = v.filter { it.isDigit() }.take(5) }, Modifier.width(110.dp), singleLine = true, label = { Text("Port") })
         Spacer(Modifier.weight(1f))
-        Button(onClick = { connect(LinkSpec.Tcp(host, port.toIntOrNull() ?: 0, type)) }, enabled = enabled && host.isNotBlank() && (port.toIntOrNull() ?: 0) in 1..65535) { Text("Connect") }
+        val ws = org.highbridge.protocol.meshtastic.MeshtasticWebSocketLink.isWebSocketAddress(host)
+        Button(onClick = { connect(if (ws) LinkSpec.WebSocket(host) else LinkSpec.Tcp(host, port.toIntOrNull() ?: 0, type)) },
+            enabled = enabled && host.isNotBlank() && (ws && type == ProtocolType.MESHTASTIC || (port.toIntOrNull() ?: 0) in 1..65535)) { Text("Connect") }
     }
     Text("Meshtastic uses port 4403. MeshCore Wi-Fi companions use 5000. Direwolf's KISS port is 8001.", style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Meshtastic firmware 2.8.3 and later also takes a WebSocket address, like ws://192.168.1.40 (or wss:// behind a proxy with a proper certificate).",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    // Meshtastic radios on Wi-Fi announce themselves on the local network.
+    val scope = rememberCoroutineScope()
+    var looking by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<List<MdnsBrowser.Found>?>(null) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(enabled = !looking, onClick = {
+            looking = true
+            scope.launch { found = runCatching { MdnsBrowser.find() }.getOrDefault(emptyList()); looking = false }
+        }) { Text(if (looking) "Looking…" else "Find Meshtastic radios on this network") }
+        if (looking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+    }
+    found?.let { list ->
+        if (list.isEmpty()) Text("None answered. Radios need Wi-Fi turned on and the same network as this computer; some networks block these announcements.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        list.forEach { f ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Wifi, null)
+                RawText(listOfNotNull(f.shortName, f.nodeId, "${f.host}:${f.port}").joinToString(" · "), Modifier.weight(1f))
+                Button(enabled = enabled, onClick = { connect(LinkSpec.Tcp(f.host, f.port, ProtocolType.MESHTASTIC, f.shortName?.let { "$it (${f.host})" } ?: "${f.host}:${f.port}")) }) { Text("Connect") }
+            }
+        }
+    }
 }
 
 @Composable

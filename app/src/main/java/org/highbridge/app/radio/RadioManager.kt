@@ -307,8 +307,17 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     /** A radio on your Wi-Fi network (Meshtastic port 4403, MeshCore Wi-Fi companion port 5000). */
+    /** A Meshtastic radio or meshtasticd over its WebSocket API (firmware 2.8.3 and later), ws://… or wss://…. */
+    suspend fun connectWebSocket(url: String): Result<Unit> = runCatching {
+        org.highbridge.protocol.meshtastic.MeshtasticWebSocketLink.parse(url)
+        disconnect(ProtocolType.MESHTASTIC)
+        attach(MeshtasticRadio(org.highbridge.protocol.meshtastic.MeshtasticWebSocketLink(url.trim()))).getOrThrow()
+        prefs.rememberDevice("WS|MESHTASTIC|${url.trim()}")
+    }
+
     suspend fun connectTcp(host: String, protocol: ProtocolType): Result<Unit> = runCatching {
         require(protocol != ProtocolType.RETICULUM) { "For Reticulum over the network, add a TCP host in Settings" }
+        if (protocol == ProtocolType.MESHTASTIC && org.highbridge.protocol.meshtastic.MeshtasticWebSocketLink.isWebSocketAddress(host)) return connectWebSocket(host)
         val (h, p) = host.trim().let { if (':' in it) it.substringBeforeLast(':') to (it.substringAfterLast(':').toIntOrNull()?.takeIf { p -> p in 1..65535 } ?: error("The port after \":\" must be a number from 1 to 65535"))
             else it to when (protocol) { ProtocolType.MESHCORE -> org.highbridge.core.protocol.link.TcpStreamLink.MESHCORE_PORT; ProtocolType.APRS -> 8001
                 else -> org.highbridge.core.protocol.link.TcpStreamLink.MESHTASTIC_PORT } }
@@ -435,6 +444,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             when (parts[0]) {
                 "BLE" -> bt?.let { runCatching { connectBle(it.getRemoteDevice(parts[2]), proto) } }
                 "TCP" -> runCatching { connectTcp(parts[2], proto) }
+                "WS" -> runCatching { connectWebSocket(parts.drop(2).joinToString("|")) }
                 "USB" -> UsbDevices.drivers(usb).firstOrNull { "%04x:%04x".format(it.device.vendorId, it.device.productId) == parts[2] && usb.hasPermission(it.device) }
                     ?.let { runCatching { connectUsb(it) } }
                 "USBK" -> UsbDevices.drivers(usb).firstOrNull { "%04x:%04x".format(it.device.vendorId, it.device.productId) == parts[2].substringBeforeLast(':') && usb.hasPermission(it.device) }
@@ -523,7 +533,11 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                 hopsBack = e.hopsBack.joinToString(","), snrsBack = e.snrBack.joinToString(","), timeMs = System.currentTimeMillis()))
             is RadioEvent.RangeTest -> dao.insertRange(RangeTestEntity(protocol = proto, fromId = e.fromId, text = e.text, snr = e.snr, rssi = e.rssi,
                 lat = myLocation.value?.first, lon = myLocation.value?.second, timeMs = e.timeMs))
-            is RadioEvent.Ack -> dao.setStatus(e.packetId, if (e.delivered) 2 else 3)
+            is RadioEvent.Ack -> {
+                dao.setStatus(e.packetId, if (e.delivered) 2 else 3)
+                // Refusals and held-back sends get a sentence, not just a red mark.
+                if (!e.delivered && e.protocol == ProtocolType.MESHTASTIC) org.highbridge.protocol.meshtastic.RoutingReasons.explain(e.reason)?.let { _toast.emit(org.highbridge.app.ui.tr(it)) }
+            }
             is RadioEvent.Heard -> {
                 if (e.fromId.startsWith("name:")) return
                 val key = "$proto:${e.fromId}"

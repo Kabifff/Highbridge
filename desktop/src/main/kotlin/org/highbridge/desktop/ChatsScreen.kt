@@ -468,6 +468,10 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
                     }
                 }
             }
+            // Why the radio didn't deliver it, when it said.
+            if (mine && m.status == "failed") m.failReason?.let { why ->
+                Text(why, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp).widthIn(max = 420.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+            }
         }
     }
 }

@@ -66,4 +66,27 @@ class MigrationTest {
         db.query("SELECT relay FROM messages").use { c -> c.moveToFirst(); assertEquals("a7", c.getString(0)) }
         db.close()
     }
+
+    @Test fun v5ToV6AddsWardriveDetailAndKeepsSamples() {
+        val db = helper.createDatabase("mig6.db", 4).apply {
+            execSQL("INSERT INTO wardrive_samples (session, protocol, lat, lon, timeMs, kind, snr, rssi, heard, source) " +
+                "VALUES (7, 'MESHCORE', 44.95, -93.09, 1000, 1, 6.25, -98, 2, NULL)")
+        }
+        AppDatabase.MIGRATION_4_5.migrate(db)
+        db.execSQL("UPDATE wardrive_samples SET uploaded = 1")
+        AppDatabase.MIGRATION_5_6.migrate(db)
+        db.query("SELECT session, kind, snr, heard, uploaded, noise, remoteSnr, detail, mode, forwarded FROM wardrive_samples").use { c ->
+            c.moveToFirst()
+            assertEquals(7, c.getInt(0)); assertEquals(1, c.getInt(1)); assertEquals(6.25f, c.getFloat(2), 0.001f); assertEquals(2, c.getInt(3)); assertEquals(1, c.getInt(4))
+            for (i in 5..8) assertEquals(true, c.isNull(i))
+            assertEquals(1, c.getInt(9))   // old samples never go to a newly set endpoint
+        }
+        db.execSQL("INSERT INTO wardrive_samples (session, protocol, lat, lon, timeMs, kind, snr, rssi, heard, source, noise, remoteSnr, detail, mode) " +
+            "VALUES (8, 'MESHCORE', 44.96, -93.1, 2000, 3, 4.5, -101, 1, 'a1', -112, 7.75, 'repeater', 'HYBRID')")
+        db.query("SELECT noise, remoteSnr, detail, mode, forwarded, uploaded FROM wardrive_samples WHERE session = 8").use { c ->
+            c.moveToFirst(); assertEquals(-112, c.getInt(0)); assertEquals(7.75f, c.getFloat(1), 0.001f); assertEquals("repeater", c.getString(2))
+            assertEquals("HYBRID", c.getString(3)); assertEquals(0, c.getInt(4)); assertEquals(0, c.getInt(5))
+        }
+        db.close()
+    }
 }

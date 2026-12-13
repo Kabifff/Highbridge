@@ -133,6 +133,19 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
         }
     }.onFailure { log("Couldn't connect by Bluetooth: ${it::class.simpleName}: ${it.message}\n" + it.stackTraceToString().lines().take(8).joinToString("\n")) }
 
+    /** A Meshtastic radio with Wi-Fi, over its WebSocket API (firmware 2.8.3 and later). [address] is its name, IP or wss:// address. */
+    suspend fun connectWebSocket(address: String): Result<Unit> = runCatching {
+        val url = org.highbridge.web.link.WebSocketMeshtasticLink.normalize(address)
+        connectLock.withLock {
+            _busy.value = url
+            try {
+                val link = org.highbridge.web.link.WebSocketMeshtasticLink(url)
+                link.open()
+                attach(MeshtasticRadio(link), RadioInfo(ProtocolType.MESHTASTIC, "Wi-Fi", link.name, false)) { link.close() }
+            } finally { _busy.value = null }
+        }
+    }.onFailure { log("Couldn't connect over Wi-Fi: ${it.message}") }
+
     private suspend fun attach(radio: MeshRadio, info: RadioInfo, close: () -> Unit) {
         val p = radio.protocol
         if (_radios.value[p] != null) disconnect(p)

@@ -22,7 +22,8 @@ val sharedSources by tasks.registering(Sync::class) {
     from("../../protocol-meshtastic/src/main/java") {
         include("org/highbridge/protocol/meshtastic/MeshtasticRadio.kt", "org/highbridge/protocol/meshtastic/MeshtasticLinks.kt",
             "org/highbridge/protocol/meshtastic/ProtoFields.kt", "org/highbridge/protocol/meshtastic/MtSection.kt",
-            "org/highbridge/protocol/meshtastic/TelemetryReadings.kt")
+            "org/highbridge/protocol/meshtastic/TelemetryReadings.kt", "org/highbridge/protocol/meshtastic/ScreenMirror.kt",
+            "org/highbridge/protocol/meshtastic/BeaconInvite.kt")
     }
     from("../../protocol-meshcore/src/main/java") {
         include("org/highbridge/protocol/meshcore/MeshCoreProtocol.kt", "org/highbridge/protocol/meshcore/MeshCoreRadio.kt",

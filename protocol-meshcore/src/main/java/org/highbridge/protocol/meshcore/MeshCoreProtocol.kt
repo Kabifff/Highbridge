@@ -16,6 +16,8 @@ object MC {
     const val CMD_SEND_STATUS_REQ = 27; const val CMD_GET_CHANNEL = 31; const val CMD_SET_CHANNEL = 32
     const val CMD_SEND_TRACE_PATH = 36; const val CMD_SEND_TELEMETRY_REQ = 39; const val CMD_SEND_CHANNEL_DATA = 62
     const val CMD_RUN_CLI_COMMAND = 66
+    /** Firmware 1.10+: sends a zero-hop control packet, such as a request for nearby repeaters to answer. */
+    const val CMD_SEND_CONTROL_DATA = 55
     // Settings commands (MeshCore companion firmware, examples/companion_radio/MyMesh.cpp).
     const val CMD_GET_DEVICE_TIME = 5; const val CMD_SET_TUNING_PARAMS = 21; const val CMD_EXPORT_PRIVATE_KEY = 23
     const val CMD_IMPORT_PRIVATE_KEY = 24; const val CMD_SET_DEVICE_PIN = 37; const val CMD_SET_OTHER_PARAMS = 38
@@ -65,6 +67,7 @@ object MC {
             CMD_RUN_CLI_COMMAND -> reply == RESP_CLI_REPLY
             CMD_SEND_TXT_MSG, CMD_SEND_LOGIN, CMD_SEND_STATUS_REQ, CMD_SEND_TRACE_PATH, CMD_SEND_TELEMETRY_REQ, CMD_SEND_BINARY_REQ -> reply == RESP_SENT
             CMD_SEND_CHANNEL_TXT_MSG, CMD_SEND_CHANNEL_DATA -> reply == RESP_OK || reply == RESP_SENT // differs between firmware versions
+            CMD_SEND_CONTROL_DATA -> reply == RESP_OK || reply == RESP_ERR
             in OK_ONLY -> reply == RESP_OK
             else -> true
         }
@@ -92,6 +95,10 @@ object MC {
     const val PUSH_TELEMETRY_RESPONSE = 0x8B; const val PUSH_BINARY_RESPONSE = 0x8C
     const val PUSH_CONTACT_DELETED = 0x8F; const val PUSH_CONTACTS_FULL = 0x90
     const val PUSH_LOG_RX_DATA = 0x88
+    /** A control packet heard on air: [0x8E][snr×4][rssi][path length][payload]. */
+    const val PUSH_CONTROL_DATA = 0x8E
+    /** Control packet types (upper four bits of the first payload byte). */
+    const val CTL_DISCOVER_REQ = 0x80; const val CTL_DISCOVER_RESP = 0x90
     const val CMD_SET_FLOOD_SCOPE = 54
     /** Region transport key: first 16 bytes of SHA-256("#" + name), name case kept as typed. */
     fun regionKey(bareName: String): ByteArray = java.security.MessageDigest.getInstance("SHA-256").digest(("#" + bareName).toByteArray()).copyOf(16)
@@ -304,8 +311,38 @@ object MC {
     /** Remote repeater CLI: a text message of type CLI_DATA to a logged-in repeater. */
     fun remoteCli(prefix6: ByteArray, command: String, timestamp: Int = now()) = sendText(prefix6, command, txtType = TXT_CLI_DATA, timestamp = timestamp)
 
-    fun tracePath(tag: Int, path: ByteArray): ByteArray =
-        buf(10 + path.size).put(CMD_SEND_TRACE_PATH.toByte()).putInt(tag).putInt(0).put(0).put(path).array()
+    /** [flags] bits 0–1 give each hop's hash size: 0 = 1 byte, 1 = 2 bytes, 2 = 4 bytes. */
+    fun tracePath(tag: Int, path: ByteArray, flags: Int = 0): ByteArray =
+        buf(10 + path.size).put(CMD_SEND_TRACE_PATH.toByte()).putInt(tag).putInt(0).put(flags.toByte()).put(path).array()
+
+    /** Trace flags for a hop id of [bytes] bytes (1, 2 or 4; traces can't use 3), or null. */
+    fun traceFlags(bytes: Int): Int? = when (bytes) { 1 -> 0; 2 -> 1; 4 -> 2; else -> null }
+
+    /**
+     * Asks every repeater (and room server) in direct range to answer with its key and how well it heard us: a zero-hop
+     * control packet [0x80][node types wanted][tag 4 LE][since 4 LE]. Answers arrive as [PUSH_CONTROL_DATA].
+     */
+    fun discoverRequest(tag: Int, types: Int = (1 shl ADV_TYPE_REPEATER) or (1 shl ADV_TYPE_ROOM), since: Int = 0): ByteArray =
+        buf(11).put(CMD_SEND_CONTROL_DATA.toByte()).put(CTL_DISCOVER_REQ.toByte()).put(types.toByte()).putInt(tag).putInt(since).array()
+
+    /**
+     * One answer to a discovery request: how we heard it ([snr], [rssi]), and in it the node's type, how well it heard
+     * us ([remoteSnr]), the request's [tag] and its public key (8 bytes or all 32).
+     */
+    data class DiscoverReply(val snr: Float, val rssi: Int, val pathLen: Int, val nodeType: Int, val remoteSnr: Float, val tag: Int, val publicKey: ByteArray) {
+        /** The first [bytes] bytes of the key in hex: the id repeaters use in paths. */
+        fun id(bytes: Int = 1): String = hex(publicKey.copyOf(minOf(publicKey.size, bytes.coerceIn(1, 4))))
+        override fun equals(other: Any?) = other is DiscoverReply && other.tag == tag && other.publicKey.contentEquals(publicKey) && other.snr == snr
+        override fun hashCode() = tag * 31 + publicKey.contentHashCode()
+    }
+
+    fun parseDiscoverReply(f: ByteArray): DiscoverReply? {
+        if (f.size < 4 + 6 + 8 || (f[0].toInt() and 0xFF) != PUSH_CONTROL_DATA) return null
+        val p = 4
+        if ((f[p].toInt() and 0xF0) != CTL_DISCOVER_RESP) return null
+        val tag = ByteBuffer.wrap(f, p + 2, 4).order(ByteOrder.LITTLE_ENDIAN).int
+        return DiscoverReply(f[1] / 4f, f[2].toInt(), f[3].toInt() and 0xFF, f[p].toInt() and 0x0F, f[p + 1] / 4f, tag, f.copyOfRange(p + 6, f.size))
+    }
 
     /**
      * Contact flags: bit 0 marks a favorite; bits 1–3 let that contact read this radio's battery, position and

@@ -258,7 +258,7 @@ fun SettingsScreen() {
             }
 
             // ---- Look and language
-            group(tr("Look and language"), tr("General") to "language metric units vibrate haptics", tr("Appearance") to "theme dark light night accent color colour")
+            group(tr("Look and language"), tr("General") to "language metric units vibrate haptics", tr("Appearance") to "theme dark light night accent color colour oled black amoled")
             var lang by remember { mutableStateOf(org.highbridge.app.ui.AppLanguage.current(ctx, p)) }
             card(tr("General"), "language metric units vibrate haptics",
                 (org.highbridge.app.ui.AppLanguage.CHOICES.firstOrNull { it.first == lang }?.let { (c, l) -> if (c.isEmpty()) tr(l) else l } ?: "") + " · " + tr(if (metric) "Metric units" else "US units")) {
@@ -280,11 +280,24 @@ fun SettingsScreen() {
                 }
             }
             val accent by p.accent.collectAsState()
+            val oled by p.oledBlack.collectAsState()
             val accentLabel = tr(runCatching { org.highbridge.app.ui.theme.Accent.valueOf(accent) }.getOrDefault(org.highbridge.app.ui.theme.Accent.COMO).label)
             // "Light" stays in English: its translation is the vibration strength of the same name.
             val themeLabel = when (dark) { "LIGHT" -> "Light"; "DARK" -> tr("Fort Road at night"); else -> tr("Match phone") }
-            card(tr("Appearance"), "theme dark light night accent color colour", "$themeLabel · $accentLabel") {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("SYSTEM" to "Match phone", "LIGHT" to "Light", "DARK" to "Fort Road at night").forEach { (k, l) -> FilterChip(dark == k, { p.setDarkMode(k) }, { Text(if (k == "LIGHT") l else tr(l)) }) } }
+            card(tr("Appearance"), "theme dark light night accent color colour oled black amoled",
+                listOfNotNull(themeLabel, if (oled) tr("Pure black (OLED)") else null, accentLabel).joinToString(" · ")) {
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("SYSTEM" to "Match phone", "LIGHT" to "Light", "DARK" to "Fort Road at night").forEach { (k, l) -> FilterChip(dark == k, { p.setDarkMode(k) }, { Text(if (k == "LIGHT") l else tr(l)) }) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Pure black (OLED)"))
+                        Text(tr("True black backgrounds whenever the dark theme shows. Saves battery on OLED screens and is easier on night vision."),
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(oled, { p.setOledBlack(it) })
+                }
                 // Accent colour: twelve swatches, the selected one ringed.
                 Text(tr("Accent color") + ": " + accentLabel, fontSize = 13.sp)
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
