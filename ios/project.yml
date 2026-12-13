@@ -28,6 +28,8 @@ targets:
         NSLocalNetworkUsageDescription: Highbridge connects to radios with Wi-Fi on your network.
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
+        # Full refresh rate on 120 Hz iPhones; Compose requires it.
+        CADisableMinimumFrameDurationOnPhone: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
