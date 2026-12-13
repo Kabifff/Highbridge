@@ -64,17 +64,21 @@ jobs:
           xcrun simctl boot "$IOS_SIMULATOR" || true
           xcrun simctl bootstatus "$IOS_SIMULATOR" -b
           app="ios/build/DerivedData/Build/Products/Debug-iphonesimulator/Highbridge.app"
-          xcrun simctl install "$IOS_SIMULATOR" "$app"
-          pid="$(xcrun simctl launch "$IOS_SIMULATOR" com.stpaulmesh.highbridge | awk '{print $NF}')"
-          echo "Highbridge started (process $pid)"
-          sleep 25
           mkdir -p ios/build/out
+          xcrun simctl install "$IOS_SIMULATOR" "$app"
+          xcrun simctl launch --stdout="$PWD/ios/build/out/stdout.txt" --stderr="$PWD/ios/build/out/stderr.txt" "$IOS_SIMULATOR" com.stpaulmesh.highbridge
+          # The first start compiles Metal shaders, which takes a while in a virtual Mac.
+          sleep 40
           xcrun simctl io "$IOS_SIMULATOR" screenshot ios/build/out/highbridge-iphone.png
-          if ! kill -0 "$pid" 2>/dev/null; then
-            echo "::error::Highbridge stopped after starting"
-            xcrun simctl spawn "$IOS_SIMULATOR" log show --last 2m --predicate 'process == "Highbridge"' --style compact | tail -80 || true
-            exit 1
-          fi
+          running=yes
+          xcrun simctl spawn "$IOS_SIMULATOR" launchctl list | grep -q "com.stpaulmesh.highbridge" || running=no
+          echo "Still running: $running"
+          echo "--- what Highbridge printed"; tail -n 60 ios/build/out/stdout.txt ios/build/out/stderr.txt 2>/dev/null || true
+          for r in "$HOME"/Library/Logs/DiagnosticReports/Highbridge*; do [ -e "$r" ] && { echo "--- crash report $r"; head -n 120 "$r"; cp "$r" ios/build/out/; }; done
+          # A small copy of the screenshot, readable straight from this log.
+          sips -Z 700 -s format jpeg -s formatOptions 55 ios/build/out/highbridge-iphone.png --out ios/build/out/small.jpg > /dev/null
+          echo "--- screenshot (JPEG, base64)"; base64 -b 120 -i ios/build/out/small.jpg; echo "--- end of screenshot"
+          [ "$running" = yes ] || { echo "::error::Highbridge stopped after starting"; exit 1; }
           (cd "$(dirname "$app")" && zip -qr "$GITHUB_WORKSPACE/ios/build/out/Highbridge-simulator.app.zip" Highbridge.app)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
