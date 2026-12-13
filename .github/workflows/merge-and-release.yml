@@ -15,6 +15,9 @@
 # tag, which build and attach every file just as for a release published by hand. (A release published by a
 # workflow doesn't start other workflows by itself, so they're started here.) Pushing the version to main by hand,
 # or merging by hand, releases the same way. Run this workflow by hand to try again after a failure.
+#
+# Re-running: Mac jobs that never got a runner, in the Release and macOS preview runs this workflow started, are
+# run again here (up to twice), since "Retry Mac jobs GitHub couldn't start" can't see those runs.
 name: Merge and release
 on:
   workflow_run:
@@ -78,6 +81,31 @@ jobs:
           # newest code (linked from the README) are started here instead.
           if [ "$merged" = 1 ]; then gh workflow run macos-preview.yml --repo "$REPO" --ref main; fi
           echo "merged=$merged" >> "$GITHUB_OUTPUT"
+
+      # Runs this workflow starts (Release for a new tag, macOS preview after a merge) don't set off "Retry Mac jobs
+      # GitHub couldn't start" when they finish, because GitHub doesn't let one workflow's runs start another. So
+      # the same check is made here, hourly: jobs that never got a runner are run again, up to twice.
+      - name: Re-run Mac jobs GitHub couldn't start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          shopt -s inherit_errexit
+          since="$(date -u -d '2 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+          for wf in release.yml macos-preview.yml; do
+            ids="$(gh api "repos/$REPO/actions/workflows/$wf/runs?event=workflow_dispatch&status=failure&created=%3E%3D$since&per_page=20" \
+              --jq '.workflow_runs[] | select(.run_attempt < 3 and .triggering_actor.login == "github-actions[bot]") | .id')"
+            for id in $ids; do
+              jobs="$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100")"
+              stuck="$(jq '[.jobs[] | select(.conclusion == "cancelled" and ((.runner_name // "") == ""))] | length' <<<"$jobs")"
+              failed="$(jq '[.jobs[] | select(.conclusion == "failure" and .name != "checksums")] | length' <<<"$jobs")"
+              if [ "$stuck" -gt 0 ] && [ "$failed" -eq 0 ]; then
+                gh run rerun "$id" --failed --repo "$REPO"
+                echo "Re-running $stuck job(s) of $wf run $id that never got a runner." | tee -a "$GITHUB_STEP_SUMMARY"
+              fi
+            done
+          done
 
       - name: Release a new version
         env:
