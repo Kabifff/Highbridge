@@ -1,0 +1,53 @@
+# Highbridge for iPhone. XcodeGen turns this into Highbridge.xcodeproj (see README.md):
+#   cd ios && xcodegen generate
+name: Highbridge
+options:
+  bundleIdPrefix: com.stpaulmesh
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    # The same version as the Android, Windows, Mac and web apps (CONTRIBUTING.md, "A new version").
+    MARKETING_VERSION: "0.21.1"
+    CURRENT_PROJECT_VERSION: "39"
+targets:
+  Highbridge:
+    type: application
+    platform: iOS
+    sources:
+      - path: iosApp
+    info:
+      path: iosApp/Info.plist
+      properties:
+        CFBundleDisplayName: Highbridge
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationQueriesSchemes: [mailto]
+        NSBluetoothAlwaysUsageDescription: Highbridge connects to your Meshtastic and MeshCore radios over Bluetooth.
+        NSLocalNetworkUsageDescription: Highbridge connects to radios with Wi-Fi on your network.
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        # Full refresh rate on 120 Hz iPhones; Compose requires it.
+        CADisableMinimumFrameDurationOnPhone: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.stpaulmesh.highbridge
+        PRODUCT_NAME: Highbridge
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        # The Kotlin framework Gradle builds (embedAndSignAppleFrameworkForXcode puts it here).
+        FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../web/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+        OTHER_LDFLAGS: [$(inherited), -framework, HighbridgeApp, -framework, CoreBluetooth, -framework, Security]
+        # The Kotlin side is built for Apple-silicon simulators only.
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    preBuildScripts:
+      - name: Build Highbridge's Kotlin code
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew -p web :embedAndSignAppleFrameworkForXcode

@@ -88,11 +88,14 @@ internal annotation class Volatile
 @Target(AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY_GETTER, AnnotationTarget.PROPERTY_SETTER)
 internal annotation class Synchronized
 
-/** The browser runs everything on one thread, so a lock is never contended. */
-internal inline fun <R> synchronized(lock: Any, block: () -> R): R = block()
+/** One lock (CompatLock) for every synchronized block: a no-op in the browser, a real lock on iPhone. */
+internal inline fun <R> synchronized(lock: Any, block: () -> R): R {
+    org.highbridge.web.compat.CompatLock.lock()
+    try { return block() } finally { org.highbridge.web.compat.CompatLock.unlock() }
+}
 
 /** No blocking I/O happens on the web; work that asked for the IO pool runs on the default one. */
-internal val Dispatchers.IO: CoroutineDispatcher get() = Dispatchers.Default
+internal val Dispatchers.IO: CoroutineDispatcher get() = org.highbridge.web.compat.RadioThread.dispatcher
 
 internal object Charsets {
     val UTF_8: Charset = StandardCharsets.UTF_8

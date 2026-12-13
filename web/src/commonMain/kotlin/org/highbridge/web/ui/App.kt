@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -141,12 +146,13 @@ private fun TopBar(hub: WebHub) {
     val infos by hub.infos.collectAsState()
     val states by hub.states.collectAsState()
     Surface(color = MaterialTheme.colorScheme.surface) {
-        Column {
+        // Clear of the iPhone's status bar and notch (nothing to clear in a browser).
+        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Highbridge", fontFamily = DisplayFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold,
                     fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
-                Text("for the web", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(Browser.tagline, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (radios.isEmpty()) StatusPill(null, "No radio connected")

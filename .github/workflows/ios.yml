@@ -1,0 +1,85 @@
+# Highbridge for iPhone (ios/ and the shared code in web/): on a Mac, runs the radio code's tests in the iPhone
+# simulator, builds the app for the simulator, starts it there and takes a screenshot. The app and the screenshot
+# are kept as the run's artifacts. Nothing is signed or published yet: putting it on real iPhones needs Apple's
+# signing (ios/README.md).
+name: iOS
+on:
+  pull_request:
+    paths: [ios/**, web/**, core-protocol/**, protocol-meshcore/**, protocol-meshtastic/**, app/src/main/java/org/highbridge/app/ui/theme/**,
+            desktop/src/main/kotlin/org/highbridge/desktop/ChannelLinks.kt, app/src/test/java/org/highbridge/app/Mc*Test.kt,
+            app/build.gradle.kts, .github/workflows/ios.yml]
+  push:
+    branches: [main]
+    paths: [ios/**, web/**, core-protocol/**, protocol-meshcore/**, protocol-meshtastic/**, app/src/main/java/org/highbridge/app/ui/theme/**,
+            desktop/src/main/kotlin/org/highbridge/desktop/ChannelLinks.kt, app/src/test/java/org/highbridge/app/Mc*Test.kt,
+            app/build.gradle.kts, .github/workflows/ios.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit on the same branch or pull request replaces an older check that hasn't finished.
+concurrency:
+  group: ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with: { distribution: temurin, java-version: "21" }
+      - name: Same version as the other apps
+        run: |
+          set -euo pipefail
+          app="$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          code="$(sed -n 's/.*versionCode *= *\([0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)"
+          ios="$(sed -n 's/.*MARKETING_VERSION: *"\([^"]*\)".*/\1/p' ios/project.yml)"
+          build="$(sed -n 's/.*CURRENT_PROJECT_VERSION: *"\([^"]*\)".*/\1/p' ios/project.yml)"
+          echo "Phone $app ($code), iPhone $ios ($build)"
+          [ "$app" = "$ios" ] && [ "$code" = "$build" ] || { echo "::error::ios/project.yml says $ios ($build); app/build.gradle.kts says $app ($code)"; exit 1; }
+      - name: Pick an iPhone simulator
+        run: |
+          set -euo pipefail
+          udid="$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')"
+          name="$(xcrun simctl list devices available -j | jq -r --arg u "$udid" '.devices[][] | select(.udid == $u) | .name')"
+          echo "Using $name ($udid)"
+          echo "IOS_SIMULATOR=$udid" >> "$GITHUB_ENV"
+      - name: Radio code tests in the iPhone simulator
+        run: ./gradlew --no-daemon -p web :core:iosSimulatorArm64Test
+      - name: Xcode project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project ios/Highbridge.xcodeproj -scheme Highbridge -configuration Debug -sdk iphonesimulator \
+            -destination "id=$IOS_SIMULATOR" -derivedDataPath ios/build/DerivedData CODE_SIGNING_ALLOWED=NO build
+      - name: Start it in the simulator
+        run: |
+          set -euo pipefail
+          xcrun simctl boot "$IOS_SIMULATOR" || true
+          xcrun simctl bootstatus "$IOS_SIMULATOR" -b
+          app="ios/build/DerivedData/Build/Products/Debug-iphonesimulator/Highbridge.app"
+          mkdir -p ios/build/out
+          xcrun simctl install "$IOS_SIMULATOR" "$app"
+          xcrun simctl launch --stdout="$PWD/ios/build/out/stdout.txt" --stderr="$PWD/ios/build/out/stderr.txt" "$IOS_SIMULATOR" com.stpaulmesh.highbridge
+          # The first start compiles Metal shaders, which takes a while in a virtual Mac.
+          sleep 40
+          xcrun simctl io "$IOS_SIMULATOR" screenshot ios/build/out/highbridge-iphone.png
+          running=yes
+          xcrun simctl spawn "$IOS_SIMULATOR" launchctl list | grep -q "com.stpaulmesh.highbridge" || running=no
+          echo "Still running: $running"
+          echo "--- what Highbridge printed"; tail -n 60 ios/build/out/stdout.txt ios/build/out/stderr.txt 2>/dev/null || true
+          for r in "$HOME"/Library/Logs/DiagnosticReports/Highbridge*; do [ -e "$r" ] && { echo "--- crash report $r"; head -n 120 "$r"; cp "$r" ios/build/out/; }; done
+          # A small copy of the screenshot, readable straight from this log.
+          sips -Z 700 -s format jpeg -s formatOptions 55 ios/build/out/highbridge-iphone.png --out ios/build/out/small.jpg > /dev/null
+          echo "--- screenshot (JPEG, base64)"; base64 -b 120 -i ios/build/out/small.jpg; echo "--- end of screenshot"
+          [ "$running" = yes ] || { echo "::error::Highbridge stopped after starting"; exit 1; }
+          (cd "$(dirname "$app")" && zip -qr "$GITHUB_WORKSPACE/ios/build/out/Highbridge-simulator.app.zip" Highbridge.app)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: highbridge-iphone, path: ios/build/out/, if-no-files-found: ignore }

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 //
-// Highbridge's radio code for the browser: the Meshtastic and MeshCore code of the Android app, shared as-is and
-// compiled to WebAssembly, plus the Web Serial and Web Bluetooth links. No user interface here, so its tests run in Node:
+// Highbridge's radio code for the browser and the iPhone: the Meshtastic and MeshCore code of the Android app, shared
+// as-is and compiled to WebAssembly and to iOS, plus each platform's links (Web Serial and Web Bluetooth in the browser,
+// CoreBluetooth and Wi-Fi on iPhone). No user interface here, so its tests run in Node and in the iPhone simulator:
 //   ./gradlew -p web :core:wasmJsNodeTest
+//   ./gradlew -p web :core:iosSimulatorArm64Test   (on a Mac)
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 
 plugins {
@@ -11,8 +13,13 @@ plugins {
     id("com.squareup.wire")
 }
 
+// The radio code was written for the JVM's threads but runs here with one-thread stand-ins (compat/), so every
+// coroutine it starts goes to RadioThread: the browser's only thread, or one background thread on iPhone.
+val onRadioThread = Regex("""(kotlinx\.coroutines\.)?Dispatchers\.(Default|IO)\b""")
+fun radioThread(line: String) = line.replace(onRadioThread, "org.highbridge.web.compat.RadioThread.dispatcher")
+
 // The plain-Kotlin radio code from the Android app. Anything Java-only it touches is supplied by the small
-// stand-ins in src/wasmJsMain/kotlin/compat (same behaviour for the parts this code uses; see CompatTest).
+// stand-ins in src/commonMain/kotlin/compat (same behaviour for the parts this code uses; see CompatTest).
 val sharedSources by tasks.registering(Sync::class) {
     from("../../core-protocol/src/main/java") {
         include("org/highbridge/core/protocol/MeshModels.kt", "org/highbridge/core/protocol/RadioConfigModels.kt",
@@ -32,6 +39,7 @@ val sharedSources by tasks.registering(Sync::class) {
     from("../../desktop/src/main/kotlin") {
         include("org/highbridge/desktop/ChannelLinks.kt")
     }
+    filter { radioThread(it) }
     into(layout.buildDirectory.dir("sharedSrc"))
 }
 
@@ -40,7 +48,17 @@ val sharedTests by tasks.registering(Sync::class) {
     from("../../app/src/test/java") {
         include("org/highbridge/app/McCompanionTest.kt", "org/highbridge/app/McAdminTest.kt")
     }
+    filter { radioThread(it) }
     into(layout.buildDirectory.dir("sharedTestSrc"))
+}
+
+// The same tests for iPhone, where each test itself also runs on the radio thread, as everything does in the browser.
+val sharedTestsIos by tasks.registering(Sync::class) {
+    from("../../app/src/test/java") {
+        include("org/highbridge/app/McCompanionTest.kt", "org/highbridge/app/McAdminTest.kt")
+    }
+    filter { radioThread(it).replace("runBlocking {", "kotlinx.coroutines.runBlocking(org.highbridge.web.compat.RadioThread.dispatcher) {") }
+    into(layout.buildDirectory.dir("sharedTestSrcIos"))
 }
 
 // One copy of compat/PackageCompat.kt.in for each shared package (see that file).
@@ -69,19 +87,29 @@ kotlin {
         nodejs()
         browser { testTask { enabled = false } }
     }
+    iosArm64()
+    iosSimulatorArm64()
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
     sourceSets {
-        val wasmJsMain by getting {
+        commonMain {
             kotlin.srcDir(sharedSources)
             kotlin.srcDir(compatSources)
             dependencies {
                 api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
                 api("com.squareup.wire:wire-runtime:5.3.11")
-                implementation("org.jetbrains.kotlinx:kotlinx-browser:0.6.1")
             }
         }
-        val wasmJsTest by getting {
-            kotlin.srcDir(sharedTests)
+        commonTest {
             dependencies { implementation(kotlin("test")) }
+        }
+        wasmJsMain {
+            dependencies { implementation("org.jetbrains.kotlinx:kotlinx-browser:0.6.1") }
+        }
+        wasmJsTest {
+            kotlin.srcDir(sharedTests)
+        }
+        iosTest {
+            kotlin.srcDir(sharedTestsIos)
         }
     }
 }
@@ -89,4 +117,9 @@ kotlin {
 wire {
     sourcePath { srcDir("../../protocol-meshtastic/src/main/proto") }
     kotlin {}
+}
+
+// The simulator the iPhone tests run in: IOS_SIMULATOR (a name or id) when set, as the iOS workflow does.
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+    providers.environmentVariable("IOS_SIMULATOR").orNull?.let { device.set(it) }
 }
