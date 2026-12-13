@@ -10,12 +10,21 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.highbridge.app.pro.BatteryTracker
+import org.highbridge.app.pro.PowerSaving
+import org.highbridge.app.ui.Nicknames
+import org.highbridge.core.protocol.SensorReading
 import org.highbridge.web.compat.RadioThread
 import org.highbridge.core.protocol.ChannelTitles
 import org.highbridge.core.protocol.ConnectionState
@@ -37,6 +46,9 @@ import org.highbridge.protocol.meshtastic.MeshtasticSerialLink
 /** How a connected radio is attached, for the radio cards. */
 data class RadioInfo(val protocol: ProtocolType, val transport: String, val label: String, val whisperOS: Boolean)
 
+/** Where a node last said it was, and when. */
+data class NodePosition(val lat: Double, val lon: Double, val timeMs: Long)
+
 /** A chat in the list: a radio channel or a private conversation. */
 data class ChatSummary(val conv: String, val title: String, val protocol: ProtocolType, val isChannel: Boolean,
                        val last: ChatMsg?, val unread: Int)
@@ -50,8 +62,21 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     private val _states = MutableStateFlow<Map<ProtocolType, ConnectionState>>(emptyMap())
     val states: StateFlow<Map<ProtocolType, ConnectionState>> = _states.asStateFlow()
     private val _nodes = MutableStateFlow<Map<String, MeshNode>>(emptyMap())
-    /** Every node heard, keyed "PROTOCOL:id". */
-    val nodes: StateFlow<Map<String, MeshNode>> = _nodes.asStateFlow()
+    /** Every node heard, keyed "PROTOCOL:id", with your own names for them in place of theirs. */
+    val nodes: StateFlow<Map<String, MeshNode>> = combine(_nodes, store.settings.map { it.nicknames }.distinctUntilChanged()) { m, nicks ->
+        if (nicks.isEmpty()) m else m.mapValues { (k, n) -> Nicknames.apply(n, nicks[k]) }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
+    private val _positions = MutableStateFlow<Map<String, NodePosition>>(emptyMap())
+    val positions: StateFlow<Map<String, NodePosition>> = _positions.asStateFlow()
+    private val _telemetry = MutableStateFlow<Map<String, List<RadioEvent.Telemetry>>>(emptyMap())
+    /** Each node's telemetry reports since the app opened, oldest first (the last 300). */
+    val telemetry: StateFlow<Map<String, List<RadioEvent.Telemetry>>> = _telemetry.asStateFlow()
+    private val _routes = MutableStateFlow<Map<String, RadioEvent.Route>>(emptyMap())
+    /** The latest traceroute answer for each node. */
+    val routes: StateFlow<Map<String, RadioEvent.Route>> = _routes.asStateFlow()
+    /** The connected radios' own batteries, for the automatic power plan. */
+    private val battery = BatteryTracker({ Browser.Storage.get("highbridge.battery.$it") }, { k, v -> Browser.Storage.set("highbridge.battery.$k", v) })
+    private val powerGuard = PowerSaving.Guard()
     private val _channels = MutableStateFlow<Map<ProtocolType, List<MeshChannel>>>(emptyMap())
     val channels: StateFlow<Map<ProtocolType, List<MeshChannel>>> = _channels.asStateFlow()
     internal val _busy = MutableStateFlow<String?>(null)
@@ -68,6 +93,19 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     internal val connectLock = Mutex()
     /** The chat open on screen, so it counts as read. */
     var openChat: String? = null
+
+    init {
+        // Low radio battery: switch that radio to its longest battery life plan, if you turned that on.
+        scope.launch {
+            battery.states.collect { all ->
+                all.forEach { (key, st) ->
+                    val radio = _radios.value.values.firstOrNull { "${it.protocol.name}:${it.myNodeId.value}" == key } ?: return@forEach
+                    val s = store.settings.value
+                    powerGuard.check(key, st, radio, s.radioGuard, s.radioGuardPct)?.let { msg -> log(msg); toast(msg) }
+                }
+            }
+        }
+    }
 
     fun toast(text: String) { _toasts.tryEmit(text) }
     internal fun log(line: String) {
@@ -131,6 +169,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     }
 
     private fun cleanup(p: ProtocolType) {
+        _radios.value[p]?.myNodeId?.value?.let { battery.drop("${p.name}:$it") }
         jobs.remove(p)?.forEach { it.cancel() }
         closers.remove(p)?.let { runCatching { it() } }
         _radios.update { it - p }
@@ -138,9 +177,33 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
         _channels.update { it - p }
     }
 
-    private fun mergeNodes(p: ProtocolType, list: List<MeshNode>) {
+    internal fun mergeNodes(p: ProtocolType, list: List<MeshNode>) {
         val me = _radios.value[p]?.myNodeId?.value
         _nodes.update { m -> m + list.filter { it.id != me }.associateBy { "${p.name}:${it.id}" } }
+        val placed = list.filter { it.id != me && it.latitude != null && it.longitude != null }
+        if (placed.isNotEmpty()) _positions.update { m ->
+            m + placed.mapNotNull { n ->
+                val k = "${p.name}:${n.id}"
+                if (m[k]?.let { it.timeMs >= n.lastHeardMs } == true) null else k to NodePosition(n.latitude!!, n.longitude!!, n.lastHeardMs)
+            }
+        }
+    }
+
+    /** The node's own name, whatever you call it. */
+    fun ownName(key: String): String? = _nodes.value[key]?.longName
+
+    fun setNickname(key: String, nickname: String) = store.updateSettings { it.copy(nicknames = Nicknames.set(it.nicknames, key, nickname)) }
+
+    /** The latest value of each sensor this node has reported. */
+    fun latestReadings(key: String): List<SensorReading> =
+        _telemetry.value[key].orEmpty().flatMap { it.readings }.associateBy { it.name }.values.toList()
+
+    /** Stars or unstars a node; on Meshtastic the radio keeps the star too. */
+    fun toggleFavorite(key: String) {
+        val fav = key in store.settings.value.favorites
+        store.updateSettings { it.copy(favorites = if (fav) it.favorites - key else it.favorites + key) }
+        val p = protocolOf(key) ?: return
+        (radio(p) as? MeshtasticRadio)?.let { mt -> scope.launch { mt.setFavoriteOnRadio(key.substringAfter(':'), !fav) } }
     }
 
     // ---------- Messages ----------
@@ -167,19 +230,28 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
         } }
     }
 
-    private fun onEvent(e: RadioEvent) {
+    internal fun onEvent(e: RadioEvent) {
         when (e) {
             is RadioEvent.Ack -> store.updateMessages { m ->
                 m.mapValues { (_, list) -> list.map { if (it.mine && it.id == e.packetId) it.copy(status = if (e.delivered) "delivered" else "failed") else it } }
             }
             is RadioEvent.NodeUpdated -> _nodes.update { it + ("${e.protocol.name}:${e.node.id}" to e.node) }
-            is RadioEvent.Position -> _nodes.update { m ->
+            is RadioEvent.Position -> {
                 val k = "${e.protocol.name}:${e.nodeId}"
-                m[k]?.let { m + (k to it.copy(latitude = e.lat, longitude = e.lon)) } ?: m
+                _positions.update { it + (k to NodePosition(e.lat, e.lon, e.timeMs)) }
+                _nodes.update { m -> m[k]?.let { m + (k to it.copy(latitude = e.lat, longitude = e.lon)) } ?: m }
             }
-            is RadioEvent.Telemetry -> _nodes.update { m ->
+            is RadioEvent.Telemetry -> {
                 val k = "${e.protocol.name}:${e.nodeId}"
-                m[k]?.let { n -> m + (k to n.copy(batteryPct = e.batteryPct ?: n.batteryPct, voltage = e.voltage ?: n.voltage)) } ?: m
+                _telemetry.update { m -> m + (k to (m[k].orEmpty() + e).takeLast(300)) }
+                _nodes.update { m -> m[k]?.let { n -> m + (k to n.copy(batteryPct = e.batteryPct ?: n.batteryPct, voltage = e.voltage ?: n.voltage)) } ?: m }
+                // The connected radio's own battery goes to the estimator.
+                if (e.nodeId == _radios.value[e.protocol]?.myNodeId?.value && (e.voltage != null || e.batteryPct != null))
+                    battery.add(k, Browser.nowMs(), e.voltage, e.batteryPct)
+            }
+            is RadioEvent.Route -> {
+                _routes.update { it + ("${e.protocol.name}:${e.destId}" to e) }
+                log("${e.protocol.shortTag}: route to ${e.destId}: ${e.hops.size} hop(s)")
             }
             is RadioEvent.Notice -> toast(e.text)
             is RadioEvent.Log -> if (e.line.isNotBlank()) log("${e.protocol.shortTag}: ${e.line.take(300)}")
@@ -242,7 +314,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
                 ?: if (idx == 0) (if (p == ProtocolType.MESHCORE) "Public" else "Primary") else "Channel $idx"
         } else {
             val id = conv.substringAfter(":dm:")
-            _nodes.value["${p?.name}:$id"]?.longName?.takeIf { it.isNotBlank() }
+            nodes.value["${p?.name}:$id"]?.longName?.takeIf { it.isNotBlank() }
                 ?: store.messages.value[conv]?.lastOrNull { !it.mine }?.fromName ?: id
         }
     }
@@ -335,6 +407,8 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     suspend fun createPrivate(p: ProtocolType, name: String): Result<EncryptedChannel> = onRadio { createPrivateHere(p, name) }
     suspend fun removeChannel(p: ProtocolType, index: Int): Result<Unit> = onRadio { removeChannelHere(p, index) }
     suspend fun applyName(): List<Pair<Boolean, String>> = onRadio { applyNameHere() }
+    suspend fun traceroute(p: ProtocolType, nodeId: String): Result<Unit> =
+        onRadio { radio(p)?.requestTraceroute(nodeId) ?: Result.failure(IllegalStateException("Connect a ${label(p)} radio first")) }
 
     internal suspend fun <T> onRadio(block: suspend () -> T): T = withContext(RadioThread.dispatcher) { block() }
 

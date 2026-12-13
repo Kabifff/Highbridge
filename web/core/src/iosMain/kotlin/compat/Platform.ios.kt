@@ -11,6 +11,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.newSingleThreadContext
 import platform.Foundation.NSDate
 import platform.Foundation.NSRecursiveLock
+import platform.Foundation.NSTimeZone
+import platform.Foundation.dateWithTimeIntervalSince1970
+import platform.Foundation.localTimeZone
 import platform.Foundation.timeIntervalSince1970
 import platform.Security.SecRandomCopyBytes
 import platform.Security.kSecRandomDefault
@@ -47,4 +50,11 @@ actual object CompatLock {
 actual object RadioThread {
     @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
     actual val dispatcher: CoroutineDispatcher = newSingleThreadContext("Highbridge radio")
+}
+
+actual object LocalZone {
+    actual fun offsetSeconds(ms: Long): Int =
+        NSTimeZone.localTimeZone.secondsFromGMTForDate(NSDate.dateWithTimeIntervalSince1970(ms / 1000.0)).toInt()
+    actual fun abbreviation(ms: Long): String? =
+        NSTimeZone.localTimeZone.abbreviationForDate(NSDate.dateWithTimeIntervalSince1970(ms / 1000.0))
 }

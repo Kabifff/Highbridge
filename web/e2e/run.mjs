@@ -90,6 +90,8 @@ async function run(engine, launch) {
   for (const [name, xy] of Object.entries({ nodes: nav.nodes, channels: nav.channels, settings: nav.settings })) {
     await page.mouse.click(...xy); await wait(page, 1200);
     await page.screenshot({ path: `${out}/${engine}-6-${name}.png` });
+    // The first node's own page (a click on its name).
+    if (name === 'nodes') { await page.mouse.click(450, 253); await wait(page, 1200); await page.screenshot({ path: `${out}/${engine}-6-node-page.png` }); }
   }
   // WhisperOS over Bluetooth replaces the USB MeshCore radio (one radio per protocol) and is labelled as WhisperOS.
   if (engine !== 'firefox') {

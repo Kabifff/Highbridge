@@ -165,7 +165,7 @@ The web version runs the same Meshtastic and MeshCore code as the other apps, co
 | Safari, and every browser on iPhone and iPad | ✗ | ✗ (use the apps) |
 
 - **Connect** a Meshtastic radio and a MeshCore companion at the same time. On USB it works out which firmware is on the port, as the desktop app does. WhisperOS radios connect like MeshCore companions and show as WhisperOS
-- **Chats** for every channel and private chat, with delivery checkmarks and a byte counter; **Nodes** heard by each radio; **Channels**: join from a meshtastic.org/e/, meshcore:// or Highbridge link, by name (MeshCore #hashtag channels too) or make a private channel with a random key, and copy any channel's link
+- **Chats** for every channel and private chat, with delivery checkmarks and a byte counter; **Nodes** heard by each radio, each with its own page (your name for it, favorites, telemetry, traceroute, neighbors, MeshCore repeater admin); **Radio settings**: every Meshtastic and MeshCore setting, the same panels as the apps, plus Meshtastic remote admin and power plans; **Channels**: join from a meshtastic.org/e/, meshcore:// or Highbridge link, by name (MeshCore #hashtag channels too) or make a private channel with a random key, and copy any channel's link
 - **Join Saint Paul Mesh** in one click, your name on the mesh, light, dark and pure black (OLED) themes, and bug and problem reports sent the same way as the apps (asked once)
 - **Wi-Fi** Meshtastic radios on firmware 2.8.3 and later, through their WebSocket API (`wss://`). Because this page is secure, the browser has to trust the radio's own certificate first: open `https://` and the radio's address in a new tab once and accept it
 - Settings fold to their headings, and the chat list filters to unread, channels or private chats
@@ -175,8 +175,8 @@ Maps, the bridge, firmware updates, Reticulum, photos and voice stay in the apps
 ## Highbridge for iPhone
 
 An early iPhone and iPad version is in [`ios/`](ios/README.md). It shares its code with Highbridge for the web and
-connects to Meshtastic and MeshCore radios (WhisperOS too) over Bluetooth and Wi-Fi, with chats, nodes, channels and
-settings. More of the Android app's features come to it next. GitHub builds and tests it in the iPhone simulator; there
+connects to Meshtastic and MeshCore radios (WhisperOS too) over Bluetooth and Wi-Fi, with chats, nodes and their
+details, channels, and every Meshtastic and MeshCore radio setting. More of the Android app's features come to it next. GitHub builds and tests it in the iPhone simulator; there
 are no iPhone downloads yet, but anyone with a Mac can run it on their own iPhone from Xcode.
 
 ## Editions

@@ -7,6 +7,9 @@ internal fun jsNowMs(): Double = js("Date.now()")
 internal fun jsPerfNowMs(): Double = js("(typeof performance !== 'undefined' ? performance.now() : Date.now())")
 /** One cryptographically strong 32-bit value (crypto.getRandomValues). */
 internal fun jsRandomU32(): Double = js("crypto.getRandomValues(new Uint32Array(1))[0]")
+internal fun jsOffsetMinutes(ms: Double): Int = js("-new Date(ms).getTimezoneOffset()")
+internal fun jsZoneName(ms: Double): String =
+    js("(() => { try { const p = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date(ms)).find(x => x.type === 'timeZoneName'); return p ? p.value : ''; } catch (e) { return ''; } })()")
 
 actual object Clock {
     actual fun nowMs(): Long = jsNowMs().toLong()
@@ -33,4 +36,9 @@ actual object CompatLock {
 
 actual object RadioThread {
     actual val dispatcher: kotlinx.coroutines.CoroutineDispatcher get() = kotlinx.coroutines.Dispatchers.Default
+}
+
+actual object LocalZone {
+    actual fun offsetSeconds(ms: Long): Int = jsOffsetMinutes(ms.toDouble()) * 60
+    actual fun abbreviation(ms: Long): String? = jsZoneName(ms.toDouble()).ifBlank { null }
 }
