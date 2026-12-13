@@ -10,6 +10,12 @@ compiled for iOS. This folder holds the small Swift app around it and its Xcode 
   **Wi-Fi** (the radio's address: Meshtastic on port 4403, MeshCore companions on port 5000).
 - Chats, with the All, Unread, Channels and Direct filters; nodes; channels (Saint Paul Mesh in one tap, joining by
   link or name, private channels, sharing links); your name on the mesh; light, dark and pure black themes.
+- **A node's page**: your own name for it, a star for favorites, its signal, battery and position (with grid square),
+  telemetry with small charts, traceroutes, a Meshtastic node's neighbors, ignore and remote admin, and for MeshCore
+  contacts their path, permissions and the repeater, room server and sensor admin.
+- **Each radio's own settings**, the same panels as the Android and desktop apps: every Meshtastic radio and module
+  setting (and the same for another node, over the mesh), every MeshCore setting, power plans with an automatic
+  switch when the radio's battery runs low, Meshtastic lockdown and the radio's screen mirrored on the phone.
 - Problem reports to bugs@stpaulmesh.com, asked about once, as in the other apps. A crash is kept and offered the
   next time Highbridge starts.
 
@@ -21,17 +27,17 @@ come to iPhone.
 The goal is everything the Android app has that an iPhone allows. Because the iPhone and the web version share their
 code, most of these reach the web version too. In rough order:
 
-1. A node's details, telemetry and traceroutes, and each radio's own settings (Meshtastic and MeshCore).
-2. The map, with offline tiles.
-3. Field tools, wardriving and sharing your position.
-4. Notifications, staying connected in the background, and Spanish, Norwegian, French and German.
-5. The bridge, APRS and the rest.
+1. The map, with offline tiles.
+2. Field tools, wardriving and sharing your position.
+3. Notifications, staying connected in the background, and Spanish, Norwegian, French and German.
+4. The bridge, APRS, saving and loading radio backups as files, and the rest.
 
 ## How it's built and checked
 
 GitHub builds it on a Mac for every pull request that touches it (`.github/workflows/ios.yml`): the radio code's
-tests run in the iPhone simulator, then the app is built, started in the simulator and photographed. The app and
-the screenshot are in that run's artifacts.
+tests run in the iPhone simulator, then the screens are drawn there with a radio in software and every settings
+section open (`web/src/iosTest`), then the app is built, started in the simulator and photographed. The app and
+the pictures are in that run's artifacts.
 
 To build it yourself you need a Mac with Xcode, and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 (`brew install xcodegen`):

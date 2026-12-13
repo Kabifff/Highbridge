@@ -50,6 +50,20 @@ jobs:
           echo "IOS_SIMULATOR=$udid" >> "$GITHUB_ENV"
       - name: Radio code tests in the iPhone simulator
         run: ./gradlew --no-daemon -p web :core:iosSimulatorArm64Test
+      - name: Screens drawn in the iPhone simulator
+        run: ./gradlew --no-daemon -p web :iosSimulatorArm64Test
+      - name: Pictures of the screens
+        if: always()
+        run: |
+          set -uo pipefail
+          mkdir -p ios/build/out/screens
+          # ScreensTest saves them in the simulator's temporary folder.
+          find "$HOME/Library/Developer/CoreSimulator" "${TMPDIR:-/tmp}" /tmp -name 'hb-*.png' -path '*highbridge-screens*' 2>/dev/null | while read -r f; do cp "$f" ios/build/out/screens/; done
+          for f in ios/build/out/screens/*.png; do
+            [ -e "$f" ] || { echo "No pictures were saved"; break; }
+            sips -Z 900 -s format jpeg -s formatOptions 55 "$f" --out "${f%.png}.jpg" > /dev/null
+            echo "--- $(basename "$f" .png) (JPEG, base64)"; base64 -b 120 -i "${f%.png}.jpg"; echo "--- end of $(basename "$f" .png)"
+          done
       - name: Xcode project
         run: |
           brew install xcodegen

@@ -85,12 +85,18 @@ fun App(hub: WebHub) {
     StPaulMeshTheme(darkTheme = dark, oled = settings.oled) {
         var screen by remember { mutableStateOf(Screen.RADIOS) }
         var openChat by remember { mutableStateOf<String?>(null) }
+        // A node's page, over the node list, and a radio's settings, over the Radios page (null: not open).
+        var openNode by remember { mutableStateOf<String?>(null) }
+        var radioSettings by remember { mutableStateOf<Pair<org.highbridge.core.protocol.ProtocolType, String?>?>(null) }
         val snackbar = remember { SnackbarHostState() }
         LaunchedEffect(Unit) { hub.toasts.collect { snackbar.showSnackbar(it) } }
         val messages by hub.store.messages.collectAsState()
         val channels by hub.channels.collectAsState()
         val unread = remember(messages, settings, channels) { hub.chatList(messages, settings, channels).sumOf { it.unread } }
-        val go: (Screen) -> Unit = { screen = it }
+        val go: (Screen) -> Unit = { s ->
+            if (s == screen) { if (s == Screen.NODES) openNode = null; if (s == Screen.RADIOS) radioSettings = null }
+            screen = s
+        }
         val openConversation: (String) -> Unit = { openChat = it; screen = Screen.CHATS }
 
         BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -120,9 +126,14 @@ fun App(hub: WebHub) {
                     }
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         when (screen) {
-                            Screen.RADIOS -> RadiosScreen(hub, go)
+                            Screen.RADIOS -> radioSettings?.let { (p, target) ->
+                                RadioSettingsScreen(hub, p, target) { radioSettings = null; if (target != null) screen = Screen.NODES }
+                            } ?: RadiosScreen(hub, go) { radioSettings = it to null }
                             Screen.CHATS -> ChatsScreen(hub, openChat, { openChat = it }, wide)
-                            Screen.NODES -> NodesScreen(hub, openConversation)
+                            Screen.NODES -> openNode?.let { key ->
+                                NodeDetailsScreen(hub, key, onBack = { openNode = null }, openChat = openConversation,
+                                    remoteAdmin = { p, id -> radioSettings = p to id; screen = Screen.RADIOS })
+                            } ?: NodesScreen(hub, openConversation) { openNode = it }
                             Screen.CHANNELS -> ChannelsScreen(hub, openConversation)
                             Screen.SETTINGS -> SettingsScreen(hub)
                         }

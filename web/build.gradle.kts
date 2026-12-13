@@ -19,10 +19,40 @@ plugins {
 
 val appVersion = "0.21.1"
 
-// The Highbridge colours and type, shared with the Android, Windows and Mac apps.
+// The Highbridge colours and type, and the screens shared with the Android, Windows and Mac apps: every Meshtastic
+// and MeshCore radio setting, MeshCore repeater and room server admin, power plans and the folding sections.
+// Like the radio code (core/build.gradle.kts), whatever they start on a background dispatcher runs on RadioThread.
 val sharedUi by tasks.registering(Sync::class) {
-    from("../app/src/main/java") { include("org/highbridge/app/ui/theme/StPaulMeshTheme.kt") }
+    from("../app/src/main/java") {
+        include("org/highbridge/app/ui/theme/StPaulMeshTheme.kt",
+            "org/highbridge/app/ui/Collapsible.kt", "org/highbridge/app/ui/MtSettingsPanel.kt", "org/highbridge/app/ui/MtFieldSpec.kt",
+            "org/highbridge/app/ui/McSettingsPanel.kt", "org/highbridge/app/ui/McRemoteAdmin.kt", "org/highbridge/app/ui/PowerUi.kt",
+            "org/highbridge/app/ui/LocalPrefs.kt", "org/highbridge/app/ui/MeshInsights.kt", "org/highbridge/app/ui/HistoryCharts.kt",
+            "org/highbridge/app/ui/RadioScreenMirror.kt", "org/highbridge/app/ui/LockdownPanel.kt",
+            "org/highbridge/app/pro/PowerSaving.kt", "org/highbridge/app/pro/Battery.kt", "org/highbridge/app/pro/Geo.kt")
+    }
+    filter { it.replace(Regex("""(kotlinx\.coroutines\.)?Dispatchers\.(Default|IO)\b"""), "org.highbridge.web.compat.RadioThread.dispatcher") }
     into(layout.buildDirectory.dir("sharedUiSrc"))
+}
+
+// The JDK pieces those screens use without an import (String.format, System, Math …), one copy per package,
+// from the same template as the radio code's (core/compat/PackageCompat.kt.in).
+val uiCompatPackages = listOf("org.highbridge.app.ui", "org.highbridge.app.pro")
+val uiCompatSources by tasks.registering {
+    val template = layout.projectDirectory.file("core/compat/PackageCompat.kt.in")
+    val out = layout.buildDirectory.dir("uiCompatSrc")
+    inputs.file(template)
+    inputs.property("packages", uiCompatPackages)
+    outputs.dir(out)
+    doLast {
+        val text = template.asFile.readText()
+        out.get().asFile.deleteRecursively()
+        uiCompatPackages.forEach { pkg ->
+            val f = out.get().file(pkg.replace('.', '/') + "/PackageCompat.kt").asFile
+            f.parentFile.mkdirs()
+            f.writeText(text.replace("@PKG@", pkg))
+        }
+    }
 }
 
 val versionSource by tasks.registering {
@@ -57,6 +87,7 @@ kotlin {
     sourceSets {
         commonMain {
             kotlin.srcDir(sharedUi)
+            kotlin.srcDir(uiCompatSources)
             kotlin.srcDir(versionSource)
             dependencies {
                 implementation(project(":core"))
@@ -72,5 +103,19 @@ kotlin {
                 implementation("org.jetbrains.kotlinx:kotlinx-browser:0.6.1")
             }
         }
+        // The screens drawn in the iPhone simulator, with pictures of them (ScreensTest).
+        iosTest {
+            dependencies {
+                implementation(kotlin("test"))
+                @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+                implementation(compose.uiTest)
+            }
+        }
     }
+}
+
+// The simulator the iPhone screen tests run in: IOS_SIMULATOR (a name or id) when set, as the iOS workflow does.
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+    providers.environmentVariable("IOS_SIMULATOR").orNull?.let { device.set(it) }
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

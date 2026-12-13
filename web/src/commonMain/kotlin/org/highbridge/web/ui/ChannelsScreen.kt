@@ -156,29 +156,30 @@ private fun RadioPicker(options: Set<ProtocolType>, value: ProtocolType, onPick:
     Spacer(Modifier.height(6.dp))
 }
 
+/**
+ * A card that folds to its title and a line saying what's inside, so a page opens as a short list. What you open stays
+ * open while the app runs. [foldKey] names its open state (the radio settings use the same keys as the other apps, so
+ * their jump bar can open the section it jumps to). The [summary] shows in full once the card is open.
+ */
 @Composable
-fun SectionCard(title: String, summary: String? = null, content: @Composable () -> Unit) {
-    // Each card folds to its title (and a line saying what's inside), so a page opens as a short list. What you open
-    // stays open while the page is loaded.
-    val open = FoldState.open[title] == true
+fun SectionCard(title: String, summary: String? = null, foldKey: String = title, content: @Composable () -> Unit) {
+    val open = org.highbridge.app.ui.OpenSections.isOpen(foldKey)
     Card(Modifier.fillMaxWidth().padding(bottom = 12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { FoldState.open[title] = !open }.padding(vertical = 4.dp),
+            Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { org.highbridge.app.ui.OpenSections.toggle(foldKey) }.padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium)
-                    if (!open && summary != null) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    if (summary != null) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (open) Int.MAX_VALUE else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Close" else "Open", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (open) {
                 Spacer(Modifier.height(8.dp))
-                content()
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) { content() }
             }
         }
     }
 }
-
-/** Which cards are open, while the page is loaded. */
-object FoldState { val open = androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }

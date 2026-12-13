@@ -53,14 +53,36 @@ data class Settings(
     val oled: Boolean = false,
     /** The name each channel chat last had on its radio, so it keeps it while the radio is away or still listing its channels. */
     val channelTitles: Map<String, String> = emptyMap(),
+    /** Your own names for nodes, keyed "PROTOCOL:id", shown instead of theirs (on this device only). */
+    val nicknames: Map<String, String> = emptyMap(),
+    /** Favourite nodes, keyed "PROTOCOL:id": a star, and first in the node list. */
+    val favorites: Set<String> = emptySet(),
+    /** MeshCore repeater and room server passwords you chose to remember, by contact id. */
+    val repeaterPasswords: Map<String, String> = emptyMap(),
+    /** The MeshCore region preset last chosen, for the settings and backups. */
+    val mcRegion: String = "",
+    /** Switch a connected radio to its longest battery life plan when its battery drops to [radioGuardPct]. */
+    val radioGuard: Boolean = false,
+    val radioGuardPct: Int = 25,
 ) {
     fun toJson(): JSONObject = JSONObject().put("name", name).put("theme", theme).put("reports", reports).put("oled", oled)
         .put("lastRead", JSONObject(lastRead)).put("channelTitles", JSONObject(channelTitles))
+        .put("nicknames", JSONObject(nicknames)).put("favorites", JSONArray(favorites.sorted()))
+        .put("repeaterPasswords", JSONObject(repeaterPasswords)).put("mcRegion", mcRegion)
+        .put("radioGuard", radioGuard).put("radioGuardPct", radioGuardPct)
     companion object {
+        private fun JSONObject.strings(key: String): Map<String, String> = optJSONObject(key)?.let { r -> r.keySet().associateWith { r.optString(it) } } ?: emptyMap()
+
         fun fromJson(o: JSONObject) = Settings(o.optString("name"), o.optString("theme", "system").ifBlank { "system" },
             o.optJSONObject("lastRead")?.let { r -> r.keySet().associateWith { r.optLong(it) } } ?: emptyMap(),
             o.optString("reports", "ask").ifBlank { "ask" }, o.optBoolean("oled", false),
-            o.optJSONObject("channelTitles")?.let { r -> r.keySet().associateWith { r.optString(it) } } ?: emptyMap())
+            o.strings("channelTitles"),
+            nicknames = o.strings("nicknames"),
+            favorites = o.optJSONArray("favorites")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() } ?: emptySet(),
+            repeaterPasswords = o.strings("repeaterPasswords"),
+            mcRegion = o.optString("mcRegion"),
+            radioGuard = o.optBoolean("radioGuard", false),
+            radioGuardPct = o.optInt("radioGuardPct", 25).coerceIn(5, 80))
     }
 }
 

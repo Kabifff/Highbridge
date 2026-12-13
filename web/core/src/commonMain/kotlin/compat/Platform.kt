@@ -29,3 +29,9 @@ expect object CompatLock {
 expect object RadioThread {
     val dispatcher: CoroutineDispatcher
 }
+
+/** This device's time zone: its offset from UTC at a moment (seconds, east is positive) and its short name then ("CST"). */
+expect object LocalZone {
+    fun offsetSeconds(ms: Long): Int
+    fun abbreviation(ms: Long): String?
+}

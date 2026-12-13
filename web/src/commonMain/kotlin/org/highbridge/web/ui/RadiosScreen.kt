@@ -59,7 +59,7 @@ import org.highbridge.web.WebHub
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RadiosScreen(hub: WebHub, go: (Screen) -> Unit) {
+fun RadiosScreen(hub: WebHub, go: (Screen) -> Unit, openSettings: (ProtocolType) -> Unit) {
     val scope = rememberCoroutineScope()
     val busy by hub.busy.collectAsState()
     val radios by hub.radios.collectAsState()
@@ -91,6 +91,7 @@ fun RadiosScreen(hub: WebHub, go: (Screen) -> Unit) {
             RadioCard(r, info, states[p], nodes.keys.count { it.startsWith("${p.name}:") },
                 onStPaul = { scope.launch { hub.joinStPaul(p).forEach { (ok, msg) -> if (!ok) hub.toast(msg) }; hub.toast("Saint Paul Mesh channels are on your ${WebHub.label(p)} radio") } },
                 onChats = { go(Screen.CHATS) },
+                onSettings = { openSettings(p) },
                 onDisconnect = { scope.launch { hub.disconnect(p) } })
             Spacer(Modifier.height(12.dp))
         }
@@ -132,10 +133,11 @@ internal fun ConnectCard(icon: ImageVector, title: String, text: String, problem
     }
 }
 
-/** A Meshtastic radio on Wi-Fi, reached through its WebSocket API (firmware 2.8.3 and later). */
+/** A connected radio: what it is, how it's attached, and what you can do with it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RadioCard(radio: MeshRadio, info: RadioInfo, state: ConnectionState?, nodeCount: Int,
-                      onStPaul: () -> Unit, onChats: () -> Unit, onDisconnect: () -> Unit) {
+                      onStPaul: () -> Unit, onChats: () -> Unit, onSettings: () -> Unit, onDisconnect: () -> Unit) {
     val myId by radio.myNodeId.collectAsState()
     val device by radio.deviceInfo.collectAsState()
     val color = protocolColor(info.protocol)
@@ -163,8 +165,9 @@ private fun RadioCard(radio: MeshRadio, info: RadioInfo, state: ConnectionState?
                     else -> "Disconnected"
                 }, style = MaterialTheme.typography.bodySmall, color = if (state is ConnectionState.Error) MaterialTheme.colorScheme.error else color)
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onChats) { Text("Open chats") }
+                    OutlinedButton(onClick = onSettings) { Text("Radio settings") }
                     OutlinedButton(onClick = onStPaul) { Text("Join Saint Paul Mesh") }
                     TextButton(onClick = onDisconnect) { Text("Disconnect") }
                 }
