@@ -1,0 +1,32 @@
+# Builds the Android app (lite and full) and the watch app, and runs the app's unit tests, on every pull request.
+# Pull requests merge on their own only once this passes (see merge-and-release.yml), so a change that breaks the
+# phone app can't reach main and the next release.
+name: Android
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit on the same pull request replaces an older build that hasn't finished.
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: { python-version: "3.12" }
+      - name: Point Chaquopy at this Python
+        run: sed -i "s|buildPython(\"/usr/bin/python3.12\")|buildPython(\"$(which python3.12)\")|" rns-python/build.gradle.kts
+      - name: Android SDK parts
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
+      - name: Build and test
+        run: ./gradlew --no-daemon :app:testLiteDebugUnitTest :app:assembleLiteDebug :app:assembleFullDebug :wear:assembleDebug
