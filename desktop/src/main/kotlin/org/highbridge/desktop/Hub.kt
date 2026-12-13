@@ -379,6 +379,14 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             radio.events.collect { runCatching { onEvent(it) }.onFailure { org.highbridge.app.ui.CrashReports.problem("Handling a radio event", it) } }
         }
         if (radio is AprsRadio) jobs += scope.launch { radio.heardMessages.collect { runCatching { onAprsHeard(it) } } }
+        // Remember each channel's name as the radio lists it, so its chat keeps the name when the radio is away.
+        jobs += scope.launch {
+            radio.channels.collect { list ->
+                val live = list.associate { "${p.name}:ch:${it.index}" to it.name }
+                if (org.highbridge.core.protocol.ChannelTitles.learn(store.settings.value.channelTitles, live) != null)
+                    store.updateSettings { s -> s.copy(channelTitles = org.highbridge.core.protocol.ChannelTitles.learn(s.channelTitles, live) ?: s.channelTitles) }
+            }
+        }
         jobs += scope.launch {
             radio.discoveredNodes.collect { list ->
                 _nodes.update { m -> m.filterKeys { !it.startsWith("${p.name}:") } + list.associateBy { "${p.name}:${it.id}" } }
@@ -899,7 +907,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         val p = runCatching { ProtocolType.valueOf(conv.substringBefore(':')) }.getOrNull()
         return if (conv.contains(":ch:")) {
             val idx = conv.substringAfterLast(':').toIntOrNull() ?: 0
-            val name = p?.let { radio(it)?.channels?.value?.firstOrNull { c -> c.index == idx }?.name }?.takeIf { it.isNotBlank() }
+            val live = p?.let { radio(it)?.channels?.value?.firstOrNull { c -> c.index == idx }?.name }?.let { mapOf(conv to it) }.orEmpty()
+            val name = org.highbridge.core.protocol.ChannelTitles.title(conv, live, store.settings.value.channelTitles)
             name ?: if (idx == 0) (if (p == ProtocolType.MESHCORE) "Public" else if (p == ProtocolType.APRS) "APRS" else "Primary") else "Channel $idx"
         } else {
             val id = conv.substringAfter(":dm:")

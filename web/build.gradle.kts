@@ -15,7 +15,7 @@ plugins {
     id("com.squareup.wire") version "5.3.11" apply false
 }
 
-val appVersion = "0.21.0"
+val appVersion = "0.21.1"
 
 // The Highbridge colours and type, shared with the Android, Windows and Mac apps.
 val sharedUi by tasks.registering(Sync::class) {

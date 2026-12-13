@@ -118,6 +118,8 @@ data class Settings(
     val mapLon: Double = -93.0900,
     val mapZoom: Int = 11,
     val lastRead: Map<String, Long> = emptyMap(),
+    /** The name each channel chat last had on its radio, so it keeps it while the radio is away or still listing its channels. */
+    val channelTitles: Map<String, String> = emptyMap(),
     /** MeshCore flood scope (region), blank for normal flooding. */
     val mcRegion: String = "",
     /** One-click replies in chats. */
@@ -186,7 +188,7 @@ data class Settings(
         .put("aprsPath", aprsPath).put("aprsIsHost", aprsIsHost).put("aprsRadiusKm", aprsRadiusKm)
         .put("homeLat", homeLat ?: JSONObject.NULL).put("homeLon", homeLon ?: JSONObject.NULL).put("sharePrecisionM", sharePrecisionM)
         .put("recent", JSONArray(recent.map { it.toJson() })).put("bridgeChannelMt", bridgeChannelMt).put("bridgeChannelMc", bridgeChannelMc)
-        .put("mapLat", mapLat).put("mapLon", mapLon).put("mapZoom", mapZoom).put("lastRead", JSONObject(lastRead))
+        .put("mapLat", mapLat).put("mapLon", mapLon).put("mapZoom", mapZoom).put("lastRead", JSONObject(lastRead)).put("channelTitles", JSONObject(channelTitles))
         .put("mcRegion", mcRegion).put("quickReplies", JSONArray(quickReplies)).put("recentEmoji", JSONArray(recentEmoji)).put("automations", automations).put("geofences", geofences).put("rnsGroupSlots", JSONObject(rnsGroupSlots)).put("atak", atak)
         .put("mapStyle", mapStyle).put("favorites", JSONArray(favorites.toList()))
         .put("aprsGateway", aprsGateway).put("aprsGatewayRegs", aprsGatewayRegs).put("autoStationId", autoStationId)
@@ -221,7 +223,7 @@ data class Settings(
                 recent = o.optJSONArray("recent")?.let { a -> (0 until a.length()).map { SavedLink.fromJson(a.getJSONObject(it)) } } ?: emptyList(),
                 bridgeChannelMt = o.optInt("bridgeChannelMt", 0), bridgeChannelMc = o.optInt("bridgeChannelMc", 0),
                 mapLat = o.optDouble("mapLat", d.mapLat), mapLon = o.optDouble("mapLon", d.mapLon), mapZoom = o.optInt("mapZoom", d.mapZoom),
-                lastRead = o.longMap("lastRead"),
+                lastRead = o.longMap("lastRead"), channelTitles = o.strMap("channelTitles"),
                 mcRegion = o.optString("mcRegion", ""),
                 quickReplies = o.optJSONArray("quickReplies")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: d.quickReplies,
                 recentEmoji = o.optJSONArray("recentEmoji")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: d.recentEmoji,

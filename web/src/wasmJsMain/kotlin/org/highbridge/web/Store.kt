@@ -51,13 +51,16 @@ data class Settings(
     val reports: String = "ask",
     /** Pure black instead of the night greens whenever the dark theme shows (OLED screens). */
     val oled: Boolean = false,
+    /** The name each channel chat last had on its radio, so it keeps it while the radio is away or still listing its channels. */
+    val channelTitles: Map<String, String> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject().put("name", name).put("theme", theme).put("reports", reports).put("oled", oled)
-        .put("lastRead", JSONObject(lastRead))
+        .put("lastRead", JSONObject(lastRead)).put("channelTitles", JSONObject(channelTitles))
     companion object {
         fun fromJson(o: JSONObject) = Settings(o.optString("name"), o.optString("theme", "system").ifBlank { "system" },
             o.optJSONObject("lastRead")?.let { r -> r.keySet().associateWith { r.optLong(it) } } ?: emptyMap(),
-            o.optString("reports", "ask").ifBlank { "ask" }, o.optBoolean("oled", false))
+            o.optString("reports", "ask").ifBlank { "ask" }, o.optBoolean("oled", false),
+            o.optJSONObject("channelTitles")?.let { r -> r.keySet().associateWith { r.optString(it) } } ?: emptyMap())
     }
 }
 

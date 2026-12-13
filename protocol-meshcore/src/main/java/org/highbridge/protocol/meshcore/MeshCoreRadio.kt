@@ -475,12 +475,18 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
 
     suspend fun refreshContacts() { command(MC.getContacts(), 20_000) }
 
+    /** How long one channel slot may take to answer before it's asked again. */
+    @Volatile var channelReadTimeoutMs = 4_000L
+
+    /**
+     * Reads every channel slot. A busy radio (one sending a backlog of messages, say) can be slow to answer, so a
+     * slot that doesn't answer is asked again, and one that still doesn't keeps what was known about it: the list
+     * never ends early, which used to turn every later channel's chat into "Channel 3".
+     */
     suspend fun refreshChannels() {
-        val found = sortedMapOf<Int, MC.ChannelInfo>()
-        for (i in 0 until maxChannels) {
-            val r = runCatching { command(MC.getChannel(i), 3_000) }.getOrNull() ?: break
-            if (r[0].toInt() != MC.RESP_CHANNEL_INFO) break // past the last slot this firmware has
-            MC.parseChannelInfo(r)?.let { found[it.idx] = it }
+        val known = synchronized(channelInfo) { channelInfo.toMap() }
+        val found = MC.readChannelSlots(maxChannels, known) { i ->
+            runCatching { command(MC.getChannel(i), channelReadTimeoutMs) }.getOrNull()
         }
         synchronized(channelInfo) { channelInfo.clear(); channelInfo.putAll(found) }
         _channels.value = found.values.filter { it.name.isNotBlank() }.map { MeshChannel(it.idx, it.name, protocol, isEncrypted = it.idx != 0) }

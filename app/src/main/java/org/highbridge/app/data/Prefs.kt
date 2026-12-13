@@ -187,6 +187,13 @@ class Prefs(ctx: Context) {
     /** Chats pinned to the top of the chat list, newest pin last. */
     val pinnedChats = state(org.highbridge.app.ui.PinnedChats.decode(sp.getString("pinnedChats", null)))
     fun setPinnedChats(v: List<String>) { pinnedChats.value = v; save { putString("pinnedChats", org.highbridge.app.ui.PinnedChats.encode(v)) } }
+    /** The name each channel chat last had on its radio, so it keeps it while the radio is away or still listing its channels. */
+    val channelTitles = state(org.highbridge.core.protocol.ChannelTitles.decode(sp.getString("channelTitles", null)))
+    fun learnChannelTitles(live: Map<String, String>) {
+        org.highbridge.core.protocol.ChannelTitles.learn(channelTitles.value, live)?.let { v ->
+            channelTitles.value = v; save { putString("channelTitles", org.highbridge.core.protocol.ChannelTitles.encode(v)) }
+        }
+    }
 
     /** Your own names for nodes ("PROTOCOL:id" to nickname), and each nicknamed node's own name so it can come back. */
     val nicknames = state(org.highbridge.app.ui.Nicknames.decode(sp.getString("nicknames", null)))

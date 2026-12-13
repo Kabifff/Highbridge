@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.highbridge.core.protocol.ChannelTitles
 import org.highbridge.core.protocol.ConnectionState
 import org.highbridge.core.protocol.EncryptedChannel
 import org.highbridge.core.protocol.MeshChannel
@@ -163,7 +164,15 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
         jobs[p] = listOf(
             scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.connectionState.collect { s -> _states.update { it + (p to s) }; if (s is ConnectionState.Disconnected || s is ConnectionState.Error) onDropped(p, radio) } },
             scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.discoveredNodes.collect { list -> mergeNodes(p, list) } },
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.channels.collect { list -> _channels.update { it + (p to list) } } },
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                radio.channels.collect { list ->
+                    _channels.update { it + (p to list) }
+                    // Remember each channel's name, so its chat keeps it when the radio is away.
+                    val live = list.associate { "${p.name}:ch:${it.index}" to it.name }
+                    if (ChannelTitles.learn(store.settings.value.channelTitles, live) != null)
+                        store.updateSettings { s -> s.copy(channelTitles = ChannelTitles.learn(s.channelTitles, live) ?: s.channelTitles) }
+                }
+            },
             scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { pk -> runCatching { onPacket(radio, pk) } } },
             scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.events.collect { e -> runCatching { onEvent(e) } } },
         )
@@ -295,7 +304,8 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
         val p = protocolOf(conv)
         return if (conv.contains(":ch:")) {
             val idx = conv.substringAfterLast(':').toIntOrNull() ?: 0
-            p?.let { _channels.value[it]?.firstOrNull { c -> c.index == idx }?.name }?.takeIf { it.isNotBlank() }
+            val live = p?.let { _channels.value[it]?.firstOrNull { c -> c.index == idx }?.name }?.let { mapOf(conv to it) }.orEmpty()
+            ChannelTitles.title(conv, live, store.settings.value.channelTitles)
                 ?: if (idx == 0) (if (p == ProtocolType.MESHCORE) "Public" else "Primary") else "Channel $idx"
         } else {
             val id = conv.substringAfter(":dm:")

@@ -112,11 +112,20 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 
-fun conversationTitle(conv: String, nodeNames: Map<String, String>, channelNames: Map<String, String>): String {
+/**
+ * A chat's title. A channel chat uses the name its radio lists now, else the one it last had ([remembered]), so a
+ * radio that's away or still listing its channels doesn't turn it into "Channel 3".
+ */
+fun conversationTitle(conv: String, nodeNames: Map<String, String>, channelNames: Map<String, String>,
+                      remembered: Map<String, String> = rememberedChannelTitles()): String {
     val parts = conv.split(':', limit = 3)
-    return if (parts.getOrNull(1) == "ch") channelNames[conv] ?: if (parts[2] == "0") "Primary channel" else "Channel ${parts[2]}"
+    return if (parts.getOrNull(1) == "ch") org.highbridge.core.protocol.ChannelTitles.title(conv, channelNames, remembered)
+        ?: if (parts[2] == "0") (if (parts[0] == "MESHCORE") "Public" else "Primary channel") else "Channel ${parts[2]}"
     else nodeNames["${parts[0]}:${parts.getOrElse(2) { "" }}"] ?: parts.getOrElse(2) { "?" }
 }
+
+private fun rememberedChannelTitles(): Map<String, String> =
+    runCatching { HighbridgeApp.instance.prefs.channelTitles.value }.getOrDefault(emptyMap())
 
 @Composable
 fun ChatsScreen(openDrawer: () -> Unit) {
@@ -132,6 +141,7 @@ fun ChatsScreen(openDrawer: () -> Unit) {
         else kotlinx.coroutines.flow.combine(radios.values.map { it.channels }) { lists -> lists.flatMap { it.toList() } }
     }.collectAsState(emptyList())
     val channelNames = radioChannels.associate { "${it.protocol.name}:ch:${it.index}" to it.name }
+    val rememberedTitles by app.prefs.channelTitles.collectAsState()
     var newChat by remember { mutableStateOf(false) }
     val pinned by app.prefs.pinnedChats.collectAsState()
     val togglePin: (String) -> Unit = { k -> app.prefs.setPinnedChats(org.highbridge.app.ui.PinnedChats.toggle(app.prefs.pinnedChats.value, k)) }
@@ -195,14 +205,14 @@ fun ChatsScreen(openDrawer: () -> Unit) {
                 items(pinnedHere) { k ->
                     val c = byConv[k]
                     val isCh = k.split(':')[1] == "ch"
-                    ConversationRow(k, conversationTitle(k, names, channelNames),
+                    ConversationRow(k, conversationTitle(k, names, channelNames, rememberedTitles),
                         c?.let { if (isCh) "${it.lastFrom}: ${it.lastText}" else it.lastText } ?: "No messages yet", c?.lastTime ?: 0L, c?.unread ?: 0, true) { togglePin(k) }
                 }
                 if (channels.isNotEmpty() || quiet.isNotEmpty()) item { SectionLabel(tr("Channels")) }
-                items(channels) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames), "${c.lastFrom}: ${c.lastText}", c.lastTime, c.unread, false) { togglePin(c.conversation) } }
-                items(quiet) { k -> ConversationRow(k, conversationTitle(k, names, channelNames), "No messages yet", 0L, 0, false) { togglePin(k) } }
+                items(channels) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames, rememberedTitles), "${c.lastFrom}: ${c.lastText}", c.lastTime, c.unread, false) { togglePin(c.conversation) } }
+                items(quiet) { k -> ConversationRow(k, conversationTitle(k, names, channelNames, rememberedTitles), "No messages yet", 0L, 0, false) { togglePin(k) } }
                 if (dms.isNotEmpty()) item { SectionLabel(tr("Direct messages")) }
-                items(dms) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames), c.lastText, c.lastTime, c.unread, false) { togglePin(c.conversation) } }
+                items(dms) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames, rememberedTitles), c.lastText, c.lastTime, c.unread, false) { togglePin(c.conversation) } }
             }
             if (radios.isNotEmpty()) FloatingActionButton(onClick = { newChat = true }, Modifier.align(Alignment.BottomEnd).padding(20.dp),
                 containerColor = MaterialTheme.colorScheme.primary) { Icon(Icons.Filled.Add, "New chat") }

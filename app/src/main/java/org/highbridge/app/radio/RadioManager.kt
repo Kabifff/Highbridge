@@ -67,6 +67,7 @@ import org.highbridge.core.protocol.ProtocolType
 import org.highbridge.core.protocol.StPaulQuickJoin
 import org.highbridge.core.protocol.MeshtasticRegion
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import org.highbridge.core.protocol.RadioEvent
 import org.highbridge.core.protocol.link.BleNusStream
 import org.highbridge.core.protocol.link.StreamLink
@@ -137,6 +138,14 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         // Slower battery checks on MeshCore radios in Ultra-Low Power.
         scope.launch { prefs.powerProfile.collect { p -> (_radios.value[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.batteryPollMs = pollFor(p) } }
         scope.launch { prefs.chatOptions.collect { o -> (_radios.value[ProtocolType.MESHCORE] as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.let { o.applyTo(it) } } }
+        // Remember every channel's name as radios list them, so its chat keeps the name when the radio is away.
+        scope.launch {
+            @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+            _radios.flatMapLatest { rs ->
+                if (rs.isEmpty()) kotlinx.coroutines.flow.flowOf(emptyList())
+                else kotlinx.coroutines.flow.combine(rs.values.map { it.channels }) { lists -> lists.flatMap { it.toList() } }
+            }.collect { list -> prefs.learnChannelTitles(list.associate { "${it.protocol.name}:ch:${it.index}" to it.name }) }
+        }
     }
     private fun pollFor(p: PowerProfile) = if (p == PowerProfile.ULTRA_LOW_POWER) 300_000L else 60_000L
     private val rnsEngine: RnsEngine by lazy { ReticulumSupport.engine(ctx) }

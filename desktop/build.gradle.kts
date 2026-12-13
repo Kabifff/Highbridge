@@ -14,13 +14,13 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.21.0"
+val appVersion = "0.21.1"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
     from("../core-protocol/src/main/java") {
         include("org/highbridge/core/protocol/MeshModels.kt", "org/highbridge/core/protocol/RadioConfigModels.kt",
-            "org/highbridge/core/protocol/LoRaAirtime.kt", "org/highbridge/core/protocol/LoRaRegions.kt",
+            "org/highbridge/core/protocol/LoRaAirtime.kt", "org/highbridge/core/protocol/LoRaRegions.kt", "org/highbridge/core/protocol/ChannelTitles.kt",
             "org/highbridge/core/protocol/link/StreamLinkApi.kt", "org/highbridge/core/protocol/link/TcpStreamLink.kt")
     }
     from("../protocol-meshtastic/src/main/java") {

@@ -697,6 +697,44 @@ object MC {
     data class ChannelInfo(val idx: Int, val name: String, val secret: ByteArray)
     fun parseChannelInfo(f: ByteArray): ChannelInfo? = if (f.size < 50) null else ChannelInfo(f[1].toInt() and 0xFF, cstr(f, 2, 32), f.copyOfRange(34, 50))
 
+    /**
+     * Reads channel slots 0 until [slots] with [read], which gives the radio's reply or null when none came in time.
+     * Each slot is asked up to [tries] times, and one that never answers keeps its entry from [known]. An error
+     * reply twice for the same slot means the firmware has no more slots. After [giveUpAfter] slots in a row with
+     * no answer at all the radio isn't answering, so the remaining slots keep what was known.
+     */
+    suspend fun readChannelSlots(slots: Int, known: Map<Int, ChannelInfo>, tries: Int = 3, giveUpAfter: Int = 3,
+                                 read: suspend (Int) -> ByteArray?): Map<Int, ChannelInfo> {
+        val found = sortedMapOf<Int, ChannelInfo>()
+        var silentInARow = 0
+        var i = 0
+        while (i < slots) {
+            var got: ChannelInfo? = null
+            var errors = 0
+            var answered = false
+            for (attempt in 0 until tries) {
+                val r = read(i)
+                if (r == null || r.isEmpty()) continue
+                answered = true
+                when (r[0].toInt() and 0xFF) {
+                    // A late answer for another slot is still a fresh reading of that slot.
+                    RESP_CHANNEL_INFO -> parseChannelInfo(r)?.let { c -> found[c.idx] = c; if (c.idx == i) got = c }
+                    RESP_ERR, RESP_DISABLED -> errors++
+                }
+                if (got != null || errors >= 2) break
+            }
+            if (got == null && errors >= 2) break // past the last slot this firmware has
+            if (got == null && i !in found) known[i]?.let { found[i] = it }
+            silentInARow = if (answered) 0 else silentInARow + 1
+            if (silentInARow >= giveUpAfter) {
+                known.forEach { (k, v) -> if (k in (i + 1) until slots && k !in found) found[k] = v }
+                break
+            }
+            i++
+        }
+        return found
+    }
+
     /** Repeater status reply (PUSH_STATUS_RESPONSE payload after the 8-byte header). */
     data class RepeaterStatus(val battMv: Int, val queueLen: Int, val noiseFloor: Int, val lastRssi: Int, val recv: Long, val sent: Long,
                               val airTimeSec: Long, val upTimeSec: Long, val lastSnr: Float?)
