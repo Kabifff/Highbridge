@@ -3,7 +3,7 @@
 # Merging: a pull request into main merges once every check on its newest commit has passed, as long as it
 #   - was opened by the repository owner from a branch of this repository (never from a fork or by anyone else),
 #   - isn't a draft (to keep one open, use "Convert to draft" on the pull request), and
-#   - has a passing Android check (android.yml runs on every pull request; Web and macOS preview run when
+#   - has a passing Android check (android.yml runs on every pull request; Web, macOS preview and iOS run when
 #     their files change).
 # It runs when one of those checks finishes, and once an hour in case a check finished without telling it.
 # A pull request that can't be merged (a conflict with main, for example) is left open with a warning here.
@@ -21,7 +21,7 @@
 name: Merge and release
 on:
   workflow_run:
-    workflows: ["Android", "Web", "macOS preview"]
+    workflows: ["Android", "Web", "macOS preview", "iOS"]
     types: [completed]
   push:
     branches: [main]

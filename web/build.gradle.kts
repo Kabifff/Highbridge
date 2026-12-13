@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 //
-// Highbridge for the web: the same radio code as the Android, Windows and Mac apps (web/core), compiled to
-// WebAssembly, with a Compose user interface. Radios connect over USB (Web Serial: Firefox 151+ and Chromium
-// browsers) or Bluetooth (Web Bluetooth: Chromium browsers).
+// Highbridge for the web and Highbridge for iPhone: the same radio code as the Android, Windows and Mac apps
+// (web/core) with one Compose user interface (src/commonMain), compiled to WebAssembly for the browser and to iOS.
+// In the browser, radios connect over USB (Web Serial: Firefox 151+ and Chromium browsers) or Bluetooth (Web
+// Bluetooth: Chromium browsers); on iPhone over Bluetooth or Wi-Fi.
 //   ./gradlew -p web wasmJsBrowserDistribution   → web/build/dist/wasmJs/productionExecutable (the files for the site)
 //   ./gradlew -p web wasmJsBrowserDevelopmentRun → a local test server
+//   The iPhone app: see ios/README.md (Xcode builds the HighbridgeApp framework from here).
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 
 plugins {
@@ -44,8 +46,16 @@ kotlin {
         }
         binaries.executable()
     }
+    // The iPhone app's Kotlin half, a framework that ios/iosApp (Swift) shows.
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "HighbridgeApp"
+            isStatic = true
+        }
+    }
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
     sourceSets {
-        val wasmJsMain by getting {
+        commonMain {
             kotlin.srcDir(sharedUi)
             kotlin.srcDir(versionSource)
             dependencies {
@@ -55,6 +65,10 @@ kotlin {
                 implementation(compose.material3)
                 implementation(compose.ui)
                 implementation(compose.materialIconsExtended)
+            }
+        }
+        wasmJsMain {
+            dependencies {
                 implementation("org.jetbrains.kotlinx:kotlinx-browser:0.6.1")
             }
         }

@@ -1,13 +1,17 @@
-# Highbridge for the web
+# Highbridge for the web (and iPhone)
 
 The browser version of Highbridge, served at [stpaulmesh.com/highbridge/web](https://stpaulmesh.com/highbridge/web/).
 It runs the same Meshtastic and MeshCore code as the Android, Windows and Mac apps, compiled to WebAssembly (Kotlin/Wasm),
 with a Compose user interface in the stpaulmesh.com colours.
 
+The same code is also compiled for iOS: it is Highbridge for iPhone, whose Swift wrapper and Xcode settings are in
+`ios/` (see `ios/README.md`). Shared code lives in `commonMain`; what only one of them can do is in `wasmJsMain`
+(the browser) or `iosMain` (the iPhone).
+
 | Folder | What's in it |
 |---|---|
-| `core` | The shared radio code for the browser. `build.gradle.kts` copies the plain-Kotlin files from `core-protocol`, `protocol-meshtastic`, `protocol-meshcore` and `desktop/ChannelLinks.kt` (the `sharedSources` list) and compiles them unchanged. `src/wasmJsMain/kotlin/compat` holds small browser versions of the Java pieces that code uses (byte buffers, SHA-256, AES, HMAC, Base64, JSON, `String.format` …); `compat/PackageCompat.kt.in` gives each shared package the bits Kotlin on the JVM sees without an import. `org/highbridge/web/link` has the Web Serial (USB) and Web Bluetooth links |
-| `src` | The app: radio hub, local storage, screens (Radios, Chats, Nodes, Channels, Settings) and `index.html` |
+| `core` | The shared radio code for the browser. `build.gradle.kts` copies the plain-Kotlin files from `core-protocol`, `protocol-meshtastic`, `protocol-meshcore` and `desktop/ChannelLinks.kt` (the `sharedSources` list) and compiles them unchanged. `src/commonMain/kotlin/compat` holds small versions of the Java pieces that code uses (byte buffers, SHA-256, AES, HMAC, Base64, JSON, `String.format` …) for both the browser and the iPhone; `compat/PackageCompat.kt.in` gives each shared package the bits Kotlin on the JVM sees without an import. The radio code runs on one thread (`RadioThread`): the browser's, or one of its own on iPhone. `src/wasmJsMain/kotlin/org/highbridge/web/link` has the Web Serial (USB) and Web Bluetooth links; `src/iosMain/kotlin/org/highbridge/web/link` the iPhone's Bluetooth (CoreBluetooth) and Wi-Fi links |
+| `src` | The app: radio hub, storage, screens (Radios, Chats, Nodes, Channels, Settings) in `commonMain`; the browser's entry point, pickers and `index.html` in `wasmJsMain`; the iPhone's entry point, Bluetooth scan and Wi-Fi connection in `iosMain` |
 | `e2e` | Browser tests: `fake-radios.js` stands in for `navigator.serial` and `navigator.bluetooth`, answering like a MeshCore companion and a Meshtastic radio byte for byte; `run.mjs` drives the built app in Firefox and Chromium |
 
 ## Build and test
@@ -28,9 +32,10 @@ app without touching it. The Web workflow (`.github/workflows/web.yml`) runs all
 
 ## Adding a shared file
 
-Add it to `sharedSources` in `core/build.gradle.kts`. If it uses a Java class that has no browser version yet, add
-one to `core/src/wasmJsMain/kotlin/compat` that behaves like the JDK's, and a check against known values in
-`core/src/wasmJsTest/kotlin/org/highbridge/web/CompatTest.kt`.
+Add it to `sharedSources` in `core/build.gradle.kts`. If it uses a Java class that has no version here yet, add
+one to `core/src/commonMain/kotlin/compat` that behaves like the JDK's, and a check against known values in
+`core/src/commonTest/kotlin/org/highbridge/web/CompatTest.kt`. The iOS workflow runs the same tests in the iPhone
+simulator (`./gradlew -p web :core:iosSimulatorArm64Test` on a Mac).
 
 ## Browsers
 

@@ -172,6 +172,13 @@ The web version runs the same Meshtastic and MeshCore code as the other apps, co
 
 Maps, the bridge, firmware updates, Reticulum, photos and voice stay in the apps for now. MeshCore Wi-Fi companions can't connect from a browser, because browsers don't allow the raw network connections they need. Source and build notes: [web/README.md](web/README.md).
 
+## Highbridge for iPhone
+
+An early iPhone and iPad version is in [`ios/`](ios/README.md). It shares its code with Highbridge for the web and
+connects to Meshtastic and MeshCore radios (WhisperOS too) over Bluetooth and Wi-Fi, with chats, nodes, channels and
+settings. More of the Android app's features come to it next. GitHub builds and tests it in the iPhone simulator; there
+are no iPhone downloads yet, but anyone with a Mac can run it on their own iPhone from Xcode.
+
 ## Editions
 
 | Edition | Networks | Where | Build task |

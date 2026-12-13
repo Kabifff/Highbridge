@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.highbridge.web.compat.RadioThread
 import org.highbridge.core.protocol.ChannelTitles
 import org.highbridge.core.protocol.ConnectionState
 import org.highbridge.core.protocol.EncryptedChannel
@@ -31,13 +33,6 @@ import org.highbridge.protocol.meshcore.MeshCoreLink
 import org.highbridge.protocol.meshcore.MeshCoreRadio
 import org.highbridge.protocol.meshtastic.MeshtasticRadio
 import org.highbridge.protocol.meshtastic.MeshtasticSerialLink
-import org.highbridge.web.link.BleRadio
-import org.highbridge.web.link.NusStream
-import org.highbridge.web.link.WebApiException
-import org.highbridge.web.link.WebBluetooth
-import org.highbridge.web.link.WebMeshtasticBleLink
-import org.highbridge.web.link.WebSerial
-import org.highbridge.web.link.WebSerialStream
 
 /** How a connected radio is attached, for the radio cards. */
 data class RadioInfo(val protocol: ProtocolType, val transport: String, val label: String, val whisperOS: Boolean)
@@ -46,7 +41,7 @@ data class RadioInfo(val protocol: ProtocolType, val transport: String, val labe
 data class ChatSummary(val conv: String, val title: String, val protocol: ProtocolType, val isChannel: Boolean,
                        val last: ChatMsg?, val unread: Int)
 
-/** Everything the page shows: connected radios, chats, nodes. The browser twin of the desktop app's Hub. */
+/** Everything the app shows: connected radios, chats, nodes. The browser and iPhone twin of the desktop app's Hub. */
 class WebHub(val store: Store, private val scope: CoroutineScope) {
     private val _radios = MutableStateFlow<Map<ProtocolType, MeshRadio>>(emptyMap())
     val radios: StateFlow<Map<ProtocolType, MeshRadio>> = _radios.asStateFlow()
@@ -59,7 +54,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     val nodes: StateFlow<Map<String, MeshNode>> = _nodes.asStateFlow()
     private val _channels = MutableStateFlow<Map<ProtocolType, List<MeshChannel>>>(emptyMap())
     val channels: StateFlow<Map<ProtocolType, List<MeshChannel>>> = _channels.asStateFlow()
-    private val _busy = MutableStateFlow<String?>(null)
+    internal val _busy = MutableStateFlow<String?>(null)
     /** What the page is connecting to right now, if anything. */
     val busy: StateFlow<String?> = _busy.asStateFlow()
     private val _log = MutableStateFlow<List<String>>(emptyList())
@@ -70,12 +65,12 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
 
     private val jobs = mutableMapOf<ProtocolType, List<Job>>()
     private val closers = mutableMapOf<ProtocolType, () -> Unit>()
-    private val connectLock = Mutex()
+    internal val connectLock = Mutex()
     /** The chat open on screen, so it counts as read. */
     var openChat: String? = null
 
     fun toast(text: String) { _toasts.tryEmit(text) }
-    private fun log(line: String) {
+    internal fun log(line: String) {
         println("Highbridge: $line")
         _log.update { (it + "${Browser.shortTime(Browser.nowMs())}  $line").takeLast(300) }
     }
@@ -84,70 +79,8 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
 
     // ---------- Connecting ----------
 
-    /** Asks for a USB port, works out which firmware the radio runs and connects to it. Call from a click. */
-    suspend fun connectUsb(): Result<Unit> = runCatching {
-        if (!WebSerial.isSupported) error(Texts.noUsb())
-        val port = try { WebSerial.requestPort() } catch (e: WebApiException) { if (e.cancelled) return@runCatching; throw e }
-        connectLock.withLock {
-            val label = WebSerial.describe(port)
-            _busy.value = label
-            try {
-                val stream = WebSerialStream(port, label)
-                stream.open().getOrThrow()
-                log("Checking which radio is on $label…")
-                val proto = WebSerialStream.detect(stream) ?: run {
-                    stream.closeAndWait()
-                    error("No Meshtastic or MeshCore radio answered. Check that it runs companion (not repeater) firmware, then unplug it, plug it back in and try again.")
-                }
-                when (proto) {
-                    ProtocolType.MESHTASTIC -> {
-                        delay(1500) // let the radio finish the answer it was sending
-                        val link = MeshtasticSerialLink(stream)
-                        attach(MeshtasticRadio(link), RadioInfo(proto, "USB", label, false)) { link.close() }
-                    }
-                    else -> attach(MeshCoreRadio(MeshCoreLink(stream, isSerial = true)), RadioInfo(ProtocolType.MESHCORE, "USB", label, false)) { stream.close() }
-                }
-            } finally { _busy.value = null }
-        }
-    }.onFailure { log("Couldn't connect by USB: ${it.message}") }
-
-    /** Asks for a Bluetooth radio and connects to it. Call from a click. */
-    suspend fun connectBluetooth(): Result<Unit> = runCatching {
-        if (!WebBluetooth.isSupported) error(Texts.noBluetooth())
-        val ble: BleRadio = try { WebBluetooth.requestDevice() } catch (e: WebApiException) { if (e.cancelled) return@runCatching; throw e }
-        connectLock.withLock {
-            _busy.value = ble.name
-            try {
-                ble.connect()
-                when (ble.detect()) {
-                    ProtocolType.MESHTASTIC -> {
-                        val link = WebMeshtasticBleLink(ble)
-                        attach(MeshtasticRadio(link), RadioInfo(ProtocolType.MESHTASTIC, "Bluetooth", ble.name, false)) { link.close() }
-                    }
-                    ProtocolType.MESHCORE -> {
-                        val stream = NusStream(ble)
-                        attach(MeshCoreRadio(MeshCoreLink(stream, isSerial = false)), RadioInfo(ProtocolType.MESHCORE, "Bluetooth", ble.name, ble.isWhisperOS)) { stream.close() }
-                    }
-                    else -> { ble.disconnect(); error("${ble.name} isn't a Meshtastic or MeshCore radio (it doesn't offer their Bluetooth service).") }
-                }
-            } finally { _busy.value = null }
-        }
-    }.onFailure { log("Couldn't connect by Bluetooth: ${it::class.simpleName}: ${it.message}\n" + it.stackTraceToString().lines().take(8).joinToString("\n")) }
-
-    /** A Meshtastic radio with Wi-Fi, over its WebSocket API (firmware 2.8.3 and later). [address] is its name, IP or wss:// address. */
-    suspend fun connectWebSocket(address: String): Result<Unit> = runCatching {
-        val url = org.highbridge.web.link.WebSocketMeshtasticLink.normalize(address)
-        connectLock.withLock {
-            _busy.value = url
-            try {
-                val link = org.highbridge.web.link.WebSocketMeshtasticLink(url)
-                link.open()
-                attach(MeshtasticRadio(link), RadioInfo(ProtocolType.MESHTASTIC, "Wi-Fi", link.name, false)) { link.close() }
-            } finally { _busy.value = null }
-        }
-    }.onFailure { log("Couldn't connect over Wi-Fi: ${it.message}") }
-
-    private suspend fun attach(radio: MeshRadio, info: RadioInfo, close: () -> Unit) {
+    /** Takes over a radio the platform just connected (see WebConnect in the browser, IosConnect on iPhone). */
+    internal suspend fun attach(radio: MeshRadio, info: RadioInfo, close: () -> Unit) {
         val p = radio.protocol
         if (_radios.value[p] != null) disconnect(p)
         _states.update { it + (p to ConnectionState.Connecting(info.label)) }
@@ -189,7 +122,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
         cleanup(p)
     }
 
-    suspend fun disconnect(p: ProtocolType) {
+    private suspend fun disconnectHere(p: ProtocolType) {
         val radio = _radios.value[p] ?: return
         cleanup(p)
         runCatching { radio.disconnect() }
@@ -255,7 +188,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     }
 
     /** Sends [text] to a chat. Returns a message for the person when it couldn't be sent. */
-    suspend fun send(conv: String, text: String, replyTo: String? = null): String? {
+    private suspend fun sendHere(conv: String, text: String, replyTo: String? = null): String? {
         val body = text.trim()
         if (body.isEmpty()) return null
         val p = protocolOf(conv) ?: return "Unknown chat"
@@ -319,7 +252,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     // ---------- Channels ----------
 
     /** Adds the Saint Paul Mesh channels (Meshtastic "West7th" and "StPaul", MeshCore "West Seventh" and "St Paul"). */
-    suspend fun joinStPaul(p: ProtocolType): List<Pair<Boolean, String>> {
+    private suspend fun joinStPaulHere(p: ProtocolType): List<Pair<Boolean, String>> {
         val radio = radio(p) ?: return listOf(false to "Connect a ${label(p)} radio first")
         val have = _channels.value[p].orEmpty().map { it.name.lowercase() }.toSet()
         return StPaulQuickJoin.channels(p).map { c ->
@@ -329,7 +262,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     }
 
     /** Joins every channel in a meshtastic.org/e/, meshcore:// or highbridge:// link. */
-    suspend fun joinLink(text: String): List<Pair<Boolean, String>> {
+    private suspend fun joinLinkHere(text: String): List<Pair<Boolean, String>> {
         val list = ChannelLinks.parse(text)
         return list.map { c ->
             val radio = radio(c.protocol) ?: return@map false to "${c.name.ifBlank { "Channel" }}: connect a ${label(c.protocol)} radio first"
@@ -338,7 +271,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     }
 
     /** Joins by name: a MeshCore #hashtag channel, or a channel with its key. */
-    suspend fun joinByName(p: ProtocolType, name: String, key: String): Result<String> = runCatching {
+    private suspend fun joinByNameHere(p: ProtocolType, name: String, key: String): Result<String> = runCatching {
         val c = if (p == ProtocolType.MESHCORE) ChannelLinks.meshCoreByName(name, key) else ChannelLinks.meshtasticByName(name, key)
         val radio = radio(p) ?: error("Connect a ${label(p)} radio first")
         radio.applyChannel(c).getOrThrow()
@@ -347,7 +280,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     }
 
     /** Makes a private channel with a new random key and adds it to the radio. */
-    suspend fun createPrivate(p: ProtocolType, name: String): Result<EncryptedChannel> = runCatching {
+    private suspend fun createPrivateHere(p: ProtocolType, name: String): Result<EncryptedChannel> = runCatching {
         val radio = radio(p) ?: error("Connect a ${label(p)} radio first")
         val c = EncryptedChannel.createRandom(p, EncryptedChannel.AUTO_SLOT, name)
         radio.applyChannel(c).getOrThrow()
@@ -355,7 +288,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
         c
     }
 
-    suspend fun removeChannel(p: ProtocolType, index: Int): Result<Unit> = runCatching {
+    private suspend fun removeChannelHere(p: ProtocolType, index: Int): Result<Unit> = runCatching {
         when (val r = radio(p)) {
             is MeshCoreRadio -> r.removeChannel(index).getOrThrow()
             is MeshtasticRadio -> error("Remove Meshtastic channels in the Meshtastic or Highbridge app for now")
@@ -380,7 +313,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
 
     // ---------- Settings that touch radios ----------
 
-    suspend fun applyName(): List<Pair<Boolean, String>> {
+    private suspend fun applyNameHere(): List<Pair<Boolean, String>> {
         val n = store.settings.value.name.trim()
         if (n.isEmpty()) return listOf(false to "Type a name first")
         return _radios.value.values.map { r ->
@@ -389,6 +322,21 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     }
 
     private fun shortName(n: String) = n.filter { it.isLetterOrDigit() }.take(4).ifBlank { "HB" }
+
+    // ---------- Called from the screens ----------
+    // The radio code runs on its own thread (RadioThread: the browser's only thread, a background one on iPhone),
+    // so whatever the screens ask for is done there too.
+
+    suspend fun disconnect(p: ProtocolType) = onRadio { disconnectHere(p) }
+    suspend fun send(conv: String, text: String, replyTo: String? = null): String? = onRadio { sendHere(conv, text, replyTo) }
+    suspend fun joinStPaul(p: ProtocolType): List<Pair<Boolean, String>> = onRadio { joinStPaulHere(p) }
+    suspend fun joinLink(text: String): List<Pair<Boolean, String>> = onRadio { joinLinkHere(text) }
+    suspend fun joinByName(p: ProtocolType, name: String, key: String): Result<String> = onRadio { joinByNameHere(p, name, key) }
+    suspend fun createPrivate(p: ProtocolType, name: String): Result<EncryptedChannel> = onRadio { createPrivateHere(p, name) }
+    suspend fun removeChannel(p: ProtocolType, index: Int): Result<Unit> = onRadio { removeChannelHere(p, index) }
+    suspend fun applyName(): List<Pair<Boolean, String>> = onRadio { applyNameHere() }
+
+    internal suspend fun <T> onRadio(block: suspend () -> T): T = withContext(RadioThread.dispatcher) { block() }
 
     companion object {
         fun label(p: ProtocolType) = when (p) {

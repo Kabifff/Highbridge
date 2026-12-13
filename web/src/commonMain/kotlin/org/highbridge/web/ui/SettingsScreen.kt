@@ -118,12 +118,12 @@ fun SettingsScreen(hub: WebHub) {
             if (showLog) Text(log.takeLast(60).joinToString("\n").ifBlank { "Nothing yet." }, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
         }
 
-        SectionCard("About", "Highbridge for the web ${BuildInfo.VERSION}") {
-            Text("Highbridge for the web ${BuildInfo.VERSION}", style = MaterialTheme.typography.bodyLarge)
+        SectionCard("About", "${Browser.appName} ${BuildInfo.VERSION}") {
+            Text("${Browser.appName} ${BuildInfo.VERSION}", style = MaterialTheme.typography.bodyLarge)
             Text("Made in Saint Paul. Free software under the GNU GPL 3.0 or later. Named for Saint Paul's High Bridge, which joins the West 7th neighborhood to the West Side bluffs.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
-            Text("Browser: ${Reports.browserName()} · USB ${if (Browser.usb) "yes" else "no"} · Bluetooth ${if (Browser.bluetooth) "yes" else "no"}",
+            Text(Browser.aboutLine(),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

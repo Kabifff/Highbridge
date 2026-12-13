@@ -68,30 +68,8 @@ fun RadiosScreen(hub: WebHub, go: (Screen) -> Unit) {
     val nodes by hub.nodes.collectAsState()
 
     PageColumn {
-        PageTitle("Connect a radio",
-            "Highbridge talks to Meshtastic and MeshCore radios, including WhisperOS, right from this page. Nothing to install, and your messages stay on this computer.")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            ConnectCard(Icons.Filled.Usb, "USB cable",
-                "Plug the radio into this computer. Works in Firefox, Chrome, Edge and Opera." +
-                    if (Browser.isFirefox && Browser.usb) " The first time, Firefox asks whether this site may use serial devices: choose Allow." else "",
-                if (Browser.usb) null else Texts.noUsb(), "Connect by USB", enabled = busy == null) {
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    hub.connectUsb().onFailure { hub.toast(it.message ?: "Couldn't connect") }
-                }
-            }
-            ConnectCard(Icons.Filled.Bluetooth, "Bluetooth",
-                "Pair with a radio nearby. Works in Chrome, Edge and Opera on Windows, macOS, ChromeOS and Android.",
-                if (Browser.bluetooth) null else Texts.noBluetooth(), "Connect by Bluetooth", enabled = busy == null) {
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    hub.connectBluetooth().onFailure { hub.toast(it.message ?: "Couldn't connect") }
-                }
-            }
-            WifiCard(enabled = busy == null) { address ->
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    hub.connectWebSocket(address).onFailure { hub.toast(it.message ?: "Couldn't connect") }
-                }
-            }
-        }
+        PageTitle("Connect a radio", Browser.connectIntro)
+        ConnectSection(hub, enabled = busy == null)
         busy?.let {
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -125,10 +103,7 @@ fun RadiosScreen(hub: WebHub, go: (Screen) -> Unit) {
                 Column {
                     Text("Good to know", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(4.dp))
-                    Text("• The radio needs companion firmware (MeshCore) or any Meshtastic firmware.\n" +
-                        "• Keep this tab open while you chat; the radio stores messages that arrive while it's closed.\n" +
-                        "• Firefox connects by USB only. Phones work best with the Highbridge app.\n" +
-                        "• For maps, the bridge, firmware updates and more, get Highbridge for Android, Windows or Mac.",
+                    Text(Browser.goodToKnow,
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(6.dp))
                     TextButton(onClick = { Browser.open(Texts.DOWNLOAD_URL) }) { Text("Get the Highbridge apps") }
@@ -139,7 +114,7 @@ fun RadiosScreen(hub: WebHub, go: (Screen) -> Unit) {
 }
 
 @Composable
-private fun ConnectCard(icon: ImageVector, title: String, text: String, problem: String?, action: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun ConnectCard(icon: ImageVector, title: String, text: String, problem: String?, action: String, enabled: Boolean, onClick: () -> Unit) {
     Card(Modifier.widthIn(min = 280.dp, max = 430.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(20.dp).heightIn(min = 170.dp)) {
@@ -158,29 +133,6 @@ private fun ConnectCard(icon: ImageVector, title: String, text: String, problem:
 }
 
 /** A Meshtastic radio on Wi-Fi, reached through its WebSocket API (firmware 2.8.3 and later). */
-@Composable
-private fun WifiCard(enabled: Boolean, connect: (String) -> Unit) {
-    var address by remember { mutableStateOf("") }
-    Card(Modifier.widthIn(min = 280.dp, max = 430.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.padding(20.dp).heightIn(min = 170.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Wifi, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(10.dp))
-                Text("Wi-Fi (Meshtastic)", style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text("A Meshtastic radio with Wi-Fi on, firmware 2.8.3 or later. The first time, open https://its-address in a new tab and accept its certificate, then come back.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(address, { address = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Radio's IP address or name") },
-                placeholder = { Text("192.168.1.50") })
-            Spacer(Modifier.height(10.dp))
-            Button(onClick = { connect(address) }, enabled = enabled && address.isNotBlank()) { Text("Connect over Wi-Fi") }
-        }
-    }
-}
-
 @Composable
 private fun RadioCard(radio: MeshRadio, info: RadioInfo, state: ConnectionState?, nodeCount: Int,
                       onStPaul: () -> Unit, onChats: () -> Unit, onDisconnect: () -> Unit) {
@@ -221,3 +173,6 @@ private fun RadioCard(radio: MeshRadio, info: RadioInfo, state: ConnectionState?
     }
 }
 
+/** The ways to connect a radio on this platform: the browser's USB and Bluetooth pickers, or the iPhone's own scan. */
+@Composable
+expect fun ConnectSection(hub: WebHub, enabled: Boolean)

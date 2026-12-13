@@ -29,7 +29,7 @@ Highbridge ships on three platforms from this one repository. **Every change tha
    ./gradlew -p web :core:wasmJsNodeTest wasmJsBrowserDistribution
    ```
    The macOS workflow also runs the desktop tests and builds both DMGs on every push to `main`.
-5. A new version: `versionCode` and `versionName` in `app/build.gradle.kts`, the same in `wear/build.gradle.kts` (code + 1,000,000), `appVersion` in `desktop/build.gradle.kts` and `web/build.gradle.kts`, the version line in `FEATURES.md`, a new build entry and `CurrentVersion` in `store/fdroid/com.stpaulmesh.highbridge.yml`, and `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (500 characters at most).
+5. A new version: `versionCode` and `versionName` in `app/build.gradle.kts`, the same in `wear/build.gradle.kts` (code + 1,000,000), `appVersion` in `desktop/build.gradle.kts` and `web/build.gradle.kts`, `CURRENT_PROJECT_VERSION` and `MARKETING_VERSION` in `ios/project.yml`, the version line in `FEATURES.md`, a new build entry and `CurrentVersion` in `store/fdroid/com.stpaulmesh.highbridge.yml`, and `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (500 characters at most).
 
 ## Merging and releases
 
