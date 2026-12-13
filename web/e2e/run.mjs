@@ -66,7 +66,8 @@ async function run(engine, launch) {
   await page.mouse.click(...nav.chats);
   await wait(page, 1200);
   await page.screenshot({ path: `${out}/${engine}-4-chats.png` });
-  await page.mouse.click(250, 92);
+  // The first chat, under the row of filter chips (All, Unread, Channels, Direct).
+  await page.mouse.click(250, 140);
   await wait(page, 1200);
   await page.mouse.click(700, 728);
   await wait(page, 400);
