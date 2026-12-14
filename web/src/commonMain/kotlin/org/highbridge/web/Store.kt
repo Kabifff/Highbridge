@@ -64,12 +64,14 @@ data class Settings(
     /** Switch a connected radio to its longest battery life plan when its battery drops to [radioGuardPct]. */
     val radioGuard: Boolean = false,
     val radioGuardPct: Int = 25,
+    /** Chats left with their messages kept, each with the time of its newest message then; a newer one brings it back (ChatRemoval). */
+    val leftChats: Map<String, Long> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject().put("name", name).put("theme", theme).put("reports", reports).put("oled", oled)
         .put("lastRead", JSONObject(lastRead)).put("channelTitles", JSONObject(channelTitles))
         .put("nicknames", JSONObject(nicknames)).put("favorites", JSONArray(favorites.sorted()))
         .put("repeaterPasswords", JSONObject(repeaterPasswords)).put("mcRegion", mcRegion)
-        .put("radioGuard", radioGuard).put("radioGuardPct", radioGuardPct)
+        .put("radioGuard", radioGuard).put("radioGuardPct", radioGuardPct).put("leftChats", JSONObject(leftChats))
     companion object {
         private fun JSONObject.strings(key: String): Map<String, String> = optJSONObject(key)?.let { r -> r.keySet().associateWith { r.optString(it) } } ?: emptyMap()
 
@@ -82,7 +84,8 @@ data class Settings(
             repeaterPasswords = o.strings("repeaterPasswords"),
             mcRegion = o.optString("mcRegion"),
             radioGuard = o.optBoolean("radioGuard", false),
-            radioGuardPct = o.optInt("radioGuardPct", 25).coerceIn(5, 80))
+            radioGuardPct = o.optInt("radioGuardPct", 25).coerceIn(5, 80),
+            leftChats = o.optJSONObject("leftChats")?.let { r -> r.keySet().associateWith { r.optLong(it) } } ?: emptyMap())
     }
 }
 

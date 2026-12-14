@@ -187,6 +187,9 @@ class Prefs(ctx: Context) {
     /** Chats pinned to the top of the chat list, newest pin last. */
     val pinnedChats = state(org.highbridge.app.ui.PinnedChats.decode(sp.getString("pinnedChats", null)))
     fun setPinnedChats(v: List<String>) { pinnedChats.value = v; save { putString("pinnedChats", org.highbridge.app.ui.PinnedChats.encode(v)) } }
+    /** Chats you left with their messages kept, each with the time of its newest message then; a newer one brings it back. */
+    val leftChats = state(org.highbridge.app.ui.ChatRemoval.decode(sp.getString("leftChats", null)))
+    fun setLeftChats(v: Map<String, Long>) { leftChats.value = v; save { putString("leftChats", org.highbridge.app.ui.ChatRemoval.encode(v)) } }
     /** The name each channel chat last had on its radio, so it keeps it while the radio is away or still listing its channels. */
     val channelTitles = state(org.highbridge.core.protocol.ChannelTitles.decode(sp.getString("channelTitles", null)))
     fun learnChannelTitles(live: Map<String, String>) {

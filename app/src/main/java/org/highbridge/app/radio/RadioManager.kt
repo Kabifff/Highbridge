@@ -1012,6 +1012,33 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         dao.channelsNow().filter { it.protocol == p.name && it.slot == slot }.forEach { dao.deleteChannel(it.id) }
     }
 
+    /**
+     * A choice from a chat's long-press menu (see [org.highbridge.app.ui.ChatRemoval]): delete it, leave it and keep its
+     * messages, or delete only its messages. [onRadio] is true when the chat is a channel on a connected radio.
+     */
+    suspend fun removeChat(conv: String, choice: org.highbridge.app.ui.ChatRemoval.Choice, onRadio: Boolean): Result<Unit> = runCatching {
+        val cr = org.highbridge.app.ui.ChatRemoval
+        val leaves = cr.leavesRadio(conv, onRadio)
+        if (leaves && choice != org.highbridge.app.ui.ChatRemoval.Choice.CLEAR) parse(conv).let { t -> leaveChannel(t.protocol, t.channel).getOrThrow() }
+        when (choice) {
+            org.highbridge.app.ui.ChatRemoval.Choice.DELETE, org.highbridge.app.ui.ChatRemoval.Choice.CLEAR -> {
+                dao.deleteConversation(conv)
+                clearNotification(conv)
+            }
+            org.highbridge.app.ui.ChatRemoval.Choice.LEAVE_KEEP -> if (!leaves) {
+                dao.markRead(conv)
+                clearNotification(conv)
+                prefs.setLeftChats(cr.leave(prefs.leftChats.value, conv, dao.lastTime(conv) ?: 0L))
+            }
+        }
+        if (choice == org.highbridge.app.ui.ChatRemoval.Choice.DELETE) {
+            prefs.setDraft(conv, "")
+            if (conv in prefs.leftChats.value) prefs.setLeftChats(prefs.leftChats.value - conv)
+        }
+        // A chat that's gone from the list, or a channel that's gone from the radio, doesn't stay pinned.
+        if (choice != org.highbridge.app.ui.ChatRemoval.Choice.CLEAR && conv in prefs.pinnedChats.value) prefs.setPinnedChats(prefs.pinnedChats.value - conv)
+    }
+
     private suspend fun rejoinGroups(r: ReticulumRadio) {
         for (c in dao.channelsNow().filter { it.protocol == ProtocolType.RETICULUM.name }) {
             runCatching { r.applyChannel(EncryptedChannel(c.id, ProtocolType.RETICULUM, c.slot, c.name, c.keyB64)) }

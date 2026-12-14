@@ -64,10 +64,29 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
     val settings by hub.store.settings.collectAsState()
     // Channel chats for every connected radio, plus every chat with messages.
     val channelKeys = radios.values.flatMap { r -> r.channels.collectAsState().value.map { "${r.protocol.name}:ch:${it.index}" } }
-    val convs = remember(messages, channelKeys, settings.pinned) {
-        org.highbridge.app.ui.PinnedChats.order((messages.keys + channelKeys).distinct().sortedByDescending { messages[it]?.lastOrNull()?.timeMs ?: 0L }, settings.pinned)
+    // Chats left with their messages kept stay off the list until a new message comes in.
+    val convs = remember(messages, channelKeys, settings.pinned, settings.leftChats) {
+        org.highbridge.app.ui.PinnedChats.order((messages.keys + channelKeys).distinct()
+            .filter { org.highbridge.app.ui.ChatRemoval.shown(settings.leftChats, it, messages[it]?.lastOrNull()?.timeMs ?: 0L) }
+            .sortedByDescending { messages[it]?.lastOrNull()?.timeMs ?: 0L }, settings.pinned)
     }
     LaunchedEffect(convs) { if (nav.chat == null && convs.isNotEmpty()) nav.chat = convs.first() }
+    val scope = rememberCoroutineScope()
+    val removal = org.highbridge.app.ui.ChatRemoval
+    // A delete or leave waiting for "Are you sure?", and a line saying how the last one went.
+    var pending by remember { mutableStateOf<Pair<String, org.highbridge.app.ui.ChatRemoval.Choice>?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(8000); notice = null } }
+    fun carryOut(conv: String, choice: org.highbridge.app.ui.ChatRemoval.Choice) {
+        val onRadio = conv in channelKeys
+        val title = hub.chatTitle(conv)
+        scope.launch {
+            notice = hub.removeChat(conv, choice, onRadio).fold({
+                if (nav.chat == conv && choice != org.highbridge.app.ui.ChatRemoval.Choice.CLEAR) nav.chat = null
+                removal.doneText(choice, conv, onRadio, title)
+            }, { it.message ?: it.toString() })
+        }
+    }
 
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(300.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
@@ -87,6 +106,7 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
             }
             val shown = remember(convs, filter, messages, settings.lastRead) { convs.filter { org.highbridge.app.ui.ChatFilter.keep(filter, it, hub.unread(it)) } }
             if (convs.isNotEmpty() && shown.isEmpty()) Text(if (filter == "UNREAD") "Nothing unread." else "No chats here yet.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            notice?.let { RawText(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             LazyColumn(Modifier.fillMaxSize()) {
                 items(shown, key = { it }) { conv ->
                     val last = messages[conv]?.lastOrNull()
@@ -100,7 +120,12 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
                             if (last != null) androidx.compose.foundation.ContextMenuItem(tr(if (unread > 0) "Mark as read" else "Mark as unread")) {
                                 if (unread > 0) hub.markRead(conv) else { hub.markUnread(conv); if (nav.chat == conv) nav.chat = null }
                             } else null,
-                        )
+                        ) + removal.choices(conv, conv in channelKeys, last != null).map { c ->
+                            // Delete chat or channel, leave it and keep its messages, or delete only its messages.
+                            androidx.compose.foundation.ContextMenuItem(removal.label(c, conv, conv in channelKeys)) {
+                                if (removal.confirmTitle(c, conv, conv in channelKeys, "") != null) pending = conv to c else carryOut(conv, c)
+                            }
+                        }
                     }) {
                         ChatRow(hub.chatTitle(conv), protoOf(conv), conv.contains(":ch:"), last, unread, conv == nav.chat, conv in settings.pinned) { nav.chat = conv }
                     }
@@ -111,6 +136,19 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
         val open = nav.chat
         if (open == null) EmptyState(Icons.Default.Forum, "Pick a chat", "Channel chats appear when a radio is connected. Start a private chat from the Nodes screen.")
         else ConversationPane(hub, open, onDeleted = { nav.chat = null }, onShowOnMap = { la, lo, label -> nav.showPoint(la, lo, label) }, onOpenChat = { nav.chat = it })
+    }
+    pending?.let { (conv, c) ->
+        val onRadio = conv in channelKeys
+        val danger = c != org.highbridge.app.ui.ChatRemoval.Choice.LEAVE_KEEP
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { RawText(removal.confirmTitle(c, conv, onRadio, hub.chatTitle(conv)).orEmpty()) },
+            text = { RawText(removal.confirmText(c, conv, onRadio)) },
+            confirmButton = { TextButton(onClick = { pending = null; carryOut(conv, c) }) {
+                RawText(removal.confirmButton(c), color = if (danger) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified)
+            } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
+        )
     }
 }
 

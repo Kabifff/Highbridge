@@ -8,7 +8,8 @@ compiled for iOS. This folder holds the small Swift app around it and its Xcode 
 
 - Meshtastic and MeshCore radios, including WhisperOS, over **Bluetooth** (Highbridge lists the radios it finds) and
   **Wi-Fi** (the radio's address: Meshtastic on port 4403, MeshCore companions on port 5000).
-- Chats, with the All, Unread, Channels and Direct filters; nodes; channels (Saint Paul Mesh in one tap, joining by
+- Chats, with the All, Unread, Channels and Direct filters, and a long press to delete or leave a chat or channel (with or
+  without its messages); nodes; channels (Saint Paul Mesh in one tap, joining by
   link or name, private channels, sharing links); your name on the mesh; light, dark and pure black themes.
 - **A node's page**: your own name for it, a star for favorites, its signal, battery and position (with grid square),
   telemetry with small charts, traceroutes, a Meshtastic node's neighbors, ignore and remote admin, and for MeshCore

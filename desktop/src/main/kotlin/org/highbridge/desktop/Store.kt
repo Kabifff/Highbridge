@@ -170,6 +170,8 @@ data class Settings(
     val reportPolicy: String = "ask",
     /** Chats pinned to the top of the chat list, in pin order. */
     val pinned: List<String> = emptyList(),
+    /** Chats left with their messages kept, each with the time of its newest message then; a newer one brings it back (ChatRemoval). */
+    val leftChats: Map<String, Long> = emptyMap(),
     /** Your own names for nodes, "PROTOCOL:id" to nickname. Only on this computer. */
     val nicknames: Map<String, String> = emptyMap(),
     /** One line per node in the node list. */
@@ -197,7 +199,7 @@ data class Settings(
         .put("chat", chat.toJson()).put("drafts", JSONObject(drafts)).put("repeaterPasswords", JSONObject(repeaterPasswords))
         .put("linkPreviews", linkPreviews).put("blocked", JSONArray(blocked.toList()))
         .put("bridgeRules", bridgeRules).put("bridgeRelay", bridgeRelay).put("reportPolicy", reportPolicy)
-        .put("pinned", JSONArray(pinned)).put("nicknames", JSONObject(nicknames))
+        .put("pinned", JSONArray(pinned)).put("leftChats", JSONObject(leftChats)).put("nicknames", JSONObject(nicknames))
         .put("compactNodes", compactNodes).put("contactGroups", contactGroups).put("pingSize", pingSize).put("mapOpacity", mapOpacity.toDouble())
 
     companion object {
@@ -241,6 +243,7 @@ data class Settings(
                 bridgeRules = o.optString("bridgeRules", ""), bridgeRelay = o.optBoolean("bridgeRelay", false),
                 reportPolicy = o.optString("reportPolicy", "ask"),
                 pinned = o.optJSONArray("pinned")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList(),
+                leftChats = o.longMap("leftChats"),
                 nicknames = o.strMap("nicknames"),
                 compactNodes = o.optBoolean("compactNodes", false), contactGroups = o.optString("contactGroups", ""),
                 pingSize = o.optInt("pingSize", 0).coerceIn(0, 200),
