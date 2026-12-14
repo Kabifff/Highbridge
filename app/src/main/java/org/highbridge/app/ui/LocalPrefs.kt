@@ -42,6 +42,87 @@ object PinnedChats {
 }
 
 /**
+ * Deleting and leaving chats from the chat list: a long press on a phone, a right-click on a computer. Shared with the
+ * desktop and web apps.
+ *
+ * - Delete: a channel on your radio comes off it (its key forgotten) and its messages go. Any other chat's messages go.
+ * - Leave, keep messages: a channel on your radio comes off it and its messages stay, so its history is still there to
+ *   read. Any other chat leaves the list with its messages kept, and comes back when a new message arrives in it.
+ * - Delete messages only: a channel stays on your radio and its messages go.
+ *
+ * Only Meshtastic and MeshCore channels after the first one can be taken off a radio; the primary (Public) channel
+ * always stays, so it only offers deleting its messages.
+ */
+object ChatRemoval {
+    enum class Choice { DELETE, LEAVE_KEEP, CLEAR }
+
+    fun isChannel(conv: String) = conv.split(':').getOrNull(1) == "ch"
+
+    private fun slot(conv: String): Int? = if (isChannel(conv)) conv.substringAfterLast(':').toIntOrNull() else null
+
+    /** True when [conv] is a channel that leaving takes off a radio: a Meshtastic or MeshCore one after slot 0, on a connected radio. */
+    fun leavesRadio(conv: String, onRadio: Boolean): Boolean =
+        onRadio && (slot(conv) ?: 0) > 0 && conv.substringBefore(':') in setOf("MESHTASTIC", "MESHCORE")
+
+    /** What the menu offers for [conv]: [onRadio] when it's a channel on a connected radio, [hasMessages] when any are kept here. */
+    fun choices(conv: String, onRadio: Boolean, hasMessages: Boolean): List<Choice> = when {
+        leavesRadio(conv, onRadio) -> listOfNotNull(Choice.DELETE, Choice.LEAVE_KEEP, Choice.CLEAR.takeIf { hasMessages })
+        isChannel(conv) && onRadio -> listOfNotNull(Choice.CLEAR.takeIf { hasMessages })
+        hasMessages -> listOf(Choice.DELETE, Choice.LEAVE_KEEP)
+        else -> emptyList()
+    }
+
+    fun label(choice: Choice, conv: String, onRadio: Boolean): String {
+        val ch = leavesRadio(conv, onRadio)
+        return when (choice) {
+            Choice.DELETE -> tr(if (ch) "Delete channel" else "Delete chat")
+            Choice.LEAVE_KEEP -> tr(if (ch) "Leave channel, keep messages" else "Leave chat, keep messages")
+            Choice.CLEAR -> tr("Delete messages only")
+        }
+    }
+
+    /** The question asked before [choice], or null when it needs none (leaving a chat only takes it off the list). */
+    fun confirmTitle(choice: Choice, conv: String, onRadio: Boolean, title: String): String? = when (choice) {
+        Choice.DELETE -> tr("Delete %s?").format(title)
+        Choice.LEAVE_KEEP -> if (leavesRadio(conv, onRadio)) tr("Leave %s?").format(title) else null
+        Choice.CLEAR -> tr("Delete the messages in %s?").format(title)
+    }
+
+    fun confirmText(choice: Choice, conv: String, onRadio: Boolean): String = when (choice) {
+        Choice.DELETE -> tr(if (leavesRadio(conv, onRadio)) "This takes the channel off your radio, forgets its key and deletes its messages on this device. You can rejoin later with its code."
+            else "This deletes the chat and its messages on this device. It can't be undone. The other people keep their copies.")
+        Choice.LEAVE_KEEP -> tr("This removes the channel from your radio and forgets its key. Your message history stays. You can rejoin later with its code.")
+        Choice.CLEAR -> tr("This deletes the channel's messages on this device. You stay in the channel, and new messages keep arriving.")
+    }
+
+    /** The button that carries out [choice] in its dialog. */
+    fun confirmButton(choice: Choice): String = tr(if (choice == Choice.LEAVE_KEEP) "Leave" else "Delete")
+
+    /** What to say once [choice] is done. */
+    fun doneText(choice: Choice, conv: String, onRadio: Boolean, title: String): String = when (choice) {
+        Choice.DELETE -> tr("Deleted %s").format(title)
+        Choice.LEAVE_KEEP -> if (leavesRadio(conv, onRadio)) tr("Left %s").format(title)
+            else tr("Left %s. Its messages are kept, and it comes back when a new message arrives.").format(title)
+        Choice.CLEAR -> tr("Messages deleted")
+    }
+
+    // Chats you left with their messages kept: conversation to the time of its newest message when you left.
+
+    fun decode(s: String?): Map<String, Long> = s.orEmpty().lineSequence().mapNotNull { line ->
+        val k = line.substringBefore('=', "").trim(); val t = line.substringAfter('=', "").trim().toLongOrNull()
+        if (k.isEmpty() || t == null) null else k to t
+    }.toMap()
+
+    fun encode(m: Map<String, Long>): String = m.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}=${it.value}" }
+
+    /** [left] with [conv] left now, its newest message being at [lastTimeMs]. */
+    fun leave(left: Map<String, Long>, conv: String, lastTimeMs: Long): Map<String, Long> = left + (conv to lastTimeMs)
+
+    /** False while [conv] is left and nothing newer than [lastTimeMs] has come in since. */
+    fun shown(left: Map<String, Long>, conv: String, lastTimeMs: Long): Boolean = left[conv]?.let { lastTimeMs > it } ?: true
+}
+
+/**
  * Deleting old channel messages after a while, like the MeshCore app's channel retention. Direct messages are
  * never deleted this way, and neither are pinned chats.
  */

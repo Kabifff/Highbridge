@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.highbridge.app.pro.BatteryTracker
 import org.highbridge.app.pro.PowerSaving
+import org.highbridge.app.ui.ChatRemoval
 import org.highbridge.app.ui.Nicknames
 import org.highbridge.core.protocol.SensorReading
 import org.highbridge.web.compat.RadioThread
@@ -51,7 +52,7 @@ data class NodePosition(val lat: Double, val lon: Double, val timeMs: Long)
 
 /** A chat in the list: a radio channel or a private conversation. */
 data class ChatSummary(val conv: String, val title: String, val protocol: ProtocolType, val isChannel: Boolean,
-                       val last: ChatMsg?, val unread: Int)
+                       val last: ChatMsg?, val unread: Int, val onRadio: Boolean = false)
 
 /** Everything the app shows: connected radios, chats, nodes. The browser and iPhone twin of the desktop app's Hub. */
 class WebHub(val store: Store, private val scope: CoroutineScope) {
@@ -294,14 +295,33 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
 
     fun deleteChat(conv: String) = store.updateMessages { it - conv }
 
+    private suspend fun removeChatHere(conv: String, choice: ChatRemoval.Choice, onRadio: Boolean): Result<Unit> = runCatching {
+        val leaves = ChatRemoval.leavesRadio(conv, onRadio)
+        if (leaves && choice != ChatRemoval.Choice.CLEAR) {
+            val p = protocolOf(conv) ?: error("Unknown chat")
+            removeChannelHere(p, conv.substringAfterLast(':').toInt()).getOrThrow()
+        }
+        if (choice != ChatRemoval.Choice.LEAVE_KEEP) deleteChat(conv)
+        else if (!leaves) {
+            markRead(conv)
+            val last = store.messages.value[conv]?.lastOrNull()?.timeMs ?: 0L
+            store.updateSettings { it.copy(leftChats = ChatRemoval.leave(it.leftChats, conv, last)) }
+        }
+        if (choice == ChatRemoval.Choice.DELETE && conv in store.settings.value.leftChats) store.updateSettings { it.copy(leftChats = it.leftChats - conv) }
+    }
+
     /** Channels of connected radios, then every chat with messages, newest first. */
     fun chatList(messages: Map<String, List<ChatMsg>>, settings: Settings, channels: Map<ProtocolType, List<MeshChannel>>): List<ChatSummary> {
         val convs = LinkedHashSet<String>()
         channels.forEach { (p, list) -> list.filter { it.name.isNotBlank() || it.index == 0 }.forEach { convs += "${p.name}:ch:${it.index}" } }
+        val onRadio = convs.toSet()
         convs += messages.filterValues { it.isNotEmpty() }.keys
         return convs.mapNotNull { conv ->
             val p = protocolOf(conv) ?: return@mapNotNull null
-            ChatSummary(conv, chatTitle(conv), p, conv.contains(":ch:"), messages[conv]?.lastOrNull(), unread(conv, messages, settings))
+            val last = messages[conv]?.lastOrNull()
+            // A chat left with its messages kept stays off the list until a new message comes in.
+            if (!ChatRemoval.shown(settings.leftChats, conv, last?.timeMs ?: 0L)) return@mapNotNull null
+            ChatSummary(conv, chatTitle(conv), p, conv.contains(":ch:"), last, unread(conv, messages, settings), conv in onRadio)
         }.sortedWith(compareByDescending<ChatSummary> { it.last?.timeMs ?: 0L }.thenBy { it.title })
     }
 
@@ -363,7 +383,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     private suspend fun removeChannelHere(p: ProtocolType, index: Int): Result<Unit> = runCatching {
         when (val r = radio(p)) {
             is MeshCoreRadio -> r.removeChannel(index).getOrThrow()
-            is MeshtasticRadio -> error("Remove Meshtastic channels in the Meshtastic or Highbridge app for now")
+            is MeshtasticRadio -> r.removeChannel(index).getOrThrow()
             else -> error("Not connected")
         }
         refreshChannels(p)
@@ -406,6 +426,8 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     suspend fun joinByName(p: ProtocolType, name: String, key: String): Result<String> = onRadio { joinByNameHere(p, name, key) }
     suspend fun createPrivate(p: ProtocolType, name: String): Result<EncryptedChannel> = onRadio { createPrivateHere(p, name) }
     suspend fun removeChannel(p: ProtocolType, index: Int): Result<Unit> = onRadio { removeChannelHere(p, index) }
+    /** A choice from a chat's long-press menu (see [ChatRemoval]). [channelOnRadio] is true when the chat is a channel on a connected radio. */
+    suspend fun removeChat(conv: String, choice: ChatRemoval.Choice, channelOnRadio: Boolean): Result<Unit> = onRadio { removeChatHere(conv, choice, channelOnRadio) }
     suspend fun applyName(): List<Pair<Boolean, String>> = onRadio { applyNameHere() }
     suspend fun traceroute(p: ProtocolType, nodeId: String): Result<Unit> =
         onRadio { radio(p)?.requestTraceroute(nodeId) ?: Result.failure(IllegalStateException("Connect a ${label(p)} radio first")) }

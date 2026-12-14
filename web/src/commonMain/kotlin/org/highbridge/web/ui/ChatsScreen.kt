@@ -3,7 +3,7 @@
 package org.highbridge.web.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import org.highbridge.app.ui.ChatRemoval
 import org.highbridge.app.ui.theme.protocolColor
 import org.highbridge.web.Browser
 import org.highbridge.web.ChatMsg
@@ -81,14 +82,14 @@ fun ChatsScreen(hub: WebHub, open: String?, onOpen: (String?) -> Unit, wide: Boo
 
     if (wide) {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(340.dp).fillMaxHeight()) { ChatList(list, open, onOpen) }
+            Box(Modifier.width(340.dp).fillMaxHeight()) { ChatList(hub, list, open, onOpen) }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (open != null) Thread(hub, open, null) else EmptyHint("Pick a chat on the left.")
             }
         }
     } else {
-        if (open != null) Thread(hub, open) { onOpen(null) } else ChatList(list, null, onOpen)
+        if (open != null) Thread(hub, open) { onOpen(null) } else ChatList(hub, list, null, onOpen)
     }
 }
 
@@ -102,8 +103,31 @@ private fun EmptyHint(text: String) {
 /** All chats, only unread ones, only channels or only private chats. */
 private val chatFilter = androidx.compose.runtime.mutableStateOf("ALL")
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ChatList(all: List<ChatSummary>, open: String?, onOpen: (String?) -> Unit) {
+private fun ChatList(hub: WebHub, all: List<ChatSummary>, open: String?, onOpen: (String?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    // Press and hold a chat: delete it, leave it and keep its messages, or delete only a channel's messages.
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf<Pair<ChatSummary, ChatRemoval.Choice>?>(null) }
+    fun carryOut(c: ChatSummary, choice: ChatRemoval.Choice) {
+        scope.launch {
+            hub.removeChat(c.conv, choice, c.onRadio).fold({
+                if (open == c.conv && choice != ChatRemoval.Choice.CLEAR) onOpen(null)
+                hub.toast(ChatRemoval.doneText(choice, c.conv, c.onRadio, c.title))
+            }, { hub.toast(it.message ?: it.toString()) })
+        }
+    }
+    pending?.let { (c, choice) ->
+        val danger = choice != ChatRemoval.Choice.LEAVE_KEEP
+        androidx.compose.material3.AlertDialog(onDismissRequest = { pending = null },
+            title = { Text(ChatRemoval.confirmTitle(choice, c.conv, c.onRadio, c.title).orEmpty()) },
+            text = { Text(ChatRemoval.confirmText(choice, c.conv, c.onRadio)) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { pending = null; carryOut(c, choice) }) {
+                Text(ChatRemoval.confirmButton(choice), color = if (danger) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified)
+            } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { pending = null }) { Text("Cancel") } })
+    }
     if (all.isEmpty()) {
         EmptyHint("No chats yet. Connect a radio on the Radios page; its channels show up here.")
         return
@@ -124,25 +148,37 @@ private fun ChatList(all: List<ChatSummary>, open: String?, onOpen: (String?) ->
         }
         items(list, key = { it.conv }) { c ->
             val selected = c.conv == open
-            Row(Modifier.fillMaxWidth().clickable { onOpen(c.conv) }
-                .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background)
-                .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).clip(CircleShape).background(protocolColor(c.protocol)), contentAlignment = Alignment.Center) {
-                    Text(if (c.isChannel) "#" else c.title.take(1).uppercase(), color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(c.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        Spacer(Modifier.width(6.dp))
-                        Text(WebHub.label(c.protocol), style = MaterialTheme.typography.labelSmall, color = protocolColor(c.protocol))
+            val choices = ChatRemoval.choices(c.conv, c.onRadio, c.last != null)
+            Box {
+                androidx.compose.material3.DropdownMenu(menuFor == c.conv, { menuFor = null }) {
+                    if (c.unread > 0) androidx.compose.material3.DropdownMenuItem(text = { Text("Mark as read") }, onClick = { menuFor = null; hub.markRead(c.conv) })
+                    choices.forEach { choice ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(ChatRemoval.label(choice, c.conv, c.onRadio),
+                                color = if (choice == ChatRemoval.Choice.LEAVE_KEEP) androidx.compose.ui.graphics.Color.Unspecified else MaterialTheme.colorScheme.error) },
+                            onClick = { menuFor = null; if (ChatRemoval.confirmTitle(choice, c.conv, c.onRadio, c.title) != null) pending = c to choice else carryOut(c, choice) })
                     }
-                    Text(c.last?.let { (if (it.mine) "You: " else if (c.isChannel) "${it.fromName}: " else "") + it.text } ?: if (c.isChannel) "Channel" else "",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    c.last?.let { Text(Browser.shortTime(it.timeMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    if (c.unread > 0) { Spacer(Modifier.height(4.dp)); Badge { Text("${c.unread}") } }
+                Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { if (choices.isNotEmpty() || c.unread > 0) menuFor = c.conv }, onLongClickLabel = "Chat options") { onOpen(c.conv) }
+                    .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background)
+                    .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(protocolColor(c.protocol)), contentAlignment = Alignment.Center) {
+                        Text(if (c.isChannel) "#" else c.title.take(1).uppercase(), color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(c.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            Spacer(Modifier.width(6.dp))
+                            Text(WebHub.label(c.protocol), style = MaterialTheme.typography.labelSmall, color = protocolColor(c.protocol))
+                        }
+                        Text(c.last?.let { (if (it.mine) "You: " else if (c.isChannel) "${it.fromName}: " else "") + it.text } ?: if (c.isChannel) "Channel" else "",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        c.last?.let { Text(Browser.shortTime(it.timeMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        if (c.unread > 0) { Spacer(Modifier.height(4.dp)); Badge { Text("${c.unread}") } }
+                    }
                 }
             }
         }

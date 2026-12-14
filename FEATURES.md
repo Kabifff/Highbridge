@@ -21,6 +21,7 @@ There is also a Windows app with most of these features (everything that doesn't
 | Every sensor reading | ✓ | Air quality (PM1.0 to PM10, CO₂, VOC, NOx, formaldehyde), light and UV, wind, rain, soil moisture and temperature, soil and water chemistry, lightning, radiation, weight, distance, temperature probes, analog inputs, power channels, heart rate and blood oxygen; the newest of each on the node's page |
 | Your own names for nodes | ✓ | Only on your device; the node keeps its own name on the mesh, shown on its page |
 | Pinned chats | ✓ | Press and hold a chat (Windows and Mac: its ⋮ menu) |
+| Delete or leave a chat or channel, with or without its messages | ✓ | Press and hold a chat (Windows and Mac: right-click it), on Android, Windows, Mac, the web and iPhone. Leaving a channel takes it off the radio; a private chat you leave comes back when a new message arrives |
 | Swipe a message to reply | ✓ | Android |
 | Traceroute and traceroute history | ✓ | Also drawn on the map; start one from any message |
 | Map: nodes, waypoints (send, receive, delete), offline areas | ✓ | Street, topo, USGS topo, satellite, hybrid, terrain, water, night, .mbtiles |

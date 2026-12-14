@@ -237,6 +237,9 @@ interface MeshDao {
     @Query("UPDATE nodes SET ignored = :ignored WHERE `key` = :key") suspend fun setIgnored(key: String, ignored: Boolean)
     @Query("SELECT * FROM messages WHERE text LIKE '%' || :q || '%' AND emoji = 0 ORDER BY timeMs DESC LIMIT 200") suspend fun searchMessages(q: String): List<MessageEntity>
     @Query("DELETE FROM messages WHERE rowId = :rowId") suspend fun deleteMessage(rowId: Long)
+    /** Every message of one chat, from the chat list's long-press menu. */
+    @Query("DELETE FROM messages WHERE conversation = :c") suspend fun deleteConversation(c: String)
+    @Query("SELECT MAX(timeMs) FROM messages WHERE conversation = :c") suspend fun lastTime(c: String): Long?
 
     @Upsert suspend fun upsertChannel(c: ChannelEntity)
     @Query("SELECT * FROM channels ORDER BY createdMs DESC") fun channels(): Flow<List<ChannelEntity>>

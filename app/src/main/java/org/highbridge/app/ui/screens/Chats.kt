@@ -145,6 +145,10 @@ fun ChatsScreen(openDrawer: () -> Unit) {
     var newChat by remember { mutableStateOf(false) }
     val pinned by app.prefs.pinnedChats.collectAsState()
     val togglePin: (String) -> Unit = { k -> app.prefs.setPinnedChats(org.highbridge.app.ui.PinnedChats.toggle(app.prefs.pinnedChats.value, k)) }
+    // Chats left with their messages kept stay off the list until a new message comes in.
+    val left by app.prefs.leftChats.collectAsState()
+    // Deleting or leaving runs here, not in the row, which goes away as soon as its chat does.
+    val listScope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize()) {
         // Your Maidenhead grid square (e.g. EN34kw), from the phone's location.
@@ -191,10 +195,10 @@ fun ChatsScreen(openDrawer: () -> Unit) {
         Box(Modifier.weight(1f)) {
             LazyColumn {
                 fun keep(conv: String, unread: Int) = org.highbridge.app.ui.ChatFilter.keep(filter, conv, unread)
-                val shown = convs.filter { keep(it.conversation, it.unread) }
+                val shown = convs.filter { keep(it.conversation, it.unread) && org.highbridge.app.ui.ChatRemoval.shown(left, it.conversation, it.lastTime) }
                 val byConv = convs.associateBy { it.conversation }
                 val pinnedHere = org.highbridge.app.ui.PinnedChats.order(convs.map { it.conversation } + channelNames.keys, pinned)
-                    .filter { it in pinned && keep(it, byConv[it]?.unread ?: 0) }
+                    .filter { it in pinned && keep(it, byConv[it]?.unread ?: 0) && org.highbridge.app.ui.ChatRemoval.shown(left, it, byConv[it]?.lastTime ?: 0L) }
                 val (channels, dms) = shown.filterNot { it.conversation in pinned }.partition { it.conversation.split(':')[1] == "ch" }
                 // Every channel on a connected radio shows here, even before its first message.
                 val quiet = channelNames.keys.filter { k -> k !in pinned && channels.none { it.conversation == k } && keep(k, 0) }.sorted()
@@ -206,13 +210,13 @@ fun ChatsScreen(openDrawer: () -> Unit) {
                     val c = byConv[k]
                     val isCh = k.split(':')[1] == "ch"
                     ConversationRow(k, conversationTitle(k, names, channelNames, rememberedTitles),
-                        c?.let { if (isCh) "${it.lastFrom}: ${it.lastText}" else it.lastText } ?: "No messages yet", c?.lastTime ?: 0L, c?.unread ?: 0, true) { togglePin(k) }
+                        c?.let { if (isCh) "${it.lastFrom}: ${it.lastText}" else it.lastText } ?: "No messages yet", c?.lastTime ?: 0L, c?.unread ?: 0, true, k in channelNames, listScope) { togglePin(k) }
                 }
                 if (channels.isNotEmpty() || quiet.isNotEmpty()) item { SectionLabel(tr("Channels")) }
-                items(channels) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames, rememberedTitles), "${c.lastFrom}: ${c.lastText}", c.lastTime, c.unread, false) { togglePin(c.conversation) } }
-                items(quiet) { k -> ConversationRow(k, conversationTitle(k, names, channelNames, rememberedTitles), "No messages yet", 0L, 0, false) { togglePin(k) } }
+                items(channels) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames, rememberedTitles), "${c.lastFrom}: ${c.lastText}", c.lastTime, c.unread, false, c.conversation in channelNames, listScope) { togglePin(c.conversation) } }
+                items(quiet) { k -> ConversationRow(k, conversationTitle(k, names, channelNames, rememberedTitles), "No messages yet", 0L, 0, false, true, listScope) { togglePin(k) } }
                 if (dms.isNotEmpty()) item { SectionLabel(tr("Direct messages")) }
-                items(dms) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames, rememberedTitles), c.lastText, c.lastTime, c.unread, false) { togglePin(c.conversation) } }
+                items(dms) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames, rememberedTitles), c.lastText, c.lastTime, c.unread, false, false, listScope) { togglePin(c.conversation) } }
             }
             if (radios.isNotEmpty()) FloatingActionButton(onClick = { newChat = true }, Modifier.align(Alignment.BottomEnd).padding(20.dp),
                 containerColor = MaterialTheme.colorScheme.primary) { Icon(Icons.Filled.Add, "New chat") }
@@ -221,15 +225,29 @@ fun ChatsScreen(openDrawer: () -> Unit) {
     if (newChat) NewChatDialog(onDismiss = { newChat = false })
 }
 
-/** One chat in the list. Press and hold to pin it to the top or unpin it. */
+/**
+ * One chat in the list. Press and hold to pin it, mark it read or unread, delete it or leave it (with or without its
+ * messages). [onRadio] is true for a channel on a connected radio.
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRow(conv: String, title: String, preview: String, time: Long, unread: Int, isPinned: Boolean, onTogglePin: () -> Unit) {
+private fun ConversationRow(conv: String, title: String, preview: String, time: Long, unread: Int, isPinned: Boolean, onRadio: Boolean,
+                            listScope: kotlinx.coroutines.CoroutineScope, onTogglePin: () -> Unit) {
     val nav = LocalNav.current
+    val ctx = LocalContext.current
     val rowScope = rememberCoroutineScope()
     val proto = runCatching { ProtocolType.valueOf(conv.substringBefore(':')) }.getOrDefault(ProtocolType.MESHTASTIC)
     val isChannel = conv.split(':')[1] == "ch"
     var menu by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<org.highbridge.app.ui.ChatRemoval.Choice?>(null) }
+    val removal = org.highbridge.app.ui.ChatRemoval
+    fun carryOut(choice: org.highbridge.app.ui.ChatRemoval.Choice) {
+        listScope.launch {
+            HighbridgeApp.instance.radios.removeChat(conv, choice, onRadio)
+                .onSuccess { ctx.toast(removal.doneText(choice, conv, onRadio, title), long = choice == org.highbridge.app.ui.ChatRemoval.Choice.LEAVE_KEEP && !removal.leavesRadio(conv, onRadio)) }
+                .onFailure { ctx.toast(it.message, long = true) }
+        }
+    }
     Box {
         androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
             androidx.compose.material3.DropdownMenuItem(text = { Text(if (isPinned) tr("Unpin") else tr("Pin to top")) }, onClick = { menu = false; onTogglePin() })
@@ -237,8 +255,24 @@ private fun ConversationRow(conv: String, title: String, preview: String, time: 
                 menu = false
                 rowScope.launch { HighbridgeApp.instance.db.dao().let { d -> if (unread > 0) d.markRead(conv) else d.markUnread(conv) } }
             })
+            val choices = removal.choices(conv, onRadio, time > 0)
+            if (choices.isNotEmpty()) HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            choices.forEach { c ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(removal.label(c, conv, onRadio), color = if (c == org.highbridge.app.ui.ChatRemoval.Choice.LEAVE_KEEP) androidx.compose.ui.graphics.Color.Unspecified else MaterialTheme.colorScheme.error) },
+                    onClick = { menu = false; if (removal.confirmTitle(c, conv, onRadio, title) != null) confirm = c else carryOut(c) })
+            }
         }
-    Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menu = true }, onLongClickLabel = if (isPinned) tr("Unpin") else tr("Pin to top")) { nav.navigate("chat/${Uri.encode(conv)}") }
+        confirm?.let { c ->
+            org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { confirm = null },
+                title = { Text(removal.confirmTitle(c, conv, onRadio, title).orEmpty()) },
+                text = { Text(removal.confirmText(c, conv, onRadio)) },
+                confirmButton = { TextButton(onClick = { confirm = null; carryOut(c) }) {
+                    Text(removal.confirmButton(c), color = if (c == org.highbridge.app.ui.ChatRemoval.Choice.LEAVE_KEEP) androidx.compose.ui.graphics.Color.Unspecified else MaterialTheme.colorScheme.error)
+                } },
+                dismissButton = { TextButton(onClick = { confirm = null }) { Text(tr("Cancel")) } })
+        }
+    Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menu = true }, onLongClickLabel = tr("Chat options")) { nav.navigate("chat/${Uri.encode(conv)}") }
         .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(if (isChannel) RoundedCornerShape(12.dp) else CircleShape).background(if (isChannel) protocolColor(proto) else MaterialTheme.colorScheme.surfaceVariant),

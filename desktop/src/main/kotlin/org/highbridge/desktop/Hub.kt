@@ -903,6 +903,33 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     fun deleteChat(conv: String) = store.updateMessages { it - conv }
 
+    /**
+     * A choice from a chat's right-click menu (see [org.highbridge.app.ui.ChatRemoval]): delete it, leave it and keep its
+     * messages, or delete only its messages. [onRadio] is true when the chat is a channel on a connected radio.
+     */
+    suspend fun removeChat(conv: String, choice: org.highbridge.app.ui.ChatRemoval.Choice, onRadio: Boolean): Result<Unit> = runCatching {
+        val cr = org.highbridge.app.ui.ChatRemoval
+        val leaves = cr.leavesRadio(conv, onRadio)
+        if (leaves && choice != org.highbridge.app.ui.ChatRemoval.Choice.CLEAR) {
+            val p = ProtocolType.valueOf(conv.substringBefore(':'))
+            removeChannel(p, conv.substringAfterLast(':').toInt()).getOrThrow()
+        }
+        if (choice != org.highbridge.app.ui.ChatRemoval.Choice.LEAVE_KEEP) deleteChat(conv)
+        else if (!leaves) {
+            markRead(conv)
+            val last = store.messages.value[conv]?.lastOrNull()?.timeMs ?: 0L
+            store.updateSettings { it.copy(leftChats = cr.leave(it.leftChats, conv, last)) }
+        }
+        store.updateSettings { s ->
+            s.copy(
+                // A chat that's gone from the list, or a channel that's gone from the radio, doesn't stay pinned.
+                pinned = if (choice != org.highbridge.app.ui.ChatRemoval.Choice.CLEAR) s.pinned - conv else s.pinned,
+                leftChats = if (choice == org.highbridge.app.ui.ChatRemoval.Choice.DELETE) s.leftChats - conv else s.leftChats,
+                drafts = if (choice == org.highbridge.app.ui.ChatRemoval.Choice.DELETE) s.drafts - conv else s.drafts,
+            )
+        }
+    }
+
     fun chatTitle(conv: String): String {
         val p = runCatching { ProtocolType.valueOf(conv.substringBefore(':')) }.getOrNull()
         return if (conv.contains(":ch:")) {
