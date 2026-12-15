@@ -14,7 +14,7 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.22.1"
+val appVersion = "0.22.2"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
@@ -49,7 +49,7 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/ui/I18nMore.kt", "org/highbridge/app/ui/ChatExtras.kt", "org/highbridge/app/ui/EmojiData.kt",
             "org/highbridge/app/pro/Battery.kt", "org/highbridge/app/ui/BatteryUi.kt",
             "org/highbridge/app/pro/PowerSaving.kt", "org/highbridge/app/ui/PowerUi.kt",
-            "org/highbridge/app/update/AppUpdater.kt", "org/highbridge/app/ui/UpdateUi.kt",
+            "org/highbridge/app/update/AppUpdater.kt", "org/highbridge/app/update/ReleaseDownload.kt", "org/highbridge/app/ui/UpdateUi.kt",
             "org/highbridge/app/ui/ChatOptions.kt", "org/highbridge/app/ui/McRemoteAdmin.kt", "org/highbridge/app/ui/I18nAdmin.kt",
             "org/highbridge/app/ui/MtSettingsPanel.kt", "org/highbridge/app/ui/PosixTz.kt", "org/highbridge/app/ui/MtFieldSpec.kt", "org/highbridge/app/ui/BugReport.kt",
             "org/highbridge/app/ui/I18nMt.kt", "org/highbridge/app/pro/MorseKeying.kt", "org/highbridge/app/ui/MorseTyper.kt", "org/highbridge/app/ui/I18nButtons.kt", "org/highbridge/app/ui/MeshExtras.kt", "org/highbridge/app/ui/HistoryCharts.kt", "org/highbridge/app/ui/I18nExtras.kt", "org/highbridge/app/ui/BridgeUi.kt",

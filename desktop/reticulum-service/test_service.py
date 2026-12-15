@@ -26,7 +26,9 @@ class ServiceTest(unittest.TestCase):
         return results
 
     def test_auth_rejection(self):
-        self.assertFalse(self.exchange([{"req":1,"cmd":"hello","token":"wrong"}])[0]["ok"])
+        with patch.object(service.engine, "set_bridge") as bridge:
+            self.assertFalse(self.exchange([{"req":1,"cmd":"hello","token":"wrong"}])[0]["ok"])
+            bridge.assert_not_called()
 
     def test_request_lifecycle(self):
         with patch.object(service.engine, "start", return_value="test-id"), \

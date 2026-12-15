@@ -49,6 +49,8 @@ import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeText
 import androidx.wear.input.RemoteInputIntentHelper
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -58,6 +60,7 @@ private val QUICK = listOf("OK", "On my way", "Copy", "Need help", "73")
 
 class MainActivity : ComponentActivity() {
     private lateinit var link: PhoneLink
+    private var refresh: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,8 +68,20 @@ class MainActivity : ComponentActivity() {
         link = PhoneLink(applicationContext)
         setContent { MaterialTheme { WatchApp(link) } }
     }
-    override fun onResume() { super.onResume(); link.attach() }
-    override fun onPause() { link.detach(); super.onPause() }
+    override fun onResume() {
+        super.onResume()
+        link.attach()
+        refresh = lifecycleScope.launch {
+            link.load()
+            WatchCrashes.sendWaiting(applicationContext, link)
+        }
+    }
+
+    override fun onPause() {
+        refresh?.cancel()
+        link.detach()
+        super.onPause()
+    }
 }
 
 private fun Context.buzz() = runCatching {
@@ -80,8 +95,6 @@ fun WatchApp(link: PhoneLink) {
     val phone by link.phoneFound.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var sosConfirm by rememberSaveable { mutableStateOf(false) }
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) { link.load(); WatchCrashes.sendWaiting(ctx, link) }
     LaunchedEffect(open, sosConfirm) { WatchCrashes.note("screen: " + when { sosConfirm -> "sos"; open != null -> "conversation"; else -> "home" }) }
     LaunchedEffect(toast) { if (toast != null) { delay(3000); link.toast.value = null } }
 

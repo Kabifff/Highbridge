@@ -86,10 +86,12 @@ class AndroidUpdater(private val ctx: Context, private val prefs: Prefs) {
     }
 
     /** Looks for a newer release; with remembered consent an automatic check goes straight on to install it. */
+    @Synchronized
     fun check(manual: Boolean = true) {
         if (notHere != null) return
+        if (busy()) return
+        _state.value = UpdateState.Checking
         scope.launch {
-            _state.value = UpdateState.Checking
             runCatching { AppUpdater.latest() }.onSuccess { r ->
                 setSettings(settings().copy(lastCheckMs = System.currentTimeMillis()))
                 val newer = AppUpdater.isNewer(r.version, current) && r.asset(assetName) != null
@@ -108,7 +110,10 @@ class AndroidUpdater(private val ctx: Context, private val prefs: Prefs) {
     fun skip(version: String) { setSettings(settings().copy(skipped = version)); _state.value = UpdateState.UpToDate(current) }
 
     /** Downloads, verifies and installs [r]. [rememberConsent] = the owner ticked "install future updates without asking". */
+    @Synchronized
     fun install(r: AppUpdater.Release, rememberConsent: Boolean = settings().installWithoutAsking) {
+        if (notHere != null || busy()) return
+        _state.value = UpdateState.Downloading(r, 0f)
         if (rememberConsent != settings().installWithoutAsking) setSettings(settings().copy(installWithoutAsking = rememberConsent))
         scope.launch {
             if (!networkOk(settings())) { _state.value = UpdateState.Failed("Waiting for Wi-Fi. Turn on \"Also use mobile data\" to download now."); return@launch }
@@ -129,6 +134,11 @@ class AndroidUpdater(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
+    private fun busy() = when (_state.value) {
+        UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> true
+        else -> false
+    }
+
     private fun commit(apk: File) {
         val pi = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -138,11 +148,16 @@ class AndroidUpdater(private val ctx: Context, private val prefs: Prefs) {
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = pi.createSession(params)
-        pi.openSession(id).use { s ->
-            s.openWrite("highbridge.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out) }; s.fsync(out) }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            val pending = PendingIntent.getBroadcast(ctx, id, Intent(ctx, InstallResultReceiver::class.java).setPackage(ctx.packageName), flags)
-            s.commit(pending.intentSender)
+        try {
+            pi.openSession(id).use { s ->
+                s.openWrite("highbridge.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out) }; s.fsync(out) }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                val pending = PendingIntent.getBroadcast(ctx, id, Intent(ctx, InstallResultReceiver::class.java).setPackage(ctx.packageName), flags)
+                s.commit(pending.intentSender)
+            }
+        } catch (e: Throwable) {
+            runCatching { pi.abandonSession(id) }
+            throw e
         }
     }
 

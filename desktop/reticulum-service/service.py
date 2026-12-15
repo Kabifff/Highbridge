@@ -43,11 +43,13 @@ def serve(conn, token, configdir):
             emit(dict(ev="delivery", id=id, ok=ok))
         def onLog(self, line):
             emit(dict(ev="log", line=line))
-    engine.set_bridge(Callbacks())
     auth = False
     with conn.makefile("rb") as stream:
         while True:
-            raw = stream.readline(1_000_001)
+            try:
+                raw = stream.readline(1_000_001)
+            except OSError:
+                break
             if not raw or len(raw) > 1_000_000:
                 break
             req = None
@@ -55,10 +57,11 @@ def serve(conn, token, configdir):
                 c = json.loads(raw)
                 req, cmd = c["req"], c["cmd"]
                 if not auth:
-                    if cmd != "hello" or not hmac.compare_digest(str(c.get("token", "")), token):
+                    if cmd != "hello" or not isinstance(c.get("token"), str) or not hmac.compare_digest(c["token"].encode(), token.encode()):
                         emit(dict(req=req, ok=False, error="Authentication failed"))
                         return False
                     auth = True
+                    engine.set_bridge(Callbacks())
                     conn.settimeout(None)
                     value = "1"
                 elif cmd == "start":
@@ -85,6 +88,8 @@ def serve(conn, token, configdir):
                 emit(dict(req=req, ok=True, value=str(value)))
             except Exception as exc:
                 emit(dict(req=req, ok=False, error=str(exc)[:1000]))
+                if not auth:
+                    return False
     return auth
 
 def main():

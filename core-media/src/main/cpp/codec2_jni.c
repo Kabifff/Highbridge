@@ -3,8 +3,7 @@
 // JNI glue for org.highbridge.core.media.NativeCodec2. Encodes whole buffers of 8 kHz 16-bit PCM.
 #include <jni.h>
 #include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
+#include <limits.h>
 #include "codec2/codec2.h"
 
 JNIEXPORT jlong JNICALL
@@ -28,13 +27,18 @@ Java_org_highbridge_core_media_NativeCodec2_nativeEncode(JNIEnv *env, jobject th
     jsize n = (*env)->GetArrayLength(env, pcm);
     int frames = n / spf;
     jbyteArray out = (*env)->NewByteArray(env, frames * bpf);
-    if (frames == 0) return out;
+    if (!out || frames == 0) return out;
     jshort *in = (*env)->GetShortArrayElements(env, pcm, NULL);
-    unsigned char *bits = (unsigned char *)malloc((size_t)frames * bpf);
-    for (int f = 0; f < frames; f++) codec2_encode(c2, bits + f * bpf, in + f * spf);
+    if (!in) return NULL;
+    jbyte *bits = (*env)->GetByteArrayElements(env, out, NULL);
+    if (!bits) {
+        (*env)->ReleaseShortArrayElements(env, pcm, in, JNI_ABORT);
+        return NULL;
+    }
+    for (int f = 0; f < frames; f++)
+        codec2_encode(c2, (unsigned char *)bits + f * bpf, in + f * spf);
+    (*env)->ReleaseByteArrayElements(env, out, bits, 0);
     (*env)->ReleaseShortArrayElements(env, pcm, in, JNI_ABORT);
-    (*env)->SetByteArrayRegion(env, out, 0, frames * bpf, (jbyte *)bits);
-    free(bits);
     return out;
 }
 
@@ -46,13 +50,23 @@ Java_org_highbridge_core_media_NativeCodec2_nativeDecode(JNIEnv *env, jobject th
     int bpf = codec2_bytes_per_frame(c2);
     jsize n = (*env)->GetArrayLength(env, enc);
     int frames = n / bpf;
+    if (frames > INT_MAX / spf) {
+        jclass ex = (*env)->FindClass(env, "java/lang/IllegalArgumentException");
+        if (ex) (*env)->ThrowNew(env, ex, "Decoded audio exceeds the maximum array length");
+        return NULL;
+    }
     jshortArray out = (*env)->NewShortArray(env, frames * spf);
-    if (frames == 0) return out;
+    if (!out || frames == 0) return out;
     jbyte *in = (*env)->GetByteArrayElements(env, enc, NULL);
-    short *pcm = (short *)malloc((size_t)frames * spf * sizeof(short));
-    for (int f = 0; f < frames; f++) codec2_decode(c2, pcm + f * spf, (const unsigned char *)in + f * bpf);
+    if (!in) return NULL;
+    jshort *pcm = (*env)->GetShortArrayElements(env, out, NULL);
+    if (!pcm) {
+        (*env)->ReleaseByteArrayElements(env, enc, in, JNI_ABORT);
+        return NULL;
+    }
+    for (int f = 0; f < frames; f++)
+        codec2_decode(c2, pcm + f * spf, (const unsigned char *)in + f * bpf);
+    (*env)->ReleaseShortArrayElements(env, out, pcm, 0);
     (*env)->ReleaseByteArrayElements(env, enc, in, JNI_ABORT);
-    (*env)->SetShortArrayRegion(env, out, 0, frames * spf, pcm);
-    free(pcm);
     return out;
 }

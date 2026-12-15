@@ -6,12 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
+import org.highbridge.app.update.downloadReleaseFile
+import org.highbridge.app.update.withReleaseConnection
 
 /** Checks GitHub Releases for new Meshtastic, MeshCore and RNode firmware, and downloads assets the user picks. */
 object UpdateChecker {
-    data class Asset(val name: String, val url: String, val sizeBytes: Long)
+    data class Asset(val name: String, val url: String, val sizeBytes: Long, val sha256: String? = null)
     data class Release(val project: String, val id: Long, val tag: String, val name: String, val prerelease: Boolean, val publishedAt: String,
                        val notes: String, val assets: List<Asset>)
 
@@ -68,21 +68,19 @@ object UpdateChecker {
         }
     }
 
-    private fun get(url: String): String {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.setRequestProperty("Accept", "application/vnd.github+json")
-        c.setRequestProperty("User-Agent", userAgent)
-        c.connectTimeout = 15_000; c.readTimeout = 30_000
+    private fun get(url: String): String = withReleaseConnection(url, userAgent, "application/vnd.github+json") { c ->
         when (val code = c.responseCode) {
-            200 -> {}
+            200 -> c.inputStream.bufferedReader().use { it.readText() }
             403, 429 -> error("GitHub's hourly limit for checks from this network is used up. Try again in an hour, or use the web flasher.")
             else -> error("GitHub answered HTTP $code")
         }
-        return c.inputStream.bufferedReader().use { it.readText() }
     }
 
     private fun parseAssets(a: JSONArray) = (0 until a.length()).map { j ->
-        a.getJSONObject(j).let { Asset(it.getString("name"), it.getString("browser_download_url"), it.optLong("size")) }
+        val item = a.getJSONObject(j)
+        val digest = item.optString("digest").takeIf { it.startsWith("sha256:") }
+        Asset(item.getString("name"), item.getString("browser_download_url"), item.optLong("size"),
+            digest?.removePrefix("sha256:")?.lowercase())
     }
 
     /**
@@ -123,23 +121,6 @@ object UpdateChecker {
     suspend fun download(asset: Asset, dir: File, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         dir.mkdirs()
         val out = File(dir, asset.name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
-        var url = URL(asset.url)
-        var c: HttpURLConnection
-        var hops = 0
-        while (true) {
-            c = url.openConnection() as HttpURLConnection
-            c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", userAgent)
-            val code = c.responseCode
-            if (code in 300..399 && hops++ < 5) { url = URL(url, c.getHeaderField("Location")); continue }
-            check(code == 200) { "Download failed (HTTP $code)" }
-            break
-        }
-        val total = c.contentLengthLong.takeIf { it > 0 } ?: asset.sizeBytes
-        c.inputStream.use { input -> out.outputStream().use { o ->
-            val buf = ByteArray(64 * 1024); var done = 0L
-            while (true) { val n = input.read(buf); if (n < 0) break; o.write(buf, 0, n); done += n; onProgress(done / total.toFloat()) }
-        } }
-        out
+        downloadReleaseFile(asset.url, userAgent, out, asset.sizeBytes, asset.sha256, onProgress)
     }
 }

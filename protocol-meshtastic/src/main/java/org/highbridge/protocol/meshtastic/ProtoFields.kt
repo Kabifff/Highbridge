@@ -98,12 +98,13 @@ class ProtoFields private constructor(val entries: List<Entry>) {
             while (true) {
                 require(p < b.size) { "Truncated field" }
                 val x = b[p++].toInt() and 0xFF
+                require(s != 63 || x <= 1) { "Bad number" }
                 r = r or ((x and 0x7F).toLong() shl s)
                 if (x < 0x80) return r
                 s += 7; require(s < 70) { "Bad number" }
             }
         }
-        fun fixed(n: Int): Long { require(p + n <= b.size) { "Truncated field" }; var r = 0L; repeat(n) { r = r or ((b[p++].toLong() and 0xFF) shl (8 * it)) }; return r }
+        fun fixed(n: Int): Long { require(n <= b.size - p) { "Truncated field" }; var r = 0L; repeat(n) { r = r or ((b[p++].toLong() and 0xFF) shl (8 * it)) }; return r }
     }
 
     companion object {
@@ -114,13 +115,20 @@ class ProtoFields private constructor(val entries: List<Entry>) {
             if (bytes == null || bytes.isEmpty()) return EMPTY
             val r = Reader(bytes); val out = ArrayList<Entry>()
             while (!r.done) {
-                val key = r.varint(); val tag = (key ushr 3).toInt(); val wire = (key and 7).toInt()
-                require(tag > 0) { "Bad field number" }
+                val key = r.varint()
+                require(key in 8L..0xFFFF_FFFFL) { "Bad field number" }
+                val tag = (key ushr 3).toInt()
+                val wire = (key and 7).toInt()
                 out += when (wire) {
                     0 -> Entry(tag, 0, r.varint())
                     1 -> Entry(tag, 1, r.fixed(8))
                     5 -> Entry(tag, 5, r.fixed(4))
-                    2 -> { val n = r.varint().toInt(); require(n >= 0 && r.p + n <= bytes.size) { "Truncated field" }; Entry(tag, 2, data = bytes.copyOfRange(r.p, r.p + n)).also { r.p += n } }
+                    2 -> {
+                        val length = r.varint()
+                        require(length in 0L..(bytes.size - r.p).toLong()) { "Truncated field" }
+                        val end = r.p + length.toInt()
+                        Entry(tag, 2, data = bytes.copyOfRange(r.p, end)).also { r.p = end }
+                    }
                     else -> throw IllegalArgumentException("Unsupported wire type $wire")
                 }
             }

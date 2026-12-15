@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.highbridge.app.flasher.EspRomFlasher
 import org.highbridge.app.flasher.FirmwareGuide
+import org.highbridge.app.flasher.FirmwareZip
 import org.highbridge.app.flasher.Uf2
 import org.highbridge.app.flasher.UpdateChecker
 import org.highbridge.app.ui.tr
@@ -117,7 +118,7 @@ fun FirmwareScreen(hub: Hub) {
             runCatching { FirmwareFiles.zipEntries(f) }
                 .onSuccess { entries = it; if (it.isEmpty()) say("${f.name} has no firmware files inside.") else say("Opened ${f.name}. Pick your board's file below.") }
                 .onFailure { say("Error: ${it.message}") }
-        } else runCatching { FirmwareImage(f.name, f.readBytes()) }.onSuccess { useImage(it) }.onFailure { say("Couldn't read ${f.name}: ${it.message}") }
+        } else runCatching { FirmwareImage(f.name, FirmwareZip.readImage(f)) }.onSuccess { useImage(it) }.onFailure { say("Couldn't read ${f.name}: ${it.message}") }
     }
 
     Column(Modifier.fillMaxSize()) {

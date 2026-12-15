@@ -8,6 +8,7 @@ import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.Wearable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
@@ -33,10 +34,20 @@ class PhoneLink(private val ctx: Context) : DataClient.OnDataChangedListener, Me
     }
 
     suspend fun load() {
-        runCatching {
+        try {
+            val previous = state.value
             val items = Wearable.getDataClient(ctx).dataItems.await()
-            items.forEach { if (it.uri.path == PATH_STATE) parse(DataMapItem.fromDataItem(it).dataMap.getString("json")) }
-            items.release()
+            try {
+                if (state.value === previous) items.forEach {
+                    if (it.uri.path == PATH_STATE) parse(DataMapItem.fromDataItem(it).dataMap.getString("json"))
+                }
+            } finally {
+                items.release()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The phone can still supply a fresh snapshot when the local cache is unavailable.
         }
         send(PATH_REFRESH, "")
     }
@@ -58,12 +69,16 @@ class PhoneLink(private val ctx: Context) : DataClient.OnDataChangedListener, Me
     }
 
     /** Sends a request to every connected phone (normally just one). Returns false if none was reachable. */
-    suspend fun send(path: String, body: String): Boolean = runCatching {
+    suspend fun send(path: String, body: String): Boolean = try {
         val nodes = Wearable.getNodeClient(ctx).connectedNodes.await()
         phoneFound.value = nodes.isNotEmpty()
         nodes.forEach { Wearable.getMessageClient(ctx).sendMessage(it.id, path, body.toByteArray()).await() }
         nodes.isNotEmpty()
-    }.getOrDefault(false)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
 
     suspend fun reply(conv: String, text: String) =
         send(PATH_SEND, JSONObject().put("conv", conv).put("text", text).toString())

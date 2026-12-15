@@ -3,12 +3,9 @@
 package org.highbridge.app.update
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 
 /**
@@ -60,19 +57,14 @@ object AppUpdater {
     var userAgent = "Highbridge"
 
     private fun get(url: String): String {
-        val c = java.net.URI(url).toURL().openConnection() as HttpURLConnection
-        c.setRequestProperty("Accept", "application/vnd.github+json")
-        c.setRequestProperty("User-Agent", userAgent)
-        c.connectTimeout = 15_000; c.readTimeout = 30_000
-        try {
+        return withReleaseConnection(url, userAgent, "application/vnd.github+json") { c ->
             when (val code = c.responseCode) {
-                200 -> {}
+                200 -> c.inputStream.bufferedReader().use { it.readText() }
                 403, 429 -> error("GitHub's hourly limit for checks from this network is used up. Try again later.")
                 404 -> error("No Highbridge release found")
                 else -> error("GitHub answered HTTP $code")
             }
-            return c.inputStream.bufferedReader().use { it.readText() }
-        } finally { c.disconnect() }
+        }
     }
 
     /** The newest published release (never a draft or pre-release). */
@@ -93,19 +85,9 @@ object AppUpdater {
         Release(tag.removePrefix("v"), tag, o.optString("published_at"), o.optString("body").take(4000), o.optString("html_url", RELEASES_PAGE), withSums)
     }
 
-    private fun fetchText(url: String): String {
-        var u = java.net.URI(url).toURL()
-        repeat(5) {
-            val c = u.openConnection() as HttpURLConnection
-            c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", userAgent)
-            c.connectTimeout = 15_000; c.readTimeout = 30_000
-            val code = c.responseCode
-            if (code in 300..399) { u = redirect(u, c.getHeaderField("Location")); c.disconnect(); return@repeat }
-            check(code == 200) { "HTTP $code" }
-            return c.inputStream.bufferedReader().use { it.readText() }
-        }
-        error("Too many redirects")
+    private fun fetchText(url: String): String = withReleaseConnection(url, userAgent) { c ->
+        check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
+        c.inputStream.bufferedReader().use { it.readText() }
     }
 
     /** "hash  name" lines (sha256sum's format) as name → hash. */
@@ -128,48 +110,14 @@ object AppUpdater {
      */
     suspend fun download(asset: Asset, dir: File, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val expected = asset.sha256 ?: error("This release has no checksum for ${asset.name}, so Highbridge won't install it. Download it from the releases page instead.")
+        require(expected.matches(Regex("[0-9a-f]{64}"))) { "Invalid SHA-256 digest" }
         dir.mkdirs()
-        val out = File(dir, asset.name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+        val safeName = asset.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val out = File(dir, "$expected-$safeName")
         if (out.isFile && sha256(out) == expected) { onProgress(1f); return@withContext out }
-        val part = File(dir, out.name + ".part")
-        var url = java.net.URI(asset.url).toURL()
-        var c: HttpURLConnection
-        var hops = 0
-        while (true) {
-            c = url.openConnection() as HttpURLConnection
-            c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", userAgent)
-            c.connectTimeout = 20_000; c.readTimeout = 60_000
-            val code = c.responseCode
-            if (code in 300..399 && hops++ < 6) { url = redirect(url, c.getHeaderField("Location")); c.disconnect(); continue }
-            check(code == 200) { "Download failed: HTTP $code" }
-            break
-        }
-        val md = MessageDigest.getInstance("SHA-256")
-        val total = c.contentLengthLong.takeIf { it > 0 } ?: asset.sizeBytes
-        try {
-            c.inputStream.use { input ->
-                part.outputStream().use { o ->
-                    val buf = ByteArray(64 * 1024); var done = 0L
-                    while (true) {
-                        ensureActive()
-                        val n = input.read(buf); if (n < 0) break
-                        o.write(buf, 0, n); md.update(buf, 0, n); done += n
-                        if (total > 0) onProgress((done.toFloat() / total).coerceAtMost(1f))
-                    }
-                }
-            }
-        } catch (e: Throwable) { part.delete(); throw e } finally { c.disconnect() }
-        val got = md.digest().joinToString("") { "%02x".format(it) }
-        if (got != expected) { part.delete(); error("The download didn't match its published checksum, so it was deleted. Try again later.") }
-        out.delete()
-        check(part.renameTo(out)) { "Couldn't save the download" }
-        out
-    }
 
-    /** Follows a redirect. Strict URI parsing first, the old lenient URL rules if a server sends something odd. */
-    private fun redirect(base: URL, location: String): URL =
-        runCatching { base.toURI().resolve(location).toURL() }.getOrElse { @Suppress("DEPRECATION") URL(base, location) }
+        downloadReleaseFile(asset.url, userAgent, out, asset.sizeBytes, expected, onProgress)
+    }
 
     fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")
