@@ -1,0 +1,1 @@
+Fixes a crash when swiping back from a chat to the chat list. On newer Android versions, the back-swipe animation could close Highbridge if the swipe finished at just the wrong moment.
