@@ -96,9 +96,11 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
                 Text("No chats yet. Connect a radio on the Radios screen and its channels show up here.",
                     Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            // All chats, only unread ones, only channels or only private chats.
+            // All chats, only unread ones, only channels or only private chats. The chips wrap onto a second line when they
+            // don't fit the 300 dp list (an unread count, longer words in other languages) instead of squeezing the last one.
             var filter by remember { mutableStateOf("ALL") }
-            if (convs.isNotEmpty()) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            if (convs.isNotEmpty()) FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val unreadTotal = remember(messages, settings.lastRead) { convs.sumOf { hub.unread(it) } }
                 listOf("ALL" to tr("All"), "UNREAD" to tr("Unread") + (if (unreadTotal > 0) " ($unreadTotal)" else ""), "CHANNELS" to tr("Channels"), "DIRECT" to tr("Direct")).forEach { (k, label) ->
                     FilterChip(filter == k, { filter = k }, { RawText(label, fontSize = 12.sp) })
