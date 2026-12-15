@@ -1,10 +1,127 @@
-# Highbridge
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.png">
+    <img src="docs/readme/banner-light.png" width="100%" alt="Highbridge, West 7th · Saint Paul. One bridge for every mesh.">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Kabifff/Highbridge/releases/latest"><img src="https://img.shields.io/github/v/release/Kabifff/Highbridge?style=flat-square&label=release&color=2D6A2E" alt="Latest release"></a>
+  <a href="https://github.com/Kabifff/Highbridge/releases"><img src="https://img.shields.io/github/downloads/Kabifff/Highbridge/total?style=flat-square&label=downloads&color=2B6F8C" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-98600F?style=flat-square" alt="License: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/Meshtastic_%C2%B7_MeshCore_%C2%B7_Reticulum-one_app-5A6650?style=flat-square" alt="Meshtastic, MeshCore and Reticulum in one app">
+</p>
+
+<p align="center">
+  <b>Off-grid LoRa mesh messaging for Android, Windows, Mac, iPhone and the web.</b><br>
+  Meshtastic, MeshCore and Reticulum radios in one app, with a bridge between them.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-full.apk"><img src="docs/readme/button-android.png" height="54" alt="Download for Android"></a>&nbsp;
+  <a href="https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows-setup.exe"><img src="docs/readme/button-windows.png" height="54" alt="Download for Windows"></a>&nbsp;
+  <a href="#download"><img src="docs/readme/button-mac.png" height="54" alt="Download for Mac"></a>&nbsp;
+  <a href="https://stpaulmesh.com/highbridge/web/"><img src="docs/readme/button-web.png" height="54" alt="Open it in your browser"></a>
+</p>
+
+<p align="center">
+  <a href="#at-a-glance">At a glance</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#download">Download</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#highbridge-for-windows">Windows</a> ·
+  <a href="#highbridge-for-the-web">Web</a> ·
+  <a href="#highbridge-for-iphone">iPhone</a> ·
+  <a href="#build">Build</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#license">License</a>
+</p>
+
+<p align="center">
+  <img src="docs/readme/hero.png" width="100%" alt="Highbridge for Windows showing a map of mesh nodes around Saint Paul's High Bridge, with the Android app's chat list and a LongFast conversation in front">
+</p>
 
 **One bridge for every mesh.** Highbridge is an app for off-grid LoRa mesh radios, for Android phones and Windows computers, with an experimental macOS desktop build and a version that runs in your web browser. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge channels and private messages between them.
 
 It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood to the West Side bluffs. It's made in Saint Paul and works with any LoRa band in the world.
 
-> Status: early. The code builds and its logic tests pass, but it has not been extensively tested on real radios yet. Please report what works and what doesn't.
+> [!NOTE]
+> **Status: early.** The code builds and its logic tests pass, but it has not been extensively tested on real radios yet. Please [report what works and what doesn't](https://github.com/Kabifff/Highbridge/issues).
+
+## At a glance
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/antenna-dark.png"><img src="docs/readme/icons/antenna-light.png" width="44" alt=""></picture><br>
+      <b>Three networks, one app</b><br>
+      <sub>Meshtastic, MeshCore and Reticulum over Bluetooth, USB-C and Wi-Fi. Plug in a radio and Highbridge works out which firmware it runs.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/bridge-dark.png"><img src="docs/readme/icons/bridge-light.png" width="44" alt=""></picture><br>
+      <b>The bridge</b><br>
+      <sub>Carries channels, and private messages that start with @Name, between networks. It runs in the background, survives reboots and stops echoes.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/public-dark.png"><img src="docs/readme/icons/public-light.png" width="44" alt=""></picture><br>
+      <b>Works worldwide</b><br>
+      <sub>All 27 Meshtastic regions with their legal power and airtime limits. MeshCore presets and RNode settings stay inside your band.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/mic-dark.png"><img src="docs/readme/icons/mic-light.png" width="44" alt=""></picture><br>
+      <b>Photos and voice over LoRa</b><br>
+      <sub>WebP photos and Codec2 voice notes, sent in small checked frames and put back together, with resends for anything missing.</sub>
+    </td>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/map-dark.png"><img src="docs/readme/icons/map-light.png" width="44" alt=""></picture><br>
+      <b>Map and field tools</b><br>
+      <sub>OpenStreetMap with offline tiles, coverage heatmaps, wardriving, a compass to any node, geofences, Morse code and more.</sub>
+    </td>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/lock-dark.png"><img src="docs/readme/icons/lock-light.png" width="44" alt=""></picture><br>
+      <b>Private by design</b><br>
+      <sub>No accounts, ads or tracking. Private channels shared face to face by QR code, a PIN lock, a duress PIN and encrypted backups.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/firmware-dark.png"><img src="docs/readme/icons/firmware-light.png" width="44" alt=""></picture><br>
+      <b>Firmware in the app</b><br>
+      <sub>Download Meshtastic and MeshCore releases and install them over USB-C or Bluetooth (or Wi-Fi for Meshtastic), with plain-language notes and the best match for your radio marked.</sub>
+    </td>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/unfold-dark.png"><img src="docs/readme/icons/unfold-light.png" width="44" alt=""></picture><br>
+      <b>Calm screens</b><br>
+      <sub>Long pages fold to headings that say what's set inside them. Search opens what it finds, and "Expand all" opens everything.</sub>
+    </td>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/desktop-dark.png"><img src="docs/readme/icons/desktop-light.png" width="44" alt=""></picture><br>
+      <b>Wherever you are</b><br>
+      <sub>Android, Windows, a Mac preview, the web and an early iPhone version, all sharing the same radio code.</sub>
+    </td>
+  </tr>
+</table>
+
+## Screenshots
+
+Screens from the real app, with sample data from around West 7th.
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="25%"><img src="docs/readme/android-chats.png" width="200" alt="Android: chats from Meshtastic and MeshCore in one list"><br><sub><b>Chats</b> from every network</sub></td>
+    <td align="center" valign="top" width="25%"><img src="docs/readme/android-conversation.png" width="200" alt="Android: a LongFast conversation with a message bridged from MeshCore"><br><sub><b>Bridged</b> messages, tagged</sub></td>
+    <td align="center" valign="top" width="25%"><img src="docs/readme/android-nodes.png" width="200" alt="Android: nodes heard on both networks with signal, hops and battery"><br><sub><b>Nodes</b> on both networks</sub></td>
+    <td align="center" valign="top" width="25%"><img src="docs/readme/android-bridge.png" width="200" alt="Android: the Bridge screen pairing Meshtastic and MeshCore"><br><sub><b>The bridge</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><img src="docs/readme/android-radio.png" width="200" alt="Android: choosing a radio region, with Join Saint Paul Mesh"><br><sub><b>Regions</b> for anywhere</sub></td>
+    <td align="center" valign="top"><img src="docs/readme/android-tools.png" width="200" alt="Android: field tools including wardriving, APRS and call sign lookup"><br><sub><b>Field tools</b> that work offline</sub></td>
+    <td align="center" valign="top"><img src="docs/readme/android-night.png" width="200" alt="Android: the dark theme"><br><sub><b>Night</b> theme</sub></td>
+    <td align="center" valign="middle"><sub>More from<br><a href="#highbridge-for-windows"><b>Windows</b></a><br><a href="#highbridge-for-the-web"><b>the web</b></a><br><a href="#highbridge-for-iphone"><b>iPhone</b></a></sub></td>
+  </tr>
+</table>
 
 ## Download
 
@@ -25,19 +142,49 @@ These links always get the newest release. Older versions are on the [Releases p
 
 See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code signing policy](#code-signing-policy) · [Uninstalling](#uninstalling)
 
-**Installing on Android:** open the `.apk` on your phone. If Android asks, allow your browser or file app to install apps. Updates install over the old version and keep your data.
+<details>
+<summary><b>Installing on Android</b></summary>
 
-**Checking a download:** compare its SHA-256 with the one in `SHA256SUMS.txt`, the release notes or stpaulmesh.com/highbridge. In PowerShell: `Get-FileHash .\Highbridge-windows-setup.exe`. In a Windows command prompt: `certutil -hashfile Highbridge-windows-setup.exe SHA256`. In the Mac Terminal: `shasum -a 256 Highbridge-macos-apple-silicon.dmg`. On Linux: `sha256sum Highbridge-full.apk`. Highbridge's own updater checks this automatically before it installs anything.
+Open the `.apk` on your phone. If Android asks, allow your browser or file app to install apps. Updates install over the old version and keep your data.
 
-**Highbridge Portable:** in the PortableApps.com Platform choose Apps › Install a New App and pick `HighbridgePortable.paf.exe`, or run it and choose a folder (a USB drive works). Or unzip `Highbridge-portable.zip` anywhere and run `HighbridgePortable.exe`. It's the complete Windows app; settings, messages and map tiles stay in its `Data` folder, and nothing is written to the PC. The portable files aren't code signed yet, so Windows may show "Windows protected your PC" (click **More info**, then **Run anyway**).
+</details>
 
-**Updates:** the GitHub builds of Highbridge (the APKs above, the Windows installers and the portable edition) can check for, download and install new versions themselves, with your permission: Settings › Updates. Copies from Google Play or F-Droid are updated by those stores.
+<details>
+<summary><b>Installing on Windows</b> · and what the installer changes</summary>
 
-**Installing on Windows:** run `Highbridge-windows-setup.exe` and allow it to make changes (it needs administrator permission). If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**; this can happen with releases made before code signing started. Highbridge then appears in the Start menu.
-
-**Installing on a Mac:** open the `.dmg`, agree to the license, and drag Highbridge to Applications. The Mac version is a preview that isn't signed or notarized by Apple yet, so the first time you open it macOS says it can't check it. On macOS 15 and newer, click **Done**, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 and older, Control-click Highbridge in Applications, choose **Open**, then **Open** again. After that it opens normally. Allow Bluetooth when macOS asks.
+Run `Highbridge-windows-setup.exe` and allow it to make changes (it needs administrator permission). If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**; this can happen with releases made before code signing started. Highbridge then appears in the Start menu.
 
 **What the Windows installer changes:** it installs Highbridge to `C:\Program Files\Highbridge` (or a folder you choose), adds a Start menu folder and a desktop shortcut, and adds Highbridge to **Settings › Apps**. The app saves settings and messages in `%APPDATA%\Highbridge` and map tiles in `%LOCALAPPDATA%\Highbridge`. It adds no background services, drivers or startup entries. A newer installer upgrades the old version in place.
+
+</details>
+
+<details>
+<summary><b>Highbridge Portable</b> · for a USB drive, no installing</summary>
+
+In the PortableApps.com Platform choose Apps › Install a New App and pick `HighbridgePortable.paf.exe`, or run it and choose a folder (a USB drive works). Or unzip `Highbridge-portable.zip` anywhere and run `HighbridgePortable.exe`. It's the complete Windows app; settings, messages and map tiles stay in its `Data` folder, and nothing is written to the PC. The portable files aren't code signed yet, so Windows may show "Windows protected your PC" (click **More info**, then **Run anyway**).
+
+</details>
+
+<details>
+<summary><b>Installing on a Mac</b> · preview, not yet signed by Apple</summary>
+
+Open the `.dmg`, agree to the license, and drag Highbridge to Applications. The Mac version is a preview that isn't signed or notarized by Apple yet, so the first time you open it macOS says it can't check it. On macOS 15 and newer, click **Done**, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 and older, Control-click Highbridge in Applications, choose **Open**, then **Open** again. After that it opens normally. Allow Bluetooth when macOS asks.
+
+</details>
+
+<details>
+<summary><b>Updates</b></summary>
+
+The GitHub builds of Highbridge (the APKs above, the Windows installers and the portable edition) can check for, download and install new versions themselves, with your permission: Settings › Updates. Copies from Google Play or F-Droid are updated by those stores.
+
+</details>
+
+<details>
+<summary><b>Checking a download</b> · SHA-256</summary>
+
+Compare its SHA-256 with the one in `SHA256SUMS.txt`, the release notes or stpaulmesh.com/highbridge. In PowerShell: `Get-FileHash .\Highbridge-windows-setup.exe`. In a Windows command prompt: `certutil -hashfile Highbridge-windows-setup.exe SHA256`. In the Mac Terminal: `shasum -a 256 Highbridge-macos-apple-silicon.dmg`. On Linux: `sha256sum Highbridge-full.apk`. Highbridge's own updater checks this automatically before it installs anything.
+
+</details>
 
 ### Uninstalling
 
@@ -45,6 +192,11 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
 - **Windows 11:** **Settings › Apps › Installed apps**, find Highbridge, then **… › Uninstall**. On Windows 10: **Settings › Apps & features**. Your settings and messages are kept in case you reinstall; to remove them, delete the `%APPDATA%\Highbridge` and `%LOCALAPPDATA%\Highbridge` folders.
 
 ## Features
+
+Everything below is in the Android app. Tap a group to open it. See [FEATURES.md](FEATURES.md) for how Highbridge compares with the official Meshtastic and MeshCore apps.
+
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/antenna-dark.png"><img src="docs/readme/icons/antenna-light.png" width="28" align="center" alt=""></picture>&nbsp; <b>Radios and networks</b> · three protocols, USB-C auto-detect, worldwide regions, the bridge</summary>
 
 - **Three protocols in one app**
   - Meshtastic over Bluetooth LE, USB-C and Wi-Fi (official protobufs). Wi-Fi radios on your network can be found with one tap, and firmware 2.8.3 and later also connects by WebSocket (`ws://`)
@@ -57,6 +209,12 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
   - MeshCore presets checked against each country's band
   - RNode settings kept inside your region's band
 - **Bridge.** Carries messages between any two networks, or all three. Pair up as many channels as you like, private ones included (Highbridge suggests pairs whose names match, and a private channel only ever pairs with another private one). Optionally it passes on private messages that start with @Name to that person on the other network. It runs in the background and survives reboots, stops echoes, tags each message with where it came from, and trims messages to fit the other network. Messages stay encrypted on the air on both sides; the device running the bridge reads them as it passes them on.
+
+</details>
+
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/chats-dark.png"><img src="docs/readme/icons/chats-light.png" width="28" align="center" alt=""></picture>&nbsp; <b>Chats and messages</b> · photos and voice, private channels, reactions, link previews</summary>
+
 - **Photos and voice notes over LoRa.**
   - Photos are compressed to WebP.
   - Voice uses Codec2 at 700C, 1200 or 1300 bps.
@@ -64,7 +222,18 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
 - **Private channels**
   - Random 256-bit (Meshtastic), 128-bit (MeshCore) or 512-bit (Reticulum group) keys
   - Shared face to face with a QR code
-- **Calm screens.** Long pages open as a short list of headings that fold open when you tap them: Settings, the Radio page, every part of a radio's settings, and a node's page. Each heading says what's set inside it, so you can see where things stand without opening anything. A settings search opens what it finds, the jump bar opens the part it jumps to, and "Expand all" opens everything at once. Field tools are in six groups, with a search and the tools you used last on top; the side menu is grouped too.
+- **MeshCore messages that other apps understand.** Emoji reactions use the text form other MeshCore apps read and send, in channels, private chats and room servers. Under a channel message you sent, "Heard 3 repeats" lists each repeater that passed it on and how strong it was; a received message shows the different routes it reached you by.
+- **Link previews, pictures and places.** Turn on link previews to see a web link's title and picture, and pictures and moving GIFs from picture links (secure links only, never devices on your own network). Coordinates (like "44.9537, -93.0900" or "44.95°N 93.09°W"), geo: links and map links in messages show how far away the place is and open it on the map.
+- **Chats your way.** Pin chats to the top, show only unread chats, channels or private chats, mark a chat unread again, press and hold a chat to delete it or leave it (a channel comes off your radio; you can keep its messages or delete only the messages), slide a message to the right to reply (Android), give nodes your own names (only on your device), show the full date and time on every message, and have channel messages deleted after a day, a week, a month or a year. Direct messages and pinned chats are always kept.
+- **MeshCore delivery your way.** Choose how many times a private message is tried on a known path and when flooding, and stop the tries for a message from its menu.
+- **Block** anyone from a message's menu; their messages are dropped on every network. Unblock them in Settings.
+- **Plain reasons when a radio says no.** Sent too fast, refused for missing admin rights, no key yet for a private message, out of airtime: you're told why, not just shown a red mark.
+
+</details>
+
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/map-dark.png"><img src="docs/readme/icons/map-light.png" width="28" align="center" alt=""></picture>&nbsp; <b>Map, field tools and mesh insight</b> · offline maps, wardriving, sensors, packet log</summary>
+
 - **Map**
   - OpenStreetMap, with standard, topographic and night styles
   - Show one network or all of them, hide stale nodes
@@ -81,32 +250,45 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
   - GPX 1.1 tracks
   - ATAK Cursor-on-Target bridge
   - Airtime (duty-cycle) meter
-- **Notifications and shortcuts.** Tap any Highbridge notification to open the app where it belongs. The ongoing "Highbridge" notification has Check in, Turn bridge off and Disconnect buttons, and a Mesh bridge tile in Quick Settings turns the bridge on or off.
-- **Phone buttons.** Give the volume, headset and camera buttons new jobs while Highbridge is open: a Morse key (tap for a dot, hold for a dash), dot and dash paddles, back, open the map or Morse code, or a check-in or SOS that needs a deliberate hold.
-- **MeshCore settings.** Name your radio and change every companion setting: frequency and power, client repeat, position sharing, auto-add rules, telemetry sharing, Bluetooth PIN, clock, Wi-Fi, tuning, identity backup and factory reset.
-- **MeshCore admin.** Repeater login, status and remote commands, plus a visual path editor (1-, 2- and 3-byte paths). Each status and telemetry answer is saved, so a repeater, room server or sensor gets history charts of battery, noise floor, signal, traffic and sensor readings (copy them as CSV).
-- **MeshCore messages that other apps understand.** Emoji reactions use the text form other MeshCore apps read and send, in channels, private chats and room servers. Under a channel message you sent, "Heard 3 repeats" lists each repeater that passed it on and how strong it was; a received message shows the different routes it reached you by.
-- **Link previews, pictures and places.** Turn on link previews to see a web link's title and picture, and pictures and moving GIFs from picture links (secure links only, never devices on your own network). Coordinates (like "44.9537, -93.0900" or "44.95°N 93.09°W"), geo: links and map links in messages show how far away the place is and open it on the map.
-- **Chats your way.** Pin chats to the top, show only unread chats, channels or private chats, mark a chat unread again, press and hold a chat to delete it or leave it (a channel comes off your radio; you can keep its messages or delete only the messages), slide a message to the right to reply (Android), give nodes your own names (only on your device), show the full date and time on every message, and have channel messages deleted after a day, a week, a month or a year. Direct messages and pinned chats are always kept.
-- **MeshCore delivery your way.** Choose how many times a private message is tried on a known path and when flooding, and stop the tries for a message from its menu.
-- **Meshtastic extras.** Ask a node which nodes it hears directly (neighbor info), manage favorites and ignored nodes on another node over the mesh, join channel links (meshtastic.org/e/) by adding them or replacing your channels, and send your phone's satellite count and DOP with your position. While the phone sits still, its GPS rests and checks every 5 minutes.
-- **Mesh at a glance.** A histogram of how many hops away the nodes you hear are, and a US Air Quality Index estimate on nodes with particle sensors.
-- **Every sensor.** A node's page shows the newest value of every sensor it reports: air quality, light, wind, rain, soil and water, lightning, power channels and more, from Meshtastic telemetry and MeshCore Cayenne LPP.
-- **Block** anyone from a message's menu; their messages are dropped on every network. Unblock them in Settings.
-- **The radio's own screen in the app.** On Meshtastic firmware 2.8.3 and later, Settings › Meshtastic › Screen shows a live copy of the radio's screen, with its buttons underneath; tap a touchscreen radio's picture to touch it.
-- **Mesh beacons.** When your Meshtastic radio hears a mesh beacon, Highbridge shows its message and what it invites you to: join its channel, and if you choose, move the radio to its region, preset and frequency slot.
-- **Pure black (OLED) theme.** True black backgrounds whenever the dark theme shows (Settings › Appearance), on the phone, the computer apps and the web.
-- **Plain reasons when a radio says no.** Sent too fast, refused for missing admin rights, no key yet for a private message, out of airtime: you're told why, not just shown a red mark.
-- **Unread filter** for chats, **dew point** from any node with temperature and humidity, and **MGRS and UTM** grid references beside the ham grid square.
 - **Wardriving** (Android). Map where the mesh reaches as you drive or walk, in five modes: Hybrid, Active, Passive, Trace to one repeater, or Manual. On MeshCore, repeaters in range can answer how well they heard you, and pings are anonymous unless you add your position. Smart pinging skips squares already covered, a repeater riding in your car is ignored, and the noise floor is recorded with every sample. A log, past sessions on the map, CSV export, palettes for colour blindness, sounds, and optional sharing with the stpaulmesh.com map or an endpoint of your own. Nothing is recorded near home if you set a privacy circle.
 - **Packet log and noise floor.** Watch every packet your MeshCore radio hears (type, route, repeaters, signal) and chart its noise floor live.
+- **Mesh at a glance.** A histogram of how many hops away the nodes you hear are, and a US Air Quality Index estimate on nodes with particle sensors.
+- **Every sensor.** A node's page shows the newest value of every sensor it reports: air quality, light, wind, rain, soil and water, lightning, power channels and more, from Meshtastic telemetry and MeshCore Cayenne LPP.
+- **Unread filter** for chats, **dew point** from any node with temperature and humidity, and **MGRS and UTM** grid references beside the ham grid square.
 - **NomadNet browser.** Reads Micron (`.mu`) pages over Reticulum.
+
+</details>
+
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/radio-dark.png"><img src="docs/readme/icons/radio-light.png" width="28" align="center" alt=""></picture>&nbsp; <b>Radio settings, admin and firmware</b> · MeshCore and Meshtastic settings, the radio's screen, flashing</summary>
+
+- **MeshCore settings.** Name your radio and change every companion setting: frequency and power, client repeat, position sharing, auto-add rules, telemetry sharing, Bluetooth PIN, clock, Wi-Fi, tuning, identity backup and factory reset.
+- **MeshCore admin.** Repeater login, status and remote commands, plus a visual path editor (1-, 2- and 3-byte paths). Each status and telemetry answer is saved, so a repeater, room server or sensor gets history charts of battery, noise floor, signal, traffic and sensor readings (copy them as CSV).
+- **Meshtastic extras.** Ask a node which nodes it hears directly (neighbor info), manage favorites and ignored nodes on another node over the mesh, join channel links (meshtastic.org/e/) by adding them or replacing your channels, and send your phone's satellite count and DOP with your position. While the phone sits still, its GPS rests and checks every 5 minutes.
+- **The radio's own screen in the app.** On Meshtastic firmware 2.8.3 and later, Settings › Meshtastic › Screen shows a live copy of the radio's screen, with its buttons underneath; tap a touchscreen radio's picture to touch it.
+- **Mesh beacons.** When your Meshtastic radio hears a mesh beacon, Highbridge shows its message and what it invites you to: join its channel, and if you choose, move the radio to its region, preset and frequency slot.
 - **USB-C terminal and flashing**
   - Multi-protocol command line
   - nRF52 UF2 flasher
   - ESP32 ROM-bootloader flasher with MD5 verification
   - Nordic Bluetooth DFU
   - Firmware updates from GitHub Releases, installed on the same page right after the download (USB-C, Bluetooth, or Wi-Fi for Meshtastic), with plain-language notes on what each project and file is for and the best match for your radio marked
+
+</details>
+
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/phone-dark.png"><img src="docs/readme/icons/phone-light.png" width="28" align="center" alt=""></picture>&nbsp; <b>The phone app</b> · calm screens, notifications, phone buttons, themes</summary>
+
+- **Calm screens.** Long pages open as a short list of headings that fold open when you tap them: Settings, the Radio page, every part of a radio's settings, and a node's page. Each heading says what's set inside it, so you can see where things stand without opening anything. A settings search opens what it finds, the jump bar opens the part it jumps to, and "Expand all" opens everything at once. Field tools are in six groups, with a search and the tools you used last on top; the side menu is grouped too.
+- **Notifications and shortcuts.** Tap any Highbridge notification to open the app where it belongs. The ongoing "Highbridge" notification has Check in, Turn bridge off and Disconnect buttons, and a Mesh bridge tile in Quick Settings turns the bridge on or off.
+- **Phone buttons.** Give the volume, headset and camera buttons new jobs while Highbridge is open: a Morse key (tap for a dot, hold for a dash), dot and dash paddles, back, open the map or Morse code, or a check-in or SOS that needs a deliberate hold.
+- **Pure black (OLED) theme.** True black backgrounds whenever the dark theme shows (Settings › Appearance), on the phone, the computer apps and the web.
+
+</details>
+
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/shield-dark.png"><img src="docs/readme/icons/shield-light.png" width="28" align="center" alt=""></picture>&nbsp; <b>Privacy, power and location</b> · PIN lock, duress PIN, encrypted backup, battery profiles</summary>
+
 - **Privacy**
   - PIN lock with lockout after wrong guesses
   - Optional duress PIN that wipes the app
@@ -116,11 +298,40 @@ See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code s
   - GPS every 35 s (Fast) or every 5 min (Battery Saving)
   - Performance, Balanced and Ultra-Low Power profiles, with an automatic switch at low battery
 
-See [FEATURES.md](FEATURES.md) for how Highbridge compares with the official Meshtastic and MeshCore apps.
+</details>
 
 ## Highbridge for Windows
 
 The Windows app shares its radio code with the Android app, so it speaks the same protocols the same way.
+
+<table>
+  <tr>
+    <td valign="top" width="50%"><img src="docs/readme/windows-chats.png" width="400" alt="Windows: the LongFast channel, with a message bridged from MeshCore"><br><sub><b>Chats</b> for every channel and private chat</sub></td>
+    <td valign="top" width="50%"><img src="docs/readme/windows-map.png" width="400" alt="Windows: a map of nodes around the High Bridge and West 7th"><br><sub><b>Map</b> of every node that shares its position</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/readme/windows-nodes.png" width="400" alt="Windows: the node list with a node's details open"><br><sub><b>Nodes</b> and a node's details</sub></td>
+    <td valign="top"><img src="docs/readme/windows-bridge.png" width="400" alt="Windows: the Bridge screen with LongFast paired to Public"><br><sub><b>Bridge</b> any channels you pair up</sub></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>More from the Windows app</b> · tools, settings, channels and the dark theme</summary>
+<br>
+<table>
+  <tr>
+    <td valign="top" width="50%"><img src="docs/readme/windows-tools.png" width="400" alt="Windows: the Tools screen with its grouped menu and automations"><br><sub><b>Tools</b> in a grouped menu</sub></td>
+    <td valign="top" width="50%"><img src="docs/readme/windows-settings.png" width="400" alt="Windows: Settings folded to headings"><br><sub><b>Settings</b> fold to their headings</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/readme/windows-channels.png" width="400" alt="Windows: Channels on each radio, with sharing and joining"><br><sub><b>Channels</b>: join, make and share</sub></td>
+    <td valign="top"><img src="docs/readme/windows-dark.png" width="400" alt="Windows: the MeshCore Public channel in the dark theme"><br><sub><b>Dark theme</b> that follows Windows</sub></td>
+  </tr>
+</table>
+</details>
+
+<details>
+<summary><b>Everything in the Windows app</b></summary>
 
 - **Connect** Meshtastic and MeshCore radios with USB (it works out which firmware is on the port), Bluetooth (with PIN pairing) or Wi-Fi, several at once. **Find Meshtastic radios on this network** lists Wi-Fi radios that announce themselves, and Meshtastic firmware 2.8.3 and later also connects by WebSocket (`ws://` or `wss://`)
 - **The radio's screen** live in Radio settings › Screen (Meshtastic 2.8.3 and later), worked with the on-screen buttons or the arrow keys, Enter and Esc; typing goes to radios with a keyboard
@@ -150,11 +361,20 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **APRS** over the internet (APRS-IS) or through a KISS TNC on USB or the network (Direwolf), for licensed hams
 - Light and dark themes that follow Windows. Messages and settings stay on your computer (`%APPDATA%\Highbridge`)
 
+</details>
+
 Voice notes and some field tools are Android-only for now. Desktop includes experimental Reticulum through a separately launched local service (see [desktop/RETICULUM.md](desktop/RETICULUM.md)), simulation, raster MBTiles offline maps and geofence alerts.
 
 ## Highbridge for the web
 
 The web version runs the same Meshtastic and MeshCore code as the other apps, compiled to WebAssembly, at [stpaulmesh.com/highbridge/web](https://stpaulmesh.com/highbridge/web/). Nothing is installed, and messages and settings stay in the browser.
+
+<table>
+  <tr>
+    <td valign="top" width="50%"><img src="docs/readme/web-connect.png" width="400" alt="Highbridge for the web: connecting a radio by USB, Bluetooth or Wi-Fi"><br><sub><b>Connect</b> by USB, Bluetooth or Wi-Fi</sub></td>
+    <td valign="top" width="50%"><img src="docs/readme/web-node.png" width="400" alt="Highbridge for the web: a node's page with folded sections"><br><sub><b>A node's page</b>, folded to its headings</sub></td>
+  </tr>
+</table>
 
 | Browser | USB cable | Bluetooth |
 |---|---|---|
@@ -178,6 +398,14 @@ An early iPhone and iPad version is in [`ios/`](ios/README.md). It shares its co
 connects to Meshtastic and MeshCore radios (WhisperOS too) over Bluetooth and Wi-Fi, with chats, nodes and their
 details, channels, and every Meshtastic and MeshCore radio setting. More of the Android app's features come to it next. GitHub builds and tests it in the iPhone simulator; there
 are no iPhone downloads yet, but anyone with a Mac can run it on their own iPhone from Xcode.
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%"><img src="docs/readme/iphone-connect.png" width="200" alt="iPhone: connecting a radio over Bluetooth or Wi-Fi"><br><sub><b>Connect</b> over Bluetooth or Wi-Fi</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/readme/iphone-node.png" width="208" alt="iPhone: a node's details"><br><sub><b>Node details</b></sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/readme/iphone-settings.png" width="208" alt="iPhone: Meshtastic radio settings in the dark theme"><br><sub><b>Every radio setting</b></sub></td>
+  </tr>
+</table>
 
 ## Editions
 
@@ -253,6 +481,7 @@ that file is ever committed. Without them, release builds are unsigned.
 | `desktop` | Windows and macOS app (Compose Desktop): screens, USB serial, network links and the installer settings |
 | `desktop/ble-helper` | Small Windows program (C#, .NET 8) that gives the Windows app Bluetooth LE |
 | `web` | Highbridge for the web (Kotlin/Wasm and Compose): `web/core` builds the shared radio code for the browser with Web Serial and Web Bluetooth links; `web/e2e` tests it in Firefox and Chromium |
+| `docs/readme` | The pictures on this page |
 
 ## Privacy
 
@@ -286,3 +515,11 @@ Everything bundled in the source and the apps uses a GPL-3.0-compatible license:
 If you share a Highbridge APK or Windows installer, you must also offer its matching source code, for example by linking to the release tag in this repository.
 
 Highbridge isn't affiliated with the Meshtastic, MeshCore, WhisperOS or Reticulum projects.
+
+<br>
+
+<p align="center">
+  <img src="docs/readme/icons/app.png" width="72" alt="The Highbridge icon: the High Bridge's arch over the river, with a gold signal">
+  <br>
+  <sub>Made in Saint Paul, Minnesota · <a href="https://stpaulmesh.com/highbridge">stpaulmesh.com/highbridge</a></sub>
+</p>
