@@ -16,6 +16,7 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -27,8 +28,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.highbridge.core.protocol.link.TcpStreamLink
+import platform.Foundation.NSLock
 import platform.posix.AF_UNSPEC
 import platform.posix.EINPROGRESS
 import platform.posix.F_GETFL
@@ -41,7 +45,8 @@ import platform.posix.SOL_SOCKET
 import platform.posix.SO_ERROR
 import platform.posix.SO_NOSIGPIPE
 import platform.posix.addrinfo
-import platform.posix.close
+import platform.posix.close as closeFd
+import platform.posix.dup
 import platform.posix.connect
 import platform.posix.errno
 import platform.posix.fcntl
@@ -69,42 +74,95 @@ class IosTcpStream(private val host: String, private val port: Int) : TcpStreamL
     override val isOpen: StateFlow<Boolean> = _open
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var fd = -1
+    private var closed = false
+    private val stateLock = NSLock()
+    private val ioLock = Mutex()
 
-    override suspend fun open(): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (_open.value) return@runCatching
-            fd = connectTcp(host, port, CONNECT_TIMEOUT_MS)
-            _open.value = true
-            scope.launch { readLoop(fd) }
-            Unit
-        }
+    private inline fun <T> locked(block: () -> T): T {
+        stateLock.lock()
+        try { return block() } finally { stateLock.unlock() }
     }
 
-    private suspend fun readLoop(socket: Int) {
-        val buf = ByteArray(4096)
-        while (_open.value) {
-            val n = buf.usePinned { recv(socket, it.addressOf(0), buf.size.convert(), 0) }
-            if (n <= 0) break
-            _incoming.emit(buf.copyOf(n.toInt()))
+    // shutdown() wakes all users of this socket. Each pending I/O operation keeps its
+    // own descriptor until it finishes, even if the system reuses the original number.
+    private fun borrowSocket(): Int = locked {
+        check(fd >= 0 && !closed) { "Not connected" }
+        dup(fd).also { check(it >= 0) { "Not connected" } }
+    }
+
+    override suspend fun open(): Result<Unit> = try {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                ioLock.withLock {
+                    if (_open.value) return@withLock
+                    locked { check(!closed) { "Not connected" } }
+                    val socket = connectTcp(host, port, CONNECT_TIMEOUT_MS)
+                    locked {
+                        if (closed) {
+                            closeFd(socket)
+                            error("Not connected")
+                        }
+                        fd = socket
+                        _open.value = true
+                    }
+                    scope.launch { readLoop() }
+                    Unit
+                }
+            }
         }
-        _open.value = false
+    } catch (e: CancellationException) {
+        close()
+        throw e
+    }
+
+    private suspend fun readLoop() {
+        val socket = locked { if (closed) return else dup(fd) }
+        try {
+            if (socket < 0) return
+            val buf = ByteArray(4096)
+            while (_open.value) {
+                val n = buf.usePinned { recv(socket, it.addressOf(0), buf.size.convert(), 0) }
+                if (n <= 0) break
+                _incoming.emit(buf.copyOf(n.toInt()))
+            }
+        } finally {
+            if (socket >= 0) closeFd(socket)
+            close()
+        }
     }
 
     override suspend fun write(data: ByteArray): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            check(_open.value && fd >= 0) { "Not connected" }
-            var off = 0
-            while (off < data.size) {
-                val n = data.usePinned { send(fd, it.addressOf(off), (data.size - off).convert(), 0) }
-                if (n <= 0) { _open.value = false; error("The Wi-Fi connection was lost") }
-                off += n.toInt()
+            ioLock.withLock {
+                val socket = borrowSocket()
+                try {
+                    var off = 0
+                    while (off < data.size) {
+                        val n = data.usePinned { send(socket, it.addressOf(off), (data.size - off).convert(), 0) }
+                        if (n <= 0) {
+                            close()
+                            error("The Wi-Fi connection was lost")
+                        }
+                        off += n.toInt()
+                    }
+                } finally {
+                    closeFd(socket)
+                }
             }
         }
     }
 
     override fun close() {
-        _open.value = false
-        if (fd >= 0) { shutdown(fd, SHUT_RDWR); close(fd); fd = -1 }
+        locked {
+            if (closed) return
+            closed = true
+            _open.value = false
+            if (fd >= 0) {
+                shutdown(fd, SHUT_RDWR)
+                closeFd(fd)
+                fd = -1
+            }
+        }
         scope.cancel()
     }
 
@@ -142,12 +200,11 @@ class IosTcpStream(private val host: String, private val port: Int) : TcpStreamL
                             if (poll(p.ptr, 1u, timeoutMs) == 1) {
                                 val err = alloc<IntVar>()
                                 val len = alloc<socklen_tVar>().apply { value = sizeOf<IntVar>().convert() }
-                                getsockopt(s, SOL_SOCKET, SO_ERROR, err.ptr, len.ptr)
-                                ok = err.value == 0
+                                ok = getsockopt(s, SOL_SOCKET, SO_ERROR, err.ptr, len.ptr) == 0 && err.value == 0
                             }
                         }
                         if (ok) { fcntl(s, F_SETFL, flags); return@memScoped s }
-                        close(s)
+                        closeFd(s)
                     }
                     ai = a.ai_next
                 }

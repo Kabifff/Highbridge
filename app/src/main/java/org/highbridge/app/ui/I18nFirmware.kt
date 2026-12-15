@@ -5,6 +5,7 @@ package org.highbridge.app.ui
 /** Spanish, Norwegian, French and German for the firmware guide and installing firmware where it was downloaded (shared with the desktop app). */
 object I18nFirmware {
     val es: Map<String, String> = mapOf(
+        "Package download exceeds 8 MiB" to "La descarga del paquete supera los 8 MiB",
         "HTTPS is required for release downloads" to "Las descargas de versiones requieren HTTPS",
         "Missing redirect location" to "Falta la dirección de redirección",
         "Download exceeds its published size" to "La descarga supera el tamaño publicado",
@@ -122,6 +123,7 @@ object I18nFirmware {
     )
 
     val nb: Map<String, String> = mapOf(
+        "Package download exceeds 8 MiB" to "Pakken som lastes ned er større enn 8 MiB",
         "HTTPS is required for release downloads" to "HTTPS kreves for nedlasting av utgivelser",
         "Missing redirect location" to "Videresendingen mangler en adresse",
         "Download exceeds its published size" to "Nedlastingen overskrider den oppgitte størrelsen",
