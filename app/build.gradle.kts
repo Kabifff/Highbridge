@@ -27,8 +27,8 @@ android {
         applicationId = "com.stpaulmesh.highbridge"
         minSdk = 26
         targetSdk = 36
-        versionCode = 40
-        versionName = "0.22.0"
+        versionCode = 41
+        versionName = "0.22.1"
         ndk { abiFilters += listOf("arm64-v8a") }
         // Google Play's payments policy doesn't allow tip links for groups that aren't tax-exempt,
         // so the Play bundle is built with -Phb.play=true and leaves them out. Every other build shows them.
@@ -120,10 +120,10 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.navigation:navigation-compose:2.8.5")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-service:2.8.7")
+    implementation("androidx.navigation:navigation-compose:2.9.8")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
+    implementation("androidx.lifecycle:lifecycle-service:2.9.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
 
