@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.app.ui
 
-/** Spanish, Norwegian, French and German for folding sections, grouped menus and the third batch of mesh-app features (shared with the desktop app). */
+/** Spanish, Norwegian, French and German for folding sections, grouped menus and chat controls (shared with the desktop app). */
 object I18nStreamline {
     val es: Map<String, String> = mapOf(
         "%.1f hops on average" to "%.1f saltos de media",

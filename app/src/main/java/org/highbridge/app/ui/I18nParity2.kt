@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.app.ui
 
-/** Spanish, Norwegian, French and German for the second batch of mesh-app features (shared with the desktop app). */
+/** Spanish, Norwegian, French and German for node actions, diagnostics and automation templates (shared with the desktop app). */
 object I18nParity2 {
     val es: Map<String, String> = mapOf(
         "Mesh radio" to "Radio mesh",

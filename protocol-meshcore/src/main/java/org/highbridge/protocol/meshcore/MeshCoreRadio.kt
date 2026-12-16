@@ -436,7 +436,7 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     }
 
     /**
-     * Waits for a direct message's receipt and tries again if none comes, as the MeshCore app does: up to 5 tries on a
+     * Waits for a direct message's receipt and tries again if none comes: up to 5 tries on a
      * known path, 3 when flooding, the last one after forgetting the path so it floods. Marks it failed if none get through.
      */
     private suspend fun followUp(id: String, nodeId: String, key: ByteArray, text: String, ts: Int, first: ByteArray) {

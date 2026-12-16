@@ -22,7 +22,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Folding sections, grouped menus and the third batch of features from the official mesh apps. */
+/** Folding sections, grouped menus and shared chat controls. */
 class StreamlineParityTest {
     @AfterTest fun reset() { I18n.override = null; OpenSections.clear() }
 
