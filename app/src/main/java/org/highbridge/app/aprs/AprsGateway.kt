@@ -3,7 +3,7 @@
 package org.highbridge.app.aprs
 
 /**
- * Mesh ⇄ APRS messaging gateway, in the style of aprstastic. Licensed amateurs on Meshtastic or MeshCore
+ * Mesh ⇄ APRS messaging gateway. Licensed amateurs on Meshtastic or MeshCore
  * register their own call sign by direct-messaging this node "!register CALL-SSID". After that:
  *  - "CALL: text" (or "@CALL text") to this node goes out as an APRS message from their call sign;
  *  - APRS messages to their call sign come back to them as a direct message.

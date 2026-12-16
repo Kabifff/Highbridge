@@ -4,8 +4,7 @@ package org.highbridge.app.ui
 
 /**
  * Spanish, Norwegian, French and German for 0.21.0: the pure-black theme, Meshtastic firmware 2.8 features (the radio's
- * screen, the WebSocket API, Wi-Fi radio discovery, mesh beacons, refusal reasons, keyboard light) and features found
- * in other mesh apps (unread filter, dew point, MGRS). Shared with the desktop app.
+ * screen, the WebSocket API, Wi-Fi radio discovery, mesh beacons, refusal reasons, keyboard light) plus unread filtering, dew point and MGRS. Shared with the desktop app.
  */
 object I18nV20 {
     val es: Map<String, String> = mapOf(

@@ -724,7 +724,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     // ---------- APRS gateway and station ID ----------
 
-    /** Licensed users on the mesh can send and receive APRS messages through this computer (like aprstastic). */
+    /** Licensed users on the mesh can send and receive APRS messages through this computer. */
     val gateway = org.highbridge.app.aprs.AprsGateway({ store.settings.value.aprsGatewayRegs }, { v -> store.updateSettings { it.copy(aprsGatewayRegs = v) } })
     private val gatewayPending = java.util.concurrent.ConcurrentHashMap<String, String>()
 

@@ -193,7 +193,7 @@ Compare its SHA-256 with the one in `SHA256SUMS.txt`, the release notes or stpau
 
 ## Features
 
-Everything below is in the Android app. Tap a group to open it. See [FEATURES.md](FEATURES.md) for how Highbridge compares with the official Meshtastic and MeshCore apps.
+Everything below is in the Android app. Tap a group to open it. See [FEATURES.md](FEATURES.md) for feature availability by protocol.
 
 <details>
 <summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/antenna-dark.png"><img src="docs/readme/icons/antenna-light.png" width="28" align="center" alt=""></picture>&nbsp; <b>Radios and networks</b> · three protocols, USB-C auto-detect, worldwide regions, the bridge</summary>

@@ -1,11 +1,10 @@
-# Highbridge feature comparison
+# Highbridge features
 
-How Highbridge compares with the official Meshtastic and MeshCore apps,
-as of version 0.22.2 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+Highbridge feature availability as of version 0.22.2 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README. Highbridge for the web (stpaulmesh.com/highbridge/web) covers connecting by USB or Bluetooth, chats, nodes and channels in the browser; see the README for what each browser supports.
 
-## Meshtastic (official Android app)
+## Meshtastic radio support
 
 | Feature | Highbridge | Notes |
 |---|---|---|
@@ -46,7 +45,7 @@ There is also a Windows app with most of these features (everything that doesn't
 | Bug reports from the app | ✓ | Sent to the developer, or through your own email app |
 | Crash, freeze and problem reports | ✓ | Saved when they happen and sent after you say so (once, or always), with the error, the app's state and its recent activity, never anything personal; Wear OS crashes go through the phone |
 
-## MeshCore (official companion app)
+## MeshCore radio support
 
 | Feature | Highbridge | Notes |
 |---|---|---|
@@ -81,9 +80,7 @@ There is also a Windows app with most of these features (everything that doesn't
 | Noise floor chart | ✓ | Live, every 3 seconds |
 | Repeater, room server and sensor history charts | ✓ | Battery, noise floor, signal, traffic and sensors, from saved status and telemetry answers; copy as CSV |
 
-## From other free mesh apps
-
-Found in the official Meshtastic and MeshCore apps and other free apps (December 2026), and added in 0.18.0.
+## Added in 0.18.0
 
 | Feature | Highbridge | Notes |
 |---|---|---|
@@ -104,8 +101,6 @@ Found in the official Meshtastic and MeshCore apps and other free apps (December
 | French and German | ✓ | Along with English, Spanish and Norwegian |
 
 ## Added in 0.20.0
-
-Found in Meshtastic 2.8.1 to 2.8.5 and the MeshCore app 1.44 to 1.52 (December 2026).
 
 | Feature | Highbridge | Notes |
 |---|---|---|
@@ -157,9 +152,7 @@ What the 2.8.1 to 2.8.3 alpha firmware added for apps, and how Highbridge uses i
 | Battery voltage curve (`power.ocv`) | ✗ | Same: defined, not yet read by any firmware |
 | TAK GeoChat | ✗ | Highbridge bridges ATAK positions; TAK chat is not carried yet |
 
-## From other free mesh apps (0.21.0)
-
-Compared with twenty of the most-used free Meshtastic and MeshCore apps (December 2026): the official apps, web clients, desktop monitors and dashboards, command-line tools, search-and-rescue and team apps, and coverage mappers. Most of what they offer was already here; these were missing.
+## Added in 0.21.0
 
 | Feature | Highbridge | Notes |
 |---|---|---|
@@ -171,7 +164,7 @@ Compared with twenty of the most-used free Meshtastic and MeshCore apps (Decembe
 
 ## Wardriving (0.21.0)
 
-Wardriving gained what free wardriving and coverage-mapping apps offer. It records where your radio hears the mesh and where the mesh hears you, and shares it with the stpaulmesh.com coverage map if you choose. It's on Android only, since it needs the phone's GPS on the move.
+Wardriving records where your radio hears the mesh and where the mesh hears you, and shares it with the stpaulmesh.com coverage map if you choose. It's on Android only, since it needs the phone's GPS on the move.
 
 | Feature | Highbridge | Notes |
 |---|---|---|
@@ -202,7 +195,7 @@ Wardriving gained what free wardriving and coverage-mapping apps offer. It recor
 | Find meshes nearby before setup | ✗ | Needs radio firmware support: today a Meshtastic radio restarts on every preset change and only passes on packets it can decode |
 | Connecting over the firmware's WebSocket phone API | ✗ | Meshtastic 2.8; waiting for the protocol to settle |
 | DMShell remote terminal | ✗ | A new Meshtastic module; waiting for its protocol to be published |
-| Message translation on the device | ✗ | The official app uses Google's on-device translator, which F-Droid builds can't include |
+| Message translation on the device | ✗ | F-Droid builds cannot include Google's on-device translator |
 | Live Update notification for a tracked node | ✗ | Android 16 |
 | MeshCore buzzer alerts switch | ✗ | Companion firmware 1.19 |
 | More languages | ◐ | English, Spanish, Norwegian, French and German today |
@@ -229,7 +222,7 @@ Wardriving gained what free wardriving and coverage-mapping apps offer. It recor
 | AR view of nodes and pins, AR waypoint drop | ✓ | |
 | Map views | ✓ | 9, including hybrid and terrain, plus the AR view |
 
-## Ham radio features in other mesh apps
+## Ham radio features
 
 | Feature | Highbridge | Notes |
 |---|---|---|
@@ -239,7 +232,7 @@ Wardriving gained what free wardriving and coverage-mapping apps offer. It recor
 | LoRa APRS | ✓ | Through a tracker or iGate running LoRa APRS firmware, as its TNC |
 | APRS positions: plain, compressed and Mic-E; objects and items | ✓ | |
 | Position beacons, status, map symbols | ✓ | |
-| Mesh ⇄ APRS gateway with call sign registration (like aprstastic) | ✓ | Only registered licensed users reach APRS |
+| Mesh ⇄ APRS gateway with call sign registration | ✓ | Only registered licensed users reach APRS |
 | Maidenhead grid squares | ✓ | You, nodes and the compass |
 | Call sign lookup | ✓ | callook.info (FCC) and HamDB |
 | MeshCom | ✗ | Its own ham mesh network, mostly in Europe |
@@ -268,7 +261,7 @@ Wardriving gained what free wardriving and coverage-mapping apps offer. It recor
 | Encrypted backup and restore | ✓ |
 | Runs in a web browser with nothing to install: USB in Firefox and Chromium browsers, Bluetooth in Chromium browsers | ◐ Chats, nodes and channels at stpaulmesh.com/highbridge/web |
 
-## Only in Highbridge
+## Additional Highbridge features
 
 Bridge between Meshtastic and MeshCore (and Reticulum): any number of channel pairs, private ones
 included, and private messages passed on with @Name; wardriving with a live public coverage

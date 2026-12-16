@@ -27,7 +27,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The second batch of features from other mesh apps, shared by the phone and desktop apps. */
+/** Node actions and automation templates shared by the phone and desktop apps. */
 class MeshAppParity2Test {
     @AfterTest fun reset() { I18n.override = null }
 
