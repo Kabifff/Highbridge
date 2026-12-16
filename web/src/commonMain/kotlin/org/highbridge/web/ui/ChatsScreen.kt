@@ -7,6 +7,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -137,7 +139,10 @@ private fun ChatList(hub: WebHub, all: List<ChatSummary>, open: String?, onOpen:
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
         item(key = "filters") {
             val unread = all.sumOf { it.unread }
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // The chips wrap onto a second line when they don't fit (the narrow list beside an open chat, an unread count)
+            // instead of squeezing the last one.
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("ALL" to "All", "UNREAD" to "Unread" + if (unread > 0) " ($unread)" else "", "CHANNELS" to "Channels", "DIRECT" to "Direct").forEach { (k, label) ->
                     androidx.compose.material3.FilterChip(filter == k, { filter = k }, { Text(label) })
                 }
