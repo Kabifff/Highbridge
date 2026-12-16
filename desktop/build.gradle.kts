@@ -80,9 +80,9 @@ dependencies {
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
-    implementation("com.squareup.wire:wire-runtime:5.3.11")
+    implementation("com.squareup.wire:wire-runtime:6.4.5")
     implementation("com.fazecast:jSerialComm:2.11.0")
-    implementation("org.json:json:20240303")
+    implementation("org.json:json:20260719")
     implementation("com.google.zxing:core:3.5.3") // QR codes for sharing channels
     implementation("net.java.dev.jna:jna:5.15.0") // Windows power status (battery, battery saver)
 }

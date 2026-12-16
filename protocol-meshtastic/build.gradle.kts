@@ -21,7 +21,7 @@ android {
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     api(project(":core-protocol"))
-    api("com.squareup.wire:wire-runtime:5.3.11")
+    api("com.squareup.wire:wire-runtime:6.4.5")
     testImplementation("junit:junit:4.13.2")
 }
 
