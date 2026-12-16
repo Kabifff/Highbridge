@@ -121,7 +121,7 @@ fun FirmwareInstallCard(file: File, project: String?, deviceInfo: String?, board
                 when {
                     isZip && FirmwareZip.isDfuPackage(file) -> Triple(file, null, emptyList())
                     isZip -> Triple(null, null, FirmwareZip.entries(file))
-                    else -> Triple(null, file.name to file.readBytes(), emptyList())
+                    else -> Triple(null, file.name to FirmwareZip.readImage(file), emptyList())
                 }
             }
         }

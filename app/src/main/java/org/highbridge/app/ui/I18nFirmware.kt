@@ -5,6 +5,14 @@ package org.highbridge.app.ui
 /** Spanish, Norwegian, French and German for the firmware guide and installing firmware where it was downloaded (shared with the desktop app). */
 object I18nFirmware {
     val es: Map<String, String> = mapOf(
+        "Package download exceeds 8 MiB" to "La descarga del paquete supera los 8 MiB",
+        "HTTPS is required for release downloads" to "Las descargas de versiones requieren HTTPS",
+        "Missing redirect location" to "Falta la dirección de redirección",
+        "Download exceeds its published size" to "La descarga supera el tamaño publicado",
+        "Incomplete download" to "Descarga incompleta",
+        "Invalid SHA-256 digest" to "Resumen SHA-256 no válido",
+        "Firmware image exceeds 64 MiB" to "La imagen de firmware supera los 64 MiB",
+        "Incomplete firmware image" to "Imagen de firmware incompleta",
         "Meshtastic is the most widely used mesh firmware. Every radio relays messages for the others, and you chat from Highbridge or the Meshtastic app. Choose it to join a Meshtastic mesh." to "Meshtastic es el firmware mesh más usado. Cada radio retransmite los mensajes de las demás, y chateas desde Highbridge o la app de Meshtastic. Elígelo para unirte a una red Meshtastic.",
         "MeshCore keeps the airwaves quieter: only repeaters and room servers relay, so messages reach further. The radio you carry runs companion firmware and pairs with Highbridge or the MeshCore app. Choose it to join a MeshCore mesh." to "MeshCore mantiene el aire más tranquilo: solo retransmiten los repetidores y los servidores de sala, así que los mensajes llegan más lejos. La radio que llevas usa firmware companion y se empareja con Highbridge o la app de MeshCore. Elígelo para unirte a una red MeshCore.",
         "RNode turns the radio into a modem for Reticulum, which Highbridge can use alongside the other networks." to "RNode convierte la radio en un módem para Reticulum, que Highbridge puede usar junto a las demás redes.",
@@ -115,6 +123,14 @@ object I18nFirmware {
     )
 
     val nb: Map<String, String> = mapOf(
+        "Package download exceeds 8 MiB" to "Pakken som lastes ned er større enn 8 MiB",
+        "HTTPS is required for release downloads" to "HTTPS kreves for nedlasting av utgivelser",
+        "Missing redirect location" to "Videresendingen mangler en adresse",
+        "Download exceeds its published size" to "Nedlastingen overskrider den oppgitte størrelsen",
+        "Incomplete download" to "Ufullstendig nedlasting",
+        "Invalid SHA-256 digest" to "Ugyldig SHA-256-kontrollsum",
+        "Firmware image exceeds 64 MiB" to "Fastvarefilen er større enn 64 MiB",
+        "Incomplete firmware image" to "Ufullstendig fastvarefil",
         "Meshtastic is the most widely used mesh firmware. Every radio relays messages for the others, and you chat from Highbridge or the Meshtastic app. Choose it to join a Meshtastic mesh." to "Meshtastic er den mest brukte mesh-fastvaren. Hver radio videresender meldinger for de andre, og du chatter fra Highbridge eller Meshtastic-appen. Velg den for å bli med i et Meshtastic-nett.",
         "MeshCore keeps the airwaves quieter: only repeaters and room servers relay, so messages reach further. The radio you carry runs companion firmware and pairs with Highbridge or the MeshCore app. Choose it to join a MeshCore mesh." to "MeshCore holder lufta roligere: bare repeatere og romservere videresender, så meldingene når lenger. Radioen du bærer med deg, kjører companion-fastvare og kobles til Highbridge eller MeshCore-appen. Velg den for å bli med i et MeshCore-nett.",
         "RNode turns the radio into a modem for Reticulum, which Highbridge can use alongside the other networks." to "RNode gjør radioen om til et modem for Reticulum, som Highbridge kan bruke sammen med de andre nettene.",
@@ -225,6 +241,14 @@ object I18nFirmware {
     )
 
     val fr: Map<String, String> = mapOf(
+        "Package download exceeds 8 MiB" to "Le téléchargement du paquet dépasse 8 Mio",
+        "HTTPS is required for release downloads" to "Les téléchargements de versions nécessitent HTTPS",
+        "Missing redirect location" to "Adresse de redirection manquante",
+        "Download exceeds its published size" to "Le téléchargement dépasse la taille annoncée",
+        "Incomplete download" to "Téléchargement incomplet",
+        "Invalid SHA-256 digest" to "Empreinte SHA-256 non valide",
+        "Firmware image exceeds 64 MiB" to "L’image du micrologiciel dépasse 64 Mio",
+        "Incomplete firmware image" to "Image du micrologiciel incomplète",
         "Meshtastic is the most widely used mesh firmware. Every radio relays messages for the others, and you chat from Highbridge or the Meshtastic app. Choose it to join a Meshtastic mesh." to "Meshtastic est le firmware mesh le plus répandu. Chaque radio relaie les messages des autres, et vous discutez depuis Highbridge ou l'appli Meshtastic. Choisissez-le pour rejoindre un réseau Meshtastic.",
         "MeshCore keeps the airwaves quieter: only repeaters and room servers relay, so messages reach further. The radio you carry runs companion firmware and pairs with Highbridge or the MeshCore app. Choose it to join a MeshCore mesh." to "MeshCore garde les ondes plus calmes : seuls les répéteurs et les serveurs de salon relaient, donc les messages vont plus loin. La radio que vous portez utilise un firmware companion et s'associe à Highbridge ou à l'appli MeshCore. Choisissez-le pour rejoindre un réseau MeshCore.",
         "RNode turns the radio into a modem for Reticulum, which Highbridge can use alongside the other networks." to "RNode transforme la radio en modem pour Reticulum, que Highbridge peut utiliser en plus des autres réseaux.",
@@ -335,6 +359,14 @@ object I18nFirmware {
     )
 
     val de: Map<String, String> = mapOf(
+        "Package download exceeds 8 MiB" to "Der Paketdownload ist größer als 8 MiB",
+        "HTTPS is required for release downloads" to "Für den Download von Veröffentlichungen ist HTTPS erforderlich",
+        "Missing redirect location" to "Weiterleitungsadresse fehlt",
+        "Download exceeds its published size" to "Der Download überschreitet die angegebene Größe",
+        "Incomplete download" to "Unvollständiger Download",
+        "Invalid SHA-256 digest" to "Ungültige SHA-256-Prüfsumme",
+        "Firmware image exceeds 64 MiB" to "Das Firmware-Abbild ist größer als 64 MiB",
+        "Incomplete firmware image" to "Unvollständiges Firmware-Abbild",
         "Meshtastic is the most widely used mesh firmware. Every radio relays messages for the others, and you chat from Highbridge or the Meshtastic app. Choose it to join a Meshtastic mesh." to "Meshtastic ist die meistgenutzte Mesh-Firmware. Jedes Funkgerät leitet Nachrichten für die anderen weiter, und du chattest über Highbridge oder die Meshtastic-App. Wähl sie, um einem Meshtastic-Netz beizutreten.",
         "MeshCore keeps the airwaves quieter: only repeaters and room servers relay, so messages reach further. The radio you carry runs companion firmware and pairs with Highbridge or the MeshCore app. Choose it to join a MeshCore mesh." to "MeshCore hält den Funkverkehr ruhiger: Nur Repeater und Raumserver leiten weiter, deshalb kommen Nachrichten weiter. Das Funkgerät, das du dabeihast, läuft mit Companion-Firmware und wird mit Highbridge oder der MeshCore-App gekoppelt. Wähl sie, um einem MeshCore-Netz beizutreten.",
         "RNode turns the radio into a modem for Reticulum, which Highbridge can use alongside the other networks." to "RNode macht das Funkgerät zu einem Modem für Reticulum, das Highbridge neben den anderen Netzen nutzen kann.",

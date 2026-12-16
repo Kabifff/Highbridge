@@ -21,7 +21,11 @@ object WatchCrashes {
         while (recent.size > 40) recent.removeFirst()
     }
 
+    private var installed = false
+
+    @Synchronized
     fun install(ctx: Context) {
+        if (installed) return
         val file = File(ctx.filesDir, "crash.json")
         val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
         val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -34,6 +38,7 @@ object WatchCrashes {
             }
             previous?.uncaughtException(t, e)
         }
+        installed = true
         note("started, watch app $version")
     }
 

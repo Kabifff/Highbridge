@@ -1,0 +1,1 @@
+Checks firmware downloads before making them available to flash. Interrupted downloads preserve the previous file. Handles damaged radio settings and oversized firmware images safely. Fixes overlapping app updates and voice codec memory handling. The watch refreshes chats when you return to it.

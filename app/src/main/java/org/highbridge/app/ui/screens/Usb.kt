@@ -167,7 +167,7 @@ private fun FlashTab() {
     val info = (radios[ProtocolType.MESHTASTIC] ?: radios[ProtocolType.MESHCORE])?.deviceInfo?.collectAsState()?.value
     // Files from Firmware updates sit in a folder per project; the system file picker can't see that folder, so list them here.
     val downloaded = remember {
-        firmwareDir(ctx).walkTopDown().filter { it.isFile && it.parentFile?.name != "packages" }.sortedByDescending { it.lastModified() }.take(6).toList()
+        firmwareDir(ctx).walkTopDown().filter { it.isFile && !it.name.endsWith(".part") && it.parentFile?.name != "packages" }.sortedByDescending { it.lastModified() }.take(6).toList()
     }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->

@@ -267,6 +267,7 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
 - **Meshtastic extras.** Ask a node which nodes it hears directly (neighbor info), manage favorites and ignored nodes on another node over the mesh, join channel links (meshtastic.org/e/) by adding them or replacing your channels, and send your phone's satellite count and DOP with your position. While the phone sits still, its GPS rests and checks every 5 minutes.
 - **The radio's own screen in the app.** On Meshtastic firmware 2.8.3 and later, Settings › Meshtastic › Screen shows a live copy of the radio's screen, with its buttons underneath; tap a touchscreen radio's picture to touch it.
 - **Mesh beacons.** When your Meshtastic radio hears a mesh beacon, Highbridge shows its message and what it invites you to: join its channel, and if you choose, move the radio to its region, preset and frequency slot.
+- Android, Windows and macOS verify firmware downloads against GitHub’s SHA-256 checksum when available. An interrupted download preserves the previous file. Individual board images can be up to 64 MiB.
 - **USB-C terminal and flashing**
   - Multi-protocol command line
   - nRF52 UF2 flasher
