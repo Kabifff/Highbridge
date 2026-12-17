@@ -490,7 +490,7 @@ Highbridge has no accounts, ads, analytics or tracking. It connects to the inter
 
 ## Code signing policy
 
-Highbridge uses the SignPath Foundation for code signing of its Windows programs. Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Highbridge has applied to use the SignPath Foundation for code signing of its Windows programs. They offer free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 - Only files built by this repository's [release workflow](.github/workflows/release.yml) on GitHub Actions, from the source code in this repository, are signed. Each signing request is approved by hand.
 - Committers and reviewers: [Highbridge contributors](https://github.com/Kabifff/Highbridge/graphs/contributors) (maintainer: [Kabifff](https://github.com/Kabifff)). Changes from other contributors are reviewed before they are merged.
