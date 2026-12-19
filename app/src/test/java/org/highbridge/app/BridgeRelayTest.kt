@@ -85,6 +85,21 @@ class BridgeRelayTest {
         assertNull("open channels are fine in ham mode", BridgePrivacy.problem(mtChannels[0], mcChannels[0], setOf(ProtocolType.MESHTASTIC)))
     }
 
+    @Test fun filterAppliesBeforeChannelAndDirectRelay() = runBlocking {
+        val (engine, mt, mc) = rig()
+        engine.setRelayDirect(true)
+        engine.updateRules(BridgeRules.suggest(mapOf(ProtocolType.MESHTASTIC to mtChannels,
+            ProtocolType.MESHCORE to mcChannels), engine.mode.value.activeProtocols))
+        engine.blocked = { _, from -> from == alice.id }
+        engine.handleIncoming(channelMsg(mt.protocol, 1, alice.id, "blocked"), mt)
+        engine.handleIncoming(dm(mt.protocol, alice.id, "ALIC", "@Bob blocked"), mt)
+        assertTrue(mc.sent.isEmpty())
+        assertTrue(mt.sent.isEmpty())
+        engine.blocked = { _, _ -> false }
+        engine.handleIncoming(channelMsg(mt.protocol, 1, alice.id, "allowed"), mt)
+        assertEquals(1, mc.sent.size)
+    }
+
     @Test fun everyPairedChannelIsBridged() = runBlocking {
         val (e, mt, mc) = rig()
         e.updateRules(BridgeRules.suggest(mapOf(ProtocolType.MESHTASTIC to mtChannels, ProtocolType.MESHCORE to mcChannels), e.mode.value.activeProtocols) +

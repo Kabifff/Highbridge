@@ -3,6 +3,8 @@
 package org.highbridge.app.tile
 
 import android.app.PendingIntent
+import androidx.core.service.quicksettings.PendingIntentActivityWrapper
+import androidx.core.service.quicksettings.TileServiceCompat
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
@@ -32,9 +34,8 @@ class RadioTileService : TileService() {
     private fun openConnectScreen() {
         val intent = Intent(this, MainActivity::class.java).putExtra("route", "connect")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        if (Build.VERSION.SDK_INT >= 34)
-            startActivityAndCollapse(PendingIntent.getActivity(this, 9202, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-        else @Suppress("DEPRECATION") startActivityAndCollapse(intent)
+        val launch = PendingIntentActivityWrapper(this, 9202, intent, PendingIntent.FLAG_UPDATE_CURRENT, false)
+        TileServiceCompat.startActivityAndCollapse(this, launch)
     }
 
     private fun refresh() {

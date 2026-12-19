@@ -131,7 +131,12 @@ private fun rememberedChannelTitles(): Map<String, String> =
 fun ChatsScreen(openDrawer: () -> Unit) {
     val app = HighbridgeApp.instance
     val nav = LocalNav.current
-    val convs by app.db.dao().conversations().collectAsState(emptyList())
+    val rows by app.db.dao().conversations().collectAsState(emptyList())
+    val blockedSenders by app.prefs.blocked.collectAsState()
+    val convs = rows.map { row ->
+        if (!row.sentByMe && org.highbridge.app.ui.BlockList.key(row.protocol, row.lastSenderId) in blockedSenders)
+            row.copy(lastText = "", lastFrom = "", unread = 0) else row
+    }
     val nodes by app.db.dao().nodes().collectAsState(emptyList())
     val radios by app.radios.radios.collectAsState()
     val bridge = org.highbridge.feature.bridge.MeshBridgeService.current

@@ -217,7 +217,10 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     private val repeatLock = kotlinx.coroutines.sync.Mutex()
 
     /** Stops showing messages from someone (by protocol and sender id); they're dropped from then on. */
-    fun block(protocol: String, fromId: String) { prefs.setBlocked(prefs.blocked.value + org.highbridge.app.ui.BlockList.key(protocol, fromId)) }
+    fun block(protocol: String, fromId: String) {
+        prefs.setBlocked(prefs.blocked.value + org.highbridge.app.ui.BlockList.key(protocol, fromId))
+        recentByConv.keys.toList().forEach(::clearNotification)
+    }
     fun unblock(key: String) { prefs.setBlocked(prefs.blocked.value - key) }
     fun isBlocked(protocol: String, fromId: String) = org.highbridge.app.ui.BlockList.key(protocol, fromId) in prefs.blocked.value
     val meshtastic get() = radio(ProtocolType.MESHTASTIC) as? MeshtasticRadio
@@ -708,6 +711,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     private suspend fun onMediaComplete(m: MediaTransferManager.Incoming) {
+        if (isBlocked(m.protocol.name, m.senderId)) return
         val dir = File(ctx.filesDir, "media").apply { mkdirs() }
         if (m.mediaType == MediaType.VOICE_LIVE) { onLiveVoice(m); return }
         val (file, label) = when (m.mediaType) {
@@ -874,9 +878,10 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     /** APRS messages for gateway users go back to them over the mesh, acknowledged on their behalf. */
     private suspend fun onAprsHeard(h: org.highbridge.app.aprs.AprsRadio.Heard) {
-        if (!prefs.aprsGateway.value) return
+        if (!prefs.aprsGateway.value || isBlocked(ProtocolType.APRS.name, h.from)) return
         val key = aprsGateway.meshKeyFor(h.to) ?: return
         val proto = runCatching { ProtocolType.valueOf(key.substringBefore(':')) }.getOrNull() ?: return
+        if (isBlocked(proto.name, key.substringAfter(':'))) return
         val r = radio(proto) ?: return
         r.sendText(0, "APRS ${h.from}: ${h.text}".take(r.maxPayloadBytes), key.substringAfter(':')).onSuccess {
             h.msgNo?.let { no -> aprs?.sendAck(h.to, h.from, no) }   // only once it's on its way over the mesh

@@ -517,7 +517,8 @@ class Wardriver(
     private fun row(kind: Int, lat: Double, lon: Double, protocol: ProtocolType, session: Long, snr: Float? = null, rssi: Int? = null,
                     heard: Int = 0, source: String? = null, remoteSnr: Float? = null, detail: String? = null) =
         WardriveSampleEntity(session = session, protocol = protocol.name, lat = lat, lon = lon, timeMs = System.currentTimeMillis(), kind = kind,
-            snr = snr, rssi = rssi, heard = heard, source = source, noise = lastNoise, remoteSnr = remoteSnr, detail = detail, mode = mode.name)
+            snr = snr, rssi = rssi, heard = heard, source = source, noise = lastNoise, remoteSnr = remoteSnr, detail = detail, mode = mode.name,
+            uploaded = !shareOn(), forwarded = !forwardOn())
 
     private suspend fun record(sample: WardriveSampleEntity) {
         dao.insertWardrive(sample)
@@ -573,6 +574,8 @@ class Wardriver(
                     val c = URL("$API/${if (protocol == ProtocolType.MESHCORE) "meshcore" else "meshtastic"}").openConnection() as HttpURLConnection
                     c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15_000; c.readTimeout = 20_000
                     c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("User-Agent", "Highbridge-Android")
+                    c.instanceFollowRedirects = false
+                    if (!shareOn()) break
                     c.outputStream.use { it.write(body) }
                     val code = c.responseCode
                     val reply = runCatching { (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() }.getOrNull().orEmpty()
@@ -602,6 +605,7 @@ class Wardriver(
             if (url.isEmpty() || !forwardOn()) return@runCatching 0
             require(url.startsWith("https://", true)) { tr("The address must start with https://") }
             val self = (radio(ProtocolType.MESHCORE) as? MeshCoreRadio)?.selfInfo?.value
+            val apiKey = prefs.wdFwdKey.value.trim()
             val station = WardriveRules.Station(
                 contact = if (prefs.wdFwdContact.value) self?.publicKey?.let { MC.hex(it, 4) } else null,
                 radioFreq = self?.let { WardriveRules.radioFreq(it.freqKhz, it.bwHz, it.sf, it.cr) },
@@ -617,7 +621,8 @@ class Wardriver(
                     val c = URL(url).openConnection() as HttpURLConnection
                     c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 10_000; c.readTimeout = 10_000; c.instanceFollowRedirects = false
                     c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("User-Agent", "Highbridge-Android")
-                    prefs.wdFwdKey.value.trim().takeIf { it.isNotEmpty() }?.let { c.setRequestProperty("X-API-Key", it) }
+                    if (!forwardOn() || url != prefs.wdFwdUrl.value.trim() || apiKey != prefs.wdFwdKey.value.trim()) break
+                    apiKey.takeIf { it.isNotEmpty() }?.let { c.setRequestProperty("X-API-Key", it) }
                     c.outputStream.use { it.write(body) }
                     val code = c.responseCode
                     if (code !in 200..299) error("${URL(url).host} answered HTTP $code")

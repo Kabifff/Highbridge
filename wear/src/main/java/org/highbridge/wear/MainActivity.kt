@@ -73,7 +73,6 @@ class MainActivity : ComponentActivity() {
         link.attach()
         refresh = lifecycleScope.launch {
             link.load()
-            WatchCrashes.sendWaiting(applicationContext, link)
         }
     }
 
@@ -115,6 +114,14 @@ private fun Home(link: PhoneLink, state: WState?, phone: Boolean?, toast: String
     val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(scalingLazyListState = list) }) {
+        val crash = remember { java.io.File(ctx.filesDir, "crash.json") }
+        var pending by remember { mutableStateOf(crash.exists()) }
+        var sending by remember { mutableStateOf(false) }
+        fun label(en: String, es: String, nb: String) = when (java.util.Locale.getDefault().language) {
+            "es" -> es
+            "nb", "no" -> nb
+            else -> en
+        }
         ScalingLazyColumn(state = list, modifier = Modifier.fillMaxWidth()) {
             item { ListHeader { Text("Highbridge", color = Como, fontWeight = FontWeight.Bold) } }
             item {
@@ -135,6 +142,20 @@ private fun Home(link: PhoneLink, state: WState?, phone: Boolean?, toast: String
                 }
             }
             val convs = state?.convs.orEmpty()
+            if (pending) {
+                item { Text(label("Send crash details to phone? Phone settings control developer uploads.",
+                    "¿Enviar el fallo al teléfono? Sus ajustes controlan el envío al desarrollador.",
+                    "Sende feilrapport til telefonen? Telefonen styrer deling med utvikleren.")) }
+                item { CompactChip(enabled = !sending, onClick = {
+                    sending = true
+                    scope.launch {
+                        try { WatchCrashes.sendWaiting(ctx.applicationContext, link) }
+                        finally { pending = crash.exists(); sending = false }
+                    }
+                }, label = { Text(label("Send to phone", "Enviar al móvil", "Send til telefon")) }) }
+                item { CompactChip(enabled = !sending, onClick = { crash.delete(); pending = crash.exists() },
+                    label = { Text(label("Delete", "Borrar", "Slett")) }) }
+            }
             if (convs.isEmpty() && state != null) item { Text("No messages yet", style = MaterialTheme.typography.caption2) }
             items(convs, key = { it.id }) { c ->
                 Chip(

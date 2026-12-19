@@ -39,7 +39,7 @@ plugins {
     id("com.squareup.wire") version "6.4.7" apply false
 }
 
-val appVersion = "0.22.2"
+val appVersion = "0.22.3"
 
 // The Highbridge colours and type, and the screens shared with the Android, Windows and Mac apps: every Meshtastic
 // and MeshCore radio setting, MeshCore repeater and room server admin, power plans and the folding sections.
