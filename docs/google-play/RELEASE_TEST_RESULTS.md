@@ -82,3 +82,17 @@ commons-compress 1.28.0, guava 33.8.0-jre, protobuf 3.25.9, org.json 20261213 (b
 
 Not changed: the Kotlin Gradle plugin advisory for the main build (fixed only in Kotlin 2.4.20+; the main build is on 2.1.0 and upgrading needs a separate KSP/Compose/Room re-qualification).
 Also fixed: the desktop build was missing `I18nPolicy.kt` in its shared-source list, and French/German strings for the new policy screens were added.
+
+## Dependency cleanup (after 0.22.3)
+
+- The Kotlin Gradle plugin is declared as 2.2.21. Wire 6.4.7 had already raised it from the declared 2.1.0, so the compiler is unchanged. KSP moves to the matching 2.2.21-2.0.5.
+- `gradle/security-floors.gradle.kts` sets version floors in the configurations that plugins resolve for themselves, in both the main and web builds. These are Android's test platform, KSP's processor classpath, the Kotlin plugin's Bouncy Castle and Swift-export tools, and unit tests. The floors are netty 4.1.142, Bouncy Castle 1.87, OpenTelemetry 1.67.0, guava 33.8.0 and protobuf 3.25.9.
+- The resolved runtime classpaths of every shipped app (phone Lite and Full, watch, desktop and web) are identical before and after this change.
+
+| Command | Result |
+|---|---|
+| `./gradlew :app:testLiteDebugUnitTest :app:assembleLiteDebug :app:assembleFullDebug :wear:assembleDebug :app:testFullDebugUnitTest :desktop:test` | PASS |
+| `./gradlew -Phb.play=true :app:bundleLiteRelease :wear:bundleRelease` | PASS |
+| `./gradlew -p web :core:wasmJsNodeTest` | NOT RUN here (the container's proxy blocks the Yarn download), so CI has to check it |
+
+Dependabot alert #53 (Kotlin Gradle plugin, patched in 2.4.20) stays open until the main build moves to Kotlin 2.4.
