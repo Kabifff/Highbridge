@@ -67,3 +67,18 @@ French and German; they were added.
 | M18 | Languages | Switch to Español / Norsk | New screens translated |
 | M19 | Full edition | Install full build | Reticulum and self-update still work |
 | M20 | Wear | [WEAR_OS_TEST_PLAN.md](WEAR_OS_TEST_PLAN.md) | |
+
+## Dependency security update (Dependabot)
+
+Changes: Gradle wrapper 8.14.3 → 8.14.4; Wire plugin and runtime 5.3.11 → 6.4.7; org.json 20240303 → 20261213 (desktop, app tests);
+build-classpath constraints in both root build files for netty 4.1.142, Bouncy Castle 1.87, jose4j 0.9.7, jdom2 2.0.6.1,
+commons-compress 1.28.0, guava 33.8.0-jre, protobuf 3.25.9, org.json 20261213 (build tooling only, not shipped).
+
+| Command | Result |
+|---|---|
+| `./gradlew :desktop:compileKotlin :desktop:test :app:testFullDebugUnitTest :app:compileFullReleaseKotlin` | PASS |
+| `./gradlew -Phb.play=true :app:testLiteDebugUnitTest :app:bundleLiteRelease :wear:bundleRelease` | PASS (bundles rebuilt; new checksums in build/Play-0.22.3/SHA256SUMS.txt) |
+| `./gradlew -p web ...` compile/tests | NOT RUN here: the build container's proxy blocks the Yarn download needed by kotlinWasmToolingSetup. Run CI or a local build. |
+
+Not changed: the Kotlin Gradle plugin advisory for the main build (fixed only in Kotlin 2.4.20+; the main build is on 2.1.0 and upgrading needs a separate KSP/Compose/Room re-qualification).
+Also fixed: the desktop build was missing `I18nPolicy.kt` in its shared-source list, and French/German strings for the new policy screens were added.
