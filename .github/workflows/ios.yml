@@ -85,7 +85,8 @@ jobs:
           sleep 40
           xcrun simctl io "$IOS_SIMULATOR" screenshot ios/build/out/highbridge-iphone.png
           running=yes
-          xcrun simctl spawn "$IOS_SIMULATOR" launchctl list | grep -q "com.stpaulmesh.highbridge" || running=no
+          # Drain launchctl output so pipefail cannot mistake SIGPIPE for a failed launch.
+          xcrun simctl spawn "$IOS_SIMULATOR" launchctl list | grep -F "com.stpaulmesh.highbridge" > /dev/null || running=no
           echo "Still running: $running"
           echo "--- what Highbridge printed"; tail -n 60 ios/build/out/stdout.txt ios/build/out/stderr.txt 2>/dev/null || true
           for r in "$HOME"/Library/Logs/DiagnosticReports/Highbridge*; do [ -e "$r" ] && { echo "--- crash report $r"; head -n 120 "$r"; cp "$r" ios/build/out/; }; done
