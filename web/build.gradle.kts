@@ -10,14 +10,36 @@
 //   The iPhone app: see ios/README.md (Xcode builds the HighbridgeApp framework from here).
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 
+// Security floor for the libraries Gradle plugins (AGP, Chaquopy, Wire, Compose) bring onto the build classpath.
+// They run only while building and never ship in an app, but older versions have published vulnerabilities, so
+// constrain them to patched releases. Constraints only raise versions within each library's existing line.
+buildscript {
+    dependencies {
+        constraints {
+            classpath("io.netty:netty-bom:4.1.142.Final")
+            listOf("buffer", "codec", "codec-http", "codec-http2", "codec-socks", "common", "handler", "handler-proxy",
+                "resolver", "transport", "transport-native-unix-common").forEach { classpath("io.netty:netty-$it:4.1.142.Final") }
+            listOf("bcprov", "bcpkix", "bcutil").forEach { classpath("org.bouncycastle:$it-jdk18on:1.87") }
+            classpath("org.bitbucket.b_c:jose4j:0.9.7")
+            classpath("org.jdom:jdom2:2.0.6.1")
+            classpath("org.apache.commons:commons-compress:1.28.0")
+            classpath("org.json:json:20261213")
+            classpath("com.google.guava:guava:33.8.0-jre")
+            classpath("com.google.protobuf:protobuf-java:3.25.9")
+            classpath("com.google.protobuf:protobuf-java-util:3.25.9")
+            classpath("com.google.protobuf:protobuf-kotlin:3.25.9")
+        }
+    }
+}
+
 plugins {
     kotlin("multiplatform") version "2.4.21"
     kotlin("plugin.compose") version "2.4.21"
     id("org.jetbrains.compose") version "1.13.0"
-    id("com.squareup.wire") version "5.3.11" apply false
+    id("com.squareup.wire") version "6.4.7" apply false
 }
 
-val appVersion = "0.22.2"
+val appVersion = "0.22.3"
 
 // The Highbridge colours and type, and the screens shared with the Android, Windows and Mac apps: every Meshtastic
 // and MeshCore radio setting, MeshCore repeater and room server admin, power plans and the folding sections.

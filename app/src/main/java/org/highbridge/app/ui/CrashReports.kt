@@ -253,6 +253,9 @@ object CrashReports {
         discard()
     }
 
+    /** Remove pending reports without suppressing future occurrences. */
+    fun discardPending() = discard()
+
     /** The person changed their choice in Settings. */
     fun policyChanged(p: Policy) {
         if (p != Policy.AUTO) { soon?.cancel(); soon = null }

@@ -163,10 +163,21 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     init {
         // APRS is ham radio: never offered to the bridge, so unlicensed mesh traffic can't reach it that way.
-        TransportRegistry.mayRelay = { protocol, sender -> prefs.rulesAccepted.value && !isBlocked(protocol, sender) }
         TransportRegistry.provider = { _radios.value - ProtocolType.APRS }
         TransportRegistry.hasConnectedRadios = { (_radios.value - ProtocolType.APRS).isNotEmpty() }
         TransportRegistry.reconnect = { reconnectRemembered() }
+        // The bridge and the private-message relay never pass on blocked or ignored senders.
+        TransportRegistry.blocked = { p, id -> isBlocked(p.name, id) || ignoredKeys.contains("${p.name}:$id") }
+        scope.launch { dao.nodes().collect { list -> ignoredKeys = list.filter { it.ignored }.map { it.key }.toHashSet() } }
+        // Android refused the location service type or took the permission away: stop location work, and say why.
+        MeshBridgeService.translate = { org.highbridge.app.ui.tr(it) }
+        MeshBridgeService.onLocationRefused = { why ->
+            scope.launch {
+                if (wardriver.state.value.running) wardriver.stop(org.highbridge.app.ui.tr(why))
+                if (trackRecording.value) { recordingTrackId = null; trackRecording.value = false }
+                _toast.emit(org.highbridge.app.ui.tr(why))
+            }
+        }
         TransportRegistry.licensed = { if ((_radios.value[ProtocolType.MESHTASTIC] as? org.highbridge.protocol.meshtastic.MeshtasticRadio)?.isLicensed == true) setOf(ProtocolType.MESHTASTIC) else emptySet() }
         createNotificationChannels()
         scope.launch {
@@ -187,6 +198,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     fun radio(p: ProtocolType) = _radios.value[p]
+    @Volatile private var ignoredKeys: Set<String> = emptySet()
 
     /** Coverage recording for the stpaulmesh.com wardriving maps. */
     val wardriver by lazy { Wardriver(ctx, dao, prefs, scope, { radio(it) }, { !airtime.mustHold() }) }
@@ -476,16 +488,19 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     private fun conversationOf(p: MeshPacket): String = conversationKey(p.protocol, p.channelIndex, p.toNodeId, p.fromNodeId)
 
     private suspend fun onPacket(p: MeshPacket) {
-        if (isBlocked(p.protocol.name, p.fromNodeId)) return
+        // Blocked and ignored senders first, so nothing of theirs is stored, shown, notified, reassembled as a photo or voice
+        // note, passed through the APRS gateway, fed to automations or mirrored to the watch.
+        if (isBlocked(p.protocol.name, p.fromNodeId) || dao.node("${p.protocol.name}:${p.fromNodeId}")?.ignored == true) return
         media.onPacket(p)
         // APRS gateway: direct messages to this node from Meshtastic or MeshCore.
-        if (prefs.rulesAccepted.value && prefs.aprsGateway.value && p.toNodeId != null && p.protocol != ProtocolType.APRS && p.protocol != ProtocolType.RETICULUM) {
+        if (prefs.aprsGateway.value && p.toNodeId != null && p.protocol != ProtocolType.APRS && p.protocol != ProtocolType.RETICULUM) {
             (p.payload as? MeshPayload.Text)?.let { t -> handleGateway(p, t.body) }
         }
         val tp = p.payload as? MeshPayload.Text ?: return
         val text = tp.body
         if (dao.countPacket(p.packetId, p.protocol.name) > 0) return
         if (dao.node("${p.protocol.name}:${p.fromNodeId}")?.ignored == true) return
+        if (isBlocked(p.protocol.name, p.fromNodeId)) return
         val conv = conversationOf(p)
         val bridged = Regex("^\\[(MT|MC|RNS)]").containsMatchIn(text)
         repeatLock.withLock {
@@ -509,7 +524,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         wardriver.onEvent(e)
         when (e) {
             is RadioEvent.Waypoint -> {
-                if (isBlocked(proto, e.fromId)) return
+                if (isBlocked(proto, e.fromId)) return   // map pins from blocked senders are dropped like their messages
                 val key = "$proto:${e.id}"
                 if (e.deleted) dao.deleteWaypoint(key) else {
                     val isNew = dao.waypointNow(key) == null
@@ -577,7 +592,6 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     private suspend fun saveNode(n: MeshNode) {
-        if (isBlocked(n.protocol.name, n.id)) return
         val key = "${n.protocol.name}:${n.id}"
         val old = dao.node(key)
         // "Heard again after a quiet spell" automations.
@@ -680,7 +694,6 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     /** Sends one second of push-to-talk audio. [session] groups the blocks of one transmission. */
     suspend fun sendLiveBlock(conversation: String, session: Int, seq: Int, pcm: ShortArray): Result<Unit> = runCatching {
-        check(prefs.rulesAccepted.value) { org.highbridge.app.ui.rulesRequired() }
         airtimeHold()?.let { throw it }
         val t = parse(conversation)
         val bits = NativeCodec2(NativeCodec2.MODE_700C).use { it.encodePcm8k(pcm) }
@@ -736,7 +749,6 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     /** Runs one rule now (also used by the Test button) and records when it ran. */
     suspend fun runAutomation(r: Automations.Rule, e: Automations.Event = Automations.Event()) {
-        if (!prefs.rulesAccepted.value && r.action in setOf(Automations.Action.SEND, Automations.Action.WEBHOOK, Automations.Action.IFTTT)) return
         autoLock.withLock {
             prefs.setAutomations(Automations.save(automationRules().map { if (it.id == r.id) it.copy(lastRunMs = System.currentTimeMillis()) else it }))
         }
@@ -866,7 +878,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     /** APRS messages for gateway users go back to them over the mesh, acknowledged on their behalf. */
     private suspend fun onAprsHeard(h: org.highbridge.app.aprs.AprsRadio.Heard) {
-        if (!prefs.aprsGateway.value || !prefs.rulesAccepted.value || isBlocked(ProtocolType.APRS.name, h.from)) return
+        if (!prefs.aprsGateway.value || isBlocked(ProtocolType.APRS.name, h.from)) return
         val key = aprsGateway.meshKeyFor(h.to) ?: return
         val proto = runCatching { ProtocolType.valueOf(key.substringBefore(':')) }.getOrNull() ?: return
         if (isBlocked(proto.name, key.substringAfter(':'))) return
@@ -909,7 +921,6 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     /** [replyTo] = packet id being answered; [emoji] = send [text] (one emoji) as a reaction to [replyTo]. */
     suspend fun sendText(conversation: String, text: String, replyTo: String? = null, emoji: Boolean = false): Result<String> {
-        if (!prefs.rulesAccepted.value) return Result.failure(IllegalStateException(org.highbridge.app.ui.rulesRequired()))
         val t = parse(conversation)
         val radio = radio(t.protocol) ?: return Result.failure(IllegalStateException("Connect a ${t.protocol.shortTag} radio first"))
         airtimeHold()?.let { return Result.failure(it) }
@@ -924,7 +935,6 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     /** Drops a map pin and shares it on the channel (Meshtastic). */
     suspend fun shareWaypoint(protocol: ProtocolType, name: String, description: String, lat: Double, lon: Double, icon: Int, expireHours: Int): Result<Unit> = runCatching {
-        check(prefs.rulesAccepted.value) { org.highbridge.app.ui.rulesRequired() }
         val r = radio(protocol) ?: error("Connect a ${protocol.shortTag} radio first")
         airtimeHold()?.let { throw it }
         val expire = if (expireHours <= 0) 0L else System.currentTimeMillis() + expireHours * 3_600_000L
@@ -942,7 +952,6 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         IllegalStateException("You've used this hour's airtime allowance for ${prefs.region.value.label}. Wait a few minutes.") else null
 
     suspend fun sendPhoto(conversation: String, bitmap: android.graphics.Bitmap): Result<Int> = runCatching {
-        check(prefs.rulesAccepted.value) { org.highbridge.app.ui.rulesRequired() }
         airtimeHold()?.let { throw it }
         val t = parse(conversation)
         val bytes = LoRaImageCompressor.compressForLoRa(bitmap)
@@ -954,7 +963,6 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     suspend fun sendVoice(conversation: String, pcm: ShortArray, mode: Int = NativeCodec2.MODE_1200): Result<Int> = runCatching {
-        check(prefs.rulesAccepted.value) { org.highbridge.app.ui.rulesRequired() }
         airtimeHold()?.let { throw it }
         val t = parse(conversation)
         val bits = NativeCodec2(mode).use { it.encodePcm8k(pcm) }
@@ -1110,9 +1118,15 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     fun startTrack(): Long {
         val id = System.currentTimeMillis(); recordingTrackId = id
         lastTrackPoint = null; trackStats.value = 0 to 0.0; trackRecording.value = true
+        // A location foreground service keeps the track going with the screen off, and shows that it's running.
+        MeshBridgeService.setTracking(ctx, true)
         return id
     }
-    fun stopTrack() { recordingTrackId = null; trackRecording.value = false }
+    fun stopTrack() {
+        val was = recordingTrackId != null
+        recordingTrackId = null; trackRecording.value = false
+        if (was || MeshBridgeService.tracking) MeshBridgeService.setTracking(ctx, false)
+    }
 
     /** Periodic range-test pings on Meshtastic. */
     private var rangeJob: Job? = null

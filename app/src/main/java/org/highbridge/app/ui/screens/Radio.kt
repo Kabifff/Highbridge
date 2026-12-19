@@ -369,14 +369,15 @@ fun ConnectScreen() {
     val radios by app.radios.radios.collectAsState()
     var busy by remember { mutableStateOf<String?>(null) }
     var usbList by remember { mutableStateOf(UsbDevices.drivers(ctx.getSystemService(UsbManager::class.java))) }
-    val permissions = if (android.os.Build.VERSION.SDK_INT >= 31)
-        arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT)
-    else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
-    fun permitted() = permissions.all { ctx.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
-    fun scan() { if (permitted()) runCatching { scanner.stop(); scanner.start() } }
-    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { scan() }
-    org.highbridge.app.ui.OnVisibilityChange({ scan() }, { scanner.stop() })
+    // Nearby devices (Android 12+) or location (Android 11 and older, which needs it for Bluetooth scans), asked here,
+    // when you look for a radio, not at launch. Highbridge never works out your location from Bluetooth scans.
+    var btOk by remember { mutableStateOf(org.highbridge.app.ui.Perms.hasBluetooth(ctx)) }
+    val askBt = org.highbridge.app.ui.rememberPermissionAsk("bluetooth", org.highbridge.app.ui.Perms.bluetooth(),
+        tr(if (android.os.Build.VERSION.SDK_INT >= 31) "To find and connect to your radio, Highbridge needs Android's Nearby devices permission. It is used only to talk to mesh radios."
+           else "To find radios over Bluetooth, this version of Android requires location permission. Highbridge doesn't use Bluetooth scans to work out where you are."),
+        granted = { org.highbridge.app.ui.Perms.hasBluetooth(it) }) { ok -> btOk = ok }
+    DisposableEffect(btOk) { if (btOk) runCatching { scanner.start() }; onDispose { scanner.stop() } }
+    LaunchedEffect(Unit) { if (!btOk) askBt() }
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { HbHeader(tr("Connect a radio"), tr("Bluetooth, USB-C, or Reticulum over Wi-Fi"), onBack = { nav.popBackStack() }) }
@@ -396,9 +397,14 @@ fun ConnectScreen() {
             }
         }
         item { SectionLabel("Bluetooth") }
-        item { org.highbridge.app.ui.NotificationAccess() }
-        if (permitted() && !scanner.bluetoothOn) item { Text(tr("Turn on Bluetooth to find radios."), Modifier.padding(horizontal = 20.dp)) }
-        items(if (permitted()) found else emptyList(), key = { it.device.address }) { f ->
+        if (!btOk) item {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Text(tr("Bluetooth permission is off, so Highbridge can't look for radios. USB and Wi-Fi still work."))
+                TextButton(onClick = askBt) { Text(tr("Allow Bluetooth")) }
+            }
+        }
+        if (!scanner.bluetoothOn) item { Text(tr("Turn on Bluetooth to find radios."), Modifier.padding(horizontal = 20.dp)) }
+        items(found, key = { it.device.address }) { f ->
             var pick by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth().clickable { pick = true }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 f.guess?.let { ProtocolBadge(it) }
@@ -431,7 +437,7 @@ fun ConnectScreen() {
         }
         item {
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { if (permitted()) scan() else ask.launch(permissions) }) { Text(if (permitted()) tr("Scan again") else org.highbridge.app.ui.localized("Allow Bluetooth scanning", "Permitir búsqueda Bluetooth", "Tillat Bluetooth-søk")) }
+                OutlinedButton(onClick = { scanner.stop(); scanner.start() }) { Text(tr("Scan again")) }
             }
         }
         item { SectionLabel("USB-C") }

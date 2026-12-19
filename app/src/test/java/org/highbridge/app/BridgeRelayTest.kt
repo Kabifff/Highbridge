@@ -90,12 +90,12 @@ class BridgeRelayTest {
         engine.setRelayDirect(true)
         engine.updateRules(BridgeRules.suggest(mapOf(ProtocolType.MESHTASTIC to mtChannels,
             ProtocolType.MESHCORE to mcChannels), engine.mode.value.activeProtocols))
-        engine.mayRelay = { _, from -> from != alice.id }
+        engine.blocked = { _, from -> from == alice.id }
         engine.handleIncoming(channelMsg(mt.protocol, 1, alice.id, "blocked"), mt)
         engine.handleIncoming(dm(mt.protocol, alice.id, "ALIC", "@Bob blocked"), mt)
         assertTrue(mc.sent.isEmpty())
         assertTrue(mt.sent.isEmpty())
-        engine.mayRelay = { _, _ -> true }
+        engine.blocked = { _, _ -> false }
         engine.handleIncoming(channelMsg(mt.protocol, 1, alice.id, "allowed"), mt)
         assertEquals(1, mc.sent.size)
     }

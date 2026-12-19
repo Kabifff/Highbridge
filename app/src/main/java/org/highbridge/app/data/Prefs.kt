@@ -40,14 +40,11 @@ class Prefs(ctx: Context) {
     /** Pure black instead of the night greens whenever the dark theme shows, for OLED screens. */
     val oledBlack = state(sp.getBoolean("oled", false))
     /** Wardriving: share coverage with the stpaulmesh.com map; ping actively; skip a circle around home. */
-    val wardriveUpload = state(sp.getBoolean("wdUpload", false) && sp.getBoolean("wdAsked", false))
+    val wardriveUpload = state(sp.getBoolean("wdUpload", true))
     val wardrivePing = state(sp.getBoolean("wdPing", true))
     val wardriveHome = state(sp.getString("wdHome", "") ?: "")
     val wardriveHideM = state(sp.getInt("wdHideM", 400))
     /** Asked once, at the first Start, whether to share coverage. Until then nothing is uploaded. */
-    val rulesAccepted = state(sp.getInt("communityRulesVersion", 0) == 1)
-    fun acceptRules() { save { putInt("communityRulesVersion", 1) }; rulesAccepted.value = true }
-
     val wardriveAsked = state(sp.getBoolean("wdAsked", false))
     /** The network (ProtocolType name) of your last wardrive, picked again next time ("" = none yet). */
     val wardriveProto = state(sp.getString("wdProto", "") ?: "")
@@ -322,5 +319,46 @@ class Prefs(ctx: Context) {
     fun setPin(record: String?) { pinRecord.value = record; save { if (record == null) remove("pin") else putString("pin", record) }; setPinTries(0, 0) }
     fun setPinTries(failures: Int, lockedUntil: Long) { pinFailures.value = failures; pinLockedUntil.value = lockedUntil; save { putInt("pinFails", failures).putLong("pinLockUntil", lockedUntil) } }
     fun setDuress(record: String?) { duressRecord.value = record; save { if (record == null) remove("duress") else putString("duress", record) } }
+    // ---------------------------------------------------------------- consent and privacy choices (0.22.3)
+
+    /**
+     * Whether Highbridge may use this phone's location at all (grid square, maps, sharing, tracks). Null until decided:
+     * installs from before 0.22.3 that already had location permission keep using it (see [migrateLocationChoice]).
+     * Granting the permission alone never starts the GPS.
+     */
+    val useLocation = state(if (sp.contains("useLocation")) sp.getBoolean("useLocation", false) else null)
+    fun setUseLocation(v: Boolean) { useLocation.value = v; save { putBoolean("useLocation", v) } }
+    /** Called once at start: an earlier install that had granted location keeps the behaviour it had. */
+    fun migrateLocationChoice(hadPermission: Boolean) {
+        if (useLocation.value == null) setUseLocation(onboarded.value && hadPermission)
+    }
+
+    /** The Terms of Use and Community Guidelines version accepted on this phone (0 = never). See [org.highbridge.app.ui.Terms]. */
+    val termsAccepted = state(sp.getInt("termsAccepted", 0))
+    fun setTermsAccepted(v: Int) { termsAccepted.value = v; save { putInt("termsAccepted", v) } }
+
+    /**
+     * The coverage-sharing disclosure version the person agreed to (0 = none). Consent to an older version, or to a
+     * different recipient, doesn't count: the wardriving screen asks again.
+     */
+    val wardriveConsentVersion = state(sp.getInt("wdConsentV", if (sp.getBoolean("wdAsked", false)) 1 else 0))
+    fun setWardriveConsentVersion(v: Int) { wardriveConsentVersion.value = v; save { putInt("wdConsentV", v) } }
+    /** The custom coverage endpoint the person confirmed (blank = none). Samples only go to a confirmed address. */
+    val wdFwdConfirmed = state(sp.getString("wdFwdOk", sp.getString("wdFwdUrl", "")) ?: "")
+    fun setWdFwdConfirmed(v: String) { wdFwdConfirmed.value = v; save { putString("wdFwdOk", v) } }
+
+    /** Permissions already asked for once and refused, so Highbridge explains instead of asking again. */
+    val permsRefused = state(sp.getStringSet("permsRefused", emptySet())?.toSet() ?: emptySet())
+    fun setPermRefused(name: String, refused: Boolean) {
+        val next = if (refused) permsRefused.value + name else permsRefused.value - name
+        permsRefused.value = next; save { putStringSet("permsRefused", next) }
+    }
+    /** Whether the notification permission was offered once after the first radio connected. */
+    val notifAsked = state(sp.getBoolean("notifAsked", false))
+    fun setNotifAsked(v: Boolean) { notifAsked.value = v; save { putBoolean("notifAsked", v) } }
+    /** The SOS safety note was shown and acknowledged once. */
+    val sosNoteSeen = state(sp.getBoolean("sosNoteSeen", false))
+    fun setSosNoteSeen(v: Boolean) { sosNoteSeen.value = v; save { putBoolean("sosNoteSeen", v) } }
+
     fun wipe() { sp.edit().clear().commit() }
 }

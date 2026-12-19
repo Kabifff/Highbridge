@@ -35,8 +35,9 @@ object TransportRegistry {
     /** Lets the service ask the app to reconnect remembered radios after a reboot. */
     @Volatile var reconnect: (suspend () -> Unit)? = null
     /** Networks whose radio is in licensed (ham) mode, where private channels must never be bridged. */
-    @Volatile var mayRelay: (String, String) -> Boolean = { _, _ -> false }
     @Volatile var licensed: () -> Set<ProtocolType> = { emptySet() }
+    /** Senders the person blocked or ignored on this phone (protocol, sender id); the bridge never passes them on. */
+    @Volatile var blocked: (ProtocolType, String) -> Boolean = { _, _ -> false }
 }
 
 /** Remembers the chosen bridge mode between restarts. */
@@ -81,9 +82,9 @@ class MeshBridgeService : Service() {
      * (ForegroundServiceDidNotStartInTimeException) after a few seconds.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        goForeground(if (wardriving) "Recording coverage" else if (BridgePrefs.isEnabled(this)) "Starting radio bridge…" else "Keeping your radios connected")
+        goForeground(statusText(if (BridgePrefs.isEnabled(this)) "Starting radio bridge…" else "Keeping your radios connected"))
         val bridgeOn = BridgePrefs.isEnabled(this)
-        if (!wardriving && !bridgeOn && !TransportRegistry.hasConnectedRadios()) {
+        if (!bridgeOn && !TransportRegistry.hasConnectedRadios() && !needsLocation) {
             engine?.stop(); engine = null
             stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY
         }
@@ -92,7 +93,7 @@ class MeshBridgeService : Service() {
             val provider = TransportRegistry.provider
             if (bridgeOn && provider != null) startBridge(provider()) else {
                 engine?.stop(); engine = null
-                goForeground(if (wardriving) "Recording coverage" else if (provider == null) "Open the app to reconnect your radios" else "Connected to your radios")
+                goForeground(statusText(if (provider == null) "Open the app to reconnect your radios" else "Connected to your radios"))
             }
         }
         return START_STICKY
@@ -110,8 +111,8 @@ class MeshBridgeService : Service() {
             e.setBridgeMode(mode)
             e.updateRules(rules)
             e.setRelayDirect(relay)
-            e.mayRelay = { protocol, sender -> TransportRegistry.mayRelay(protocol, sender) }
             e.licensed = { TransportRegistry.licensed() }
+            e.blocked = { p, id -> TransportRegistry.blocked(p, id) }
             e.start()
         }
         current = engine
@@ -122,8 +123,8 @@ class MeshBridgeService : Service() {
     fun stopBridge() {
         engine?.stop(); engine = null; current = null
         BridgePrefs.setEnabled(this, false)
-        if (!wardriving && !TransportRegistry.hasConnectedRadios()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
-        else goForeground("Connected to your radios")
+        if (!TransportRegistry.hasConnectedRadios() && !needsLocation) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+        else goForeground(statusText("Connected to your radios"))
     }
 
     private fun goForeground(text: String) {
@@ -138,7 +139,8 @@ class MeshBridgeService : Service() {
         val icon = resources.getIdentifier("ic_stat_highbridge", "drawable", packageName).takeIf { it != 0 }
             ?: android.R.drawable.stat_sys_data_bluetooth
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(if (wardriving) "Highbridge: wardriving" else if (BridgePrefs.isEnabled(this)) "Highbridge: bridge on" else "Highbridge")
+            .setContentTitle(when { wardriving -> translate("Highbridge: wardriving (using location)"); tracking -> translate("Highbridge: recording a track (using location)")
+                BridgePrefs.isEnabled(this) -> "Highbridge: bridge on"; else -> "Highbridge" })
             .setContentText(text)
             .setSmallIcon(icon)
             .setContentIntent(open)
@@ -148,41 +150,54 @@ class MeshBridgeService : Service() {
                 fun action(label: String, what: String, code: Int) = addAction(0, label, android.app.PendingIntent.getBroadcast(this@MeshBridgeService, code,
                     Intent(what).setClassName(packageName, "org.highbridge.app.radio.ServiceActionReceiver"),
                     android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT))
-                if (wardriving) action("Stop GPS", ACTION_STOP_GPS, NOTIF_ID + 4)
-                else if (TransportRegistry.hasConnectedRadios()) action("Check in", ACTION_CHECKIN, NOTIF_ID + 1)
+                if (TransportRegistry.hasConnectedRadios()) action("Check in", ACTION_CHECKIN, NOTIF_ID + 1)
                 if (BridgePrefs.isEnabled(this@MeshBridgeService)) action("Turn bridge off", ACTION_BRIDGE_OFF, NOTIF_ID + 2)
                 if (TransportRegistry.hasConnectedRadios()) action("Disconnect", ACTION_DISCONNECT, NOTIF_ID + 3)
+                if (needsLocation) action(translate("Stop using location"), ACTION_STOP_LOCATION, NOTIF_ID + 4)
             }
             .build()
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
-                    (if (wardriving) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
-                startForeground(NOTIF_ID, notif, type)
-            } else startForeground(NOTIF_ID, notif)
-        } catch (failure: RuntimeException) {
-            endCoverage()
-            if (Build.VERSION.SDK_INT >= 29 && runCatching {
-                    startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-                }.isSuccess) return
-            stopSelf()
-            return
-        }
-        if (wardriving) {
-            val ready = coverageReady
-            coverageReady = null
-            ready?.invoke()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Wardriving and track recording add the location type so GPS keeps working with the screen off. The type is
+            // only claimed while one of them runs and Android still allows location; it's never claimed otherwise.
+            val wantLocation = needsLocation && hasLocationPermission()
+            val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or (if (wantLocation) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+            val result = runCatching { startForeground(NOTIF_ID, notif, type) }
+            if (result.isFailure && wantLocation) {
+                // Android refused the location type (permission revoked, or started from the background). Keep the radios
+                // connected, but stop the location work instead of letting it carry on without a valid location service.
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                locationRefused("Android didn't allow location in the background, so location recording stopped. Open Highbridge and start it again.")
+            } else if (result.isFailure) throw result.exceptionOrNull()!!
+            else if (needsLocation && !wantLocation) locationRefused("Location permission is off, so location recording stopped.")
+        } else {
+            startForeground(NOTIF_ID, notif)
         }
     }
 
+    private fun hasLocationPermission() =
+        checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** What the notification says, with location work named first so it's never hidden behind the radio status. */
+    private fun statusText(radio: String) = when {
+        wardriving -> translate("Recording coverage with your location") + " · $radio"
+        tracking -> translate("Recording a GPS track") + " · $radio"
+        else -> radio
+    }
+
+    private fun locationRefused(why: String) {
+        wardriving = false; tracking = false
+        onLocationRefused?.invoke(why)
+    }
+
     override fun onDestroy() {
-        endCoverage()
         engine?.stop(); current = null; serviceScope.cancel(); super.onDestroy()
     }
 
     companion object {
+        /** Set by the app to its translator, so the location wording in the notification follows the app's language. */
+        @Volatile var translate: (String) -> String = { it }
         const val CHANNEL_ID = "highbridge_bridge"
-        const val ACTION_STOP_GPS = "org.highbridge.action.STOP_GPS"
         const val ACTION_CHECKIN = "org.highbridge.action.CHECKIN"
         const val ACTION_BRIDGE_OFF = "org.highbridge.action.BRIDGE_OFF"
         const val ACTION_DISCONNECT = "org.highbridge.action.DISCONNECT"
@@ -194,27 +209,21 @@ class MeshBridgeService : Service() {
         /** Called from the app when the user turns the bridge on. */
         fun enableAndStart(ctx: Context) { BridgePrefs.setEnabled(ctx, true); start(ctx) }
         fun start(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, MeshBridgeService::class.java))
+        const val ACTION_STOP_LOCATION = "org.highbridge.action.STOP_LOCATION"
         /** Set by the wardriver; the service re-posts its notification with location access. */
         @Volatile var wardriving = false
-        private var coverageReady: (() -> Unit)? = null
-        private var coverageLost: (() -> Unit)? = null
-
-        private fun endCoverage() {
-            val lost = coverageLost
-            wardriving = false
-            coverageReady = null
-            coverageLost = null
-            lost?.invoke()
-        }
-
-        @Synchronized
-        fun setWardriving(ctx: Context, on: Boolean, ready: (() -> Unit)? = null, lost: (() -> Unit)? = null) {
-            if (!on && !wardriving) return
-            wardriving = on
-            coverageReady = ready
-            coverageLost = lost
-            runCatching { start(ctx) }.onFailure { endCoverage() }
-        }
+            private set
+        /** Set while a GPS track is recorded; same as wardriving. */
+        @Volatile var tracking = false
+            private set
+        val needsLocation: Boolean get() = wardriving || tracking
+        /**
+         * Told when Android refuses the location type or the permission is gone: the app must stop its location work
+         * (it is given a sentence to show). Set by the app at start.
+         */
+        @Volatile var onLocationRefused: ((String) -> Unit)? = null
+        fun setWardriving(ctx: Context, on: Boolean) { wardriving = on; start(ctx) }
+        fun setTracking(ctx: Context, on: Boolean) { tracking = on; start(ctx) }
     }
 }
 

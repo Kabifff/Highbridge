@@ -162,37 +162,23 @@ class Wardriver(
         _log.value = emptyList()
         _state.value = State(running = true, protocol = protocol, session = session, note = tr("Waiting for GPS…"), mode = m)
         addLog("INFO", tr("Started: %s on %s").format(tr(m.label), networkName(protocol)))
-        MeshBridgeService.setWardriving(ctx, true,
-            ready = { if (_state.value.running && _state.value.session == session) beginGps(protocol, session) },
-            lost = { stop(tr("Location is off or not allowed: %s").format("GPS")) })
-    }
-
-    private fun precise() = ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
-        android.content.pm.PackageManager.PERMISSION_GRANTED
-
-    @SuppressLint("MissingPermission")
-    private fun beginGps(protocol: ProtocolType, session: Long) {
-        try {
-            check(precise())
-            checkNotNull(lm).requestLocationUpdates(LocationManager.GPS_PROVIDER, 2_000L, 3f, listener, Looper.getMainLooper())
-        } catch (e: RuntimeException) {
-            stop(tr("Location is off or not allowed: %s").format(e.message))
-            return
-        }
+        runCatching {
+            lm?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2_000L, 3f, listener, Looper.getMainLooper())
+        }.onFailure { _state.update { s -> s.copy(note = tr("Location is off or not allowed: %s").format(it.message)) } }
         runCatching { lm?.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 10_000L, 10f, listener, Looper.getMainLooper()) }
+        MeshBridgeService.setWardriving(ctx, true)
         job = scope.launch {
             launch { loadCovered(protocol) }
             var lastUpload = SystemClock.elapsedRealtime()
             while (isActive) {
                 delay(1_000)
-                if (!precise() || !MeshBridgeService.wardriving) { stop(); return@launch }
                 try { tick(protocol, session) }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { addLog("INFO", e.message ?: e.javaClass.simpleName, error = true) }
                 if (SystemClock.elapsedRealtime() - lastUpload > 120_000) {
                     lastUpload = SystemClock.elapsedRealtime()
-                    if (prefs.wardriveAsked.value && prefs.wardriveUpload.value) upload(protocol)
-                    if (prefs.wdFwdUrl.value.isNotBlank()) forward()
+                    if (shareOn()) upload(protocol)
+                    if (forwardOn()) forward()
                 }
             }
         }
@@ -218,8 +204,8 @@ class Wardriver(
             writeRx(rx, proto, s.session)
             if (proto == ProtocolType.MESHCORE && prefs.wdRemoveCh.value)
                 (radio(proto) as? MeshCoreRadio)?.removeWardriveChannel()?.onSuccess { if (it) addLog("INFO", tr("Took #wardriving off the radio")) }
-            if (prefs.wardriveAsked.value && prefs.wardriveUpload.value) upload(proto)
-            if (prefs.wdFwdUrl.value.isNotBlank()) forward()
+            if (shareOn()) upload(proto)
+            if (forwardOn()) forward()
             delay(2_000)
             if (!_state.value.running) { tones?.release(); tones = null }
         }
@@ -241,10 +227,12 @@ class Wardriver(
     private fun freshFix(): Location? = fix?.takeIf { SystemClock.elapsedRealtime() - fixAt < 15_000 }
 
     /** True inside the "hide around home" circle, where nothing is recorded. */
-    private fun hidden(lat: Double, lon: Double): Boolean {
-        val home = prefs.wardriveHome.value.split(',').mapNotNull { it.trim().toDoubleOrNull() }
-        return home.size == 2 && Geo.distanceM(home[0], home[1], lat, lon) < prefs.wardriveHideM.value
-    }
+    private fun hidden(lat: Double, lon: Double): Boolean = insideCircle(prefs.wardriveHome.value, prefs.wardriveHideM.value, lat, lon)
+
+    /** Sharing with stpaulmesh.com: switched on, and agreed to under the current disclosure. Checked before every batch. */
+    private fun shareOn() = shareAllowed(prefs.wardriveUpload.value, prefs.wardriveConsentVersion.value)
+    /** Your own endpoint: only the address you confirmed in the dialog that names it. */
+    private fun forwardOn() = prefs.wdFwdUrl.value.isNotBlank() && prefs.wdFwdUrl.value.trim() == prefs.wdFwdConfirmed.value.trim()
 
     /** Squares that already heard the mesh within the smart-pinging window, from what this phone recorded. */
     private suspend fun loadCovered(protocol: ProtocolType) {
@@ -530,8 +518,7 @@ class Wardriver(
                     heard: Int = 0, source: String? = null, remoteSnr: Float? = null, detail: String? = null) =
         WardriveSampleEntity(session = session, protocol = protocol.name, lat = lat, lon = lon, timeMs = System.currentTimeMillis(), kind = kind,
             snr = snr, rssi = rssi, heard = heard, source = source, noise = lastNoise, remoteSnr = remoteSnr, detail = detail, mode = mode.name,
-            uploaded = !prefs.wardriveAsked.value || !prefs.wardriveUpload.value,
-            forwarded = prefs.wdFwdUrl.value.isBlank())
+            uploaded = !shareOn(), forwarded = !forwardOn())
 
     private suspend fun record(sample: WardriveSampleEntity) {
         dao.insertWardrive(sample)
@@ -571,13 +558,14 @@ class Wardriver(
         runCatching {
             var total = 0
             while (true) {
-                if (!prefs.wardriveAsked.value || !prefs.wardriveUpload.value) break
+                // Withdrawn while a backlog was going out: stop here, and what's left stays on the phone.
+                if (!shareOn()) break
                 val batch = dao.wardrivePending(protocol.name, 400)
                 if (batch.isEmpty()) break
                 val arr = JSONArray()
                 batch.forEach { s ->
-                    if (hidden(s.lat, s.lon)) return@forEach
                     val k = WardriveRules.mapKind(s.kind, s.detail) ?: return@forEach   // held pings, noise readings, missed traces stay here
+                    if (hidden(s.lat, s.lon)) return@forEach   // inside a home circle set after it was recorded: never leaves the phone
                     arr.put(JSONObject().put("t", s.timeMs).put("la", Math.round(s.lat * 1e4) / 1e4).put("lo", Math.round(s.lon * 1e4) / 1e4)
                         .put("k", k).put("h", s.heard).apply { s.snr?.let { put("s", it.toDouble()) }; s.rssi?.let { put("r", it) } })
                 }
@@ -587,7 +575,7 @@ class Wardriver(
                     c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15_000; c.readTimeout = 20_000
                     c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("User-Agent", "Highbridge-Android")
                     c.instanceFollowRedirects = false
-                    if (!prefs.wardriveAsked.value || !prefs.wardriveUpload.value) break
+                    if (!shareOn()) break
                     c.outputStream.use { it.write(body) }
                     val code = c.responseCode
                     val reply = runCatching { (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() }.getOrNull().orEmpty()
@@ -614,10 +602,10 @@ class Wardriver(
     suspend fun forward(): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val url = prefs.wdFwdUrl.value.trim()
-            if (url.isEmpty()) return@runCatching 0
+            if (url.isEmpty() || !forwardOn()) return@runCatching 0
             require(url.startsWith("https://", true)) { tr("The address must start with https://") }
-            val apiKey = prefs.wdFwdKey.value.trim()
             val self = (radio(ProtocolType.MESHCORE) as? MeshCoreRadio)?.selfInfo?.value
+            val apiKey = prefs.wdFwdKey.value.trim()
             val station = WardriveRules.Station(
                 contact = if (prefs.wdFwdContact.value) self?.publicKey?.let { MC.hex(it, 4) } else null,
                 radioFreq = self?.let { WardriveRules.radioFreq(it.freqKhz, it.bwHz, it.sf, it.cr) },
@@ -627,13 +615,13 @@ class Wardriver(
             while (true) {
                 val batch = dao.wardriveToForward(50)
                 if (batch.isEmpty()) break
-                val items = batch.filter { !hidden(it.lat, it.lon) && WardriveRules.forwardable(it.kind, it.detail) }.map { WardriveRules.forwardItem(rowOf(it), station, idBytes) }
+                val items = batch.filter { WardriveRules.forwardable(it.kind, it.detail) && !hidden(it.lat, it.lon) }.map { WardriveRules.forwardItem(rowOf(it), station, idBytes) }
                 if (items.isNotEmpty()) {
                     val body = JSONObject().put("data", JSONArray(items.map { JSONObject(it.filterValues { v -> v != null }) })).toString().toByteArray()
                     val c = URL(url).openConnection() as HttpURLConnection
                     c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 10_000; c.readTimeout = 10_000; c.instanceFollowRedirects = false
                     c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("User-Agent", "Highbridge-Android")
-                    if (url != prefs.wdFwdUrl.value.trim() || apiKey != prefs.wdFwdKey.value.trim()) break
+                    if (!forwardOn() || url != prefs.wdFwdUrl.value.trim() || apiKey != prefs.wdFwdKey.value.trim()) break
                     apiKey.takeIf { it.isNotEmpty() }?.let { c.setRequestProperty("X-API-Key", it) }
                     c.outputStream.use { it.write(body) }
                     val code = c.responseCode
@@ -657,13 +645,13 @@ class Wardriver(
     suspend fun uploadAll(): ShareResult {
         val sent = LinkedHashMap<ProtocolType, Int>()
         val errors = ArrayList<String>()
-        val mapOn = prefs.wardriveAsked.value && prefs.wardriveUpload.value
+        val mapOn = shareOn()
         if (mapOn) for (p in PROTOCOLS) {
             val r = upload(p)
             r.getOrNull()?.let { if (it > 0) sent[p] = it }
             r.exceptionOrNull()?.let { errors += "${networkName(p)}: ${it.message ?: "upload failed"}" }
         }
-        val fwd = if (prefs.wdFwdUrl.value.isNotBlank()) forward() else null
+        val fwd = if (forwardOn()) forward() else null
         return ShareResult(sent, errors.joinToString("; ").ifBlank { null }, fwd?.getOrNull(), fwd?.exceptionOrNull()?.let { it.message ?: "failed" }, mapOn)
     }
 
@@ -672,6 +660,18 @@ class Wardriver(
 
     companion object {
         const val API = "https://stpaulmesh.com/api/coverage"
+        /**
+         * The coverage-sharing disclosure people agree to. 2 (0.22.3): names the recipient and the public map, explains that
+         * positions with times can reveal journeys, and how withdrawing and deleting work. Raise it when the recipient, the
+         * purpose or what is sent changes, so earlier consent doesn't carry over.
+         */
+        const val CONSENT_VERSION = 2
+        fun shareAllowed(upload: Boolean, consentVersion: Int) = upload && consentVersion >= CONSENT_VERSION
+        /** True inside the home privacy circle ("lat,lon" and metres), where nothing is recorded or sent. */
+        fun insideCircle(home: String, hideM: Int, lat: Double, lon: Double): Boolean {
+            val h = home.split(',').mapNotNull { it.trim().toDoubleOrNull() }
+            return h.size == 2 && Geo.distanceM(h[0], h[1], lat, lon) < hideM
+        }
         val PROTOCOLS = listOf(ProtocolType.MESHTASTIC, ProtocolType.MESHCORE)
         fun networkName(p: ProtocolType?) = if (p == ProtocolType.MESHCORE) "MeshCore" else "Meshtastic"
         private const val SENT = 0; private const val REPLY = 1; private const val LOST = 2

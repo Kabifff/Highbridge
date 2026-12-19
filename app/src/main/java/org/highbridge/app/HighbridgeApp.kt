@@ -29,6 +29,8 @@ class HighbridgeApp : Application() {
         org.highbridge.app.ui.AppLanguage.apply(prefs)
         radios = RadioManager(this, db.dao(), prefs)
         location = LocationScheduler(this, prefs, radios)
+        // Upgrades from before 0.22.3 keep using location if they had already allowed it; new installs start with it off.
+        prefs.migrateLocationChoice(org.highbridge.app.ui.Perms.hasAnyLocation(this))
         power = PowerProfileManager(this, prefs).also { it.start() }
         updater = org.highbridge.app.update.AndroidUpdater(this, prefs).also { it.start() }
         // Keeps a paired Wear OS watch up to date (Google Play build only; a no-op otherwise).

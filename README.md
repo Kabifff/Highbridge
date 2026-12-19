@@ -1,9 +1,7 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.png">
-    <img src="docs/readme/banner-light.png" width="100%" alt="Highbridge, West 7th · Saint Paul. One bridge for every mesh.">
-  </picture>
+  <img src="docs/readme/icons/app.png" width="112" height="112" alt="Highbridge logo">
 </p>
+<h1 align="center">Highbridge</h1>
 
 <p align="center">
   <a href="https://github.com/Kabifff/Highbridge/releases/latest"><img src="https://img.shields.io/github/v/release/Kabifff/Highbridge?style=flat-square&label=release&color=2D6A2E" alt="Latest release"></a>
@@ -13,8 +11,8 @@
 </p>
 
 <p align="center">
-  <b>Off-grid LoRa mesh messaging for Android, Windows, Mac, iPhone and the web.</b><br>
-  Meshtastic, MeshCore and Reticulum radios in one app, with a bridge between them.
+  <b>Off-grid messaging, maps and radio tools.</b><br>
+  Connect compatible Meshtastic and MeshCore radios. The full Android edition also supports Reticulum.
 </p>
 
 <p align="center">
@@ -41,9 +39,19 @@
   <img src="docs/readme/hero.png" width="100%" alt="Highbridge for Windows showing a map of mesh nodes around Saint Paul's High Bridge, with the Android app's chat list and a LongFast conversation in front">
 </p>
 
-**One bridge for every mesh.** Highbridge is an app for off-grid LoRa mesh radios, for Android phones and Windows computers, with an experimental macOS desktop build and a version that runs in your web browser. It talks to **Meshtastic**, **MeshCore** and **Reticulum (RNode)** radios from one app, and can bridge channels and private messages between them.
+Highbridge is a free, open-source app for off-grid mesh radio. Pair a compatible radio to exchange messages with nearby users, see how well your network is reaching them, and manage your radios from a phone or computer. A running Highbridge device can also relay selected channels across mesh networks when it has a connection to both.
 
-It's named for Saint Paul's High Bridge, which joins the West 7th neighborhood to the West Side bluffs. It's made in Saint Paul and works with any LoRa band in the world.
+| What you can do | How Highbridge helps |
+| --- | --- |
+| Message your group | Use channels and direct messages, search conversations, and share channels by QR code. Compatible Android setups can send small photos and voice notes over LoRa. |
+| Connect mesh networks | Pair channels across connected networks or route explicitly addressed private messages on supported setups. |
+| Explore and diagnose coverage | View nodes that share a position, inspect signal and battery readings, use offline maps on supported builds, and record coverage on Android. |
+| Set up and maintain radios | Connect over Bluetooth, USB or a local network where supported. Adjust presets and channels, inspect telemetry, and update firmware on supported hardware. |
+| Work in the field | Use check-ins, geofence alerts, a compass, and APRS tools on supported builds. |
+
+**Choose a build.** Android and Windows have downloadable builds, macOS is in preview, and the web app supports core Meshtastic and MeshCore workflows in compatible browsers. There's also an early iPhone and iPad build for developers using Xcode. See [the feature guide](FEATURES.md) and [user manual](https://stpaulmesh.com/highbridge-manual) for details.
+
+Highbridge is named for Saint Paul's High Bridge, which links the West 7th neighborhood with the West Side bluffs.
 
 > [!NOTE]
 > **Status: early.** The code builds and its logic tests pass, but it has not been extensively tested on real radios yet. Please [report what works and what doesn't](https://github.com/Kabifff/Highbridge/issues).

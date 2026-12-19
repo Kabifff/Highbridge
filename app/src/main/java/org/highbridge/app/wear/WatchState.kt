@@ -34,7 +34,10 @@ object WatchState {
         val convs = JSONArray()
         dao.recentConversations(MAX_CONVS).forEach { c ->
             val msgs = JSONArray()
-            dao.lastMessages(c.conversation, MAX_MSGS).reversed().filter { it.outgoing || !app.radios.isBlocked(it.protocol, it.fromId) }.forEach { m ->
+            val blocked = app.prefs.blocked.value
+            // Messages stored before their sender was blocked stay hidden on the watch too, as they are on the phone.
+            dao.lastMessages(c.conversation, MAX_MSGS).reversed()
+                .filter { m -> m.outgoing || org.highbridge.app.ui.BlockList.key(m.protocol, m.fromId) !in blocked }.forEach { m ->
                 msgs.put(JSONObject().put("from", m.fromName).put("text", m.text.take(300)).put("out", m.outgoing).put("t", m.timeMs))
             }
             convs.put(JSONObject().put("id", c.conversation).put("title", conversationTitle(c.conversation, nodeNames, channelNames))
@@ -55,6 +58,8 @@ object WatchState {
             val o = JSONObject(body)
             val text = o.optString("text").trim().take(200)
             if (text.isEmpty()) "Nothing to send"
+            // Replies are messages people write, so they need the Terms of Use accepted on the phone first.
+            else if (!org.highbridge.app.ui.Terms.accepted(app.prefs)) "Open Highbridge on your phone and agree to the terms first"
             else app.radios.sendText(o.getString("conv"), text).fold({ "Sent" }, { "Not sent: ${it.message}" })
         }
         PATH_CHECKIN -> app.radios.broadcastStatus(false).let { if (it.isEmpty()) "No radio connected" else "Checked in on ${it.joinToString()}" }

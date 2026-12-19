@@ -243,6 +243,7 @@ fun CheckInScreen() {
             }
             Text(tr("An SOS is a message to everyone on the mesh. It does not call emergency services. Call 911 (or your local number) if you can."),
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr(org.highbridge.app.ui.SOS_NOTE), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -468,7 +469,13 @@ fun TracksScreen() {
         item { HbHeader(tr("GPX tracks"), tr("Record and export GPX 1.1"), onBack = { nav.popBackStack() }) }
         item {
             Column(Modifier.padding(20.dp)) {
-                Button(onClick = { if (recording) app.radios.stopTrack() else app.radios.startTrack() }) { Text(tr(if (recording) "Stop recording" else "Start recording")) }
+                val askPrecise = org.highbridge.app.ui.rememberPermissionAsk("location-precise", org.highbridge.app.ui.Perms.location(precise = true),
+                    tr("A GPS track needs your precise location, also while the screen is off. A notification shows while it records, with a button to stop. The track stays on this phone unless you export it."),
+                    granted = { org.highbridge.app.ui.Perms.hasPrecise(it) }) { ok ->
+                    if (ok) { app.prefs.setUseLocation(true); app.location.start(); app.radios.startTrack() }
+                    else ctx.toast(tr("Track recording needs precise location."), long = true)
+                }
+                Button(onClick = { if (recording) app.radios.stopTrack() else askPrecise() }) { Text(tr(if (recording) "Stop recording" else "Start recording")) }
                 if (recording) Text(tr("Recording") + ": ${stats.first} " + tr("points") + " · " +
                     (if (metric) "%.2f km".format(stats.second / 1000) else "%.2f mi".format(stats.second / 1609.344)), fontWeight = FontWeight.Bold)
                 Text(tr("While recording, the GPS checks every 10 seconds and saves a point each time you've moved 10 m (33 ft), so standing still doesn't fill the track. Restarting the app ends the recording."),

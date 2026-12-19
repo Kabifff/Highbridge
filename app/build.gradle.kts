@@ -141,7 +141,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     // Real org.json for plain JVM tests (Android's is a stub there).
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20261213")
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.room:room-testing:2.8.4")
     testImplementation("androidx.test:core-ktx:1.6.1")

@@ -17,6 +17,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -170,26 +173,25 @@ private fun DriveTab(mapView: MapView, proto: ProtocolType, setProto: (ProtocolT
     val samples by remember(session) { app.db.dao().wardriveSession(session) }.collectAsState(emptyList())
     var askShare by remember { mutableStateOf(false) }
 
-    fun startGps() { runCatching { wd.start(proto) }.onFailure { ctx.toast(it.message, long = true) } }
-    val locationRequest = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (grants[android.Manifest.permission.ACCESS_FINE_LOCATION] == true) startGps()
-        else ctx.toast(tr("Location is off or not allowed: %s").format("GPS"), long = true)
+    fun begin() = runCatching { wd.start(proto) }.onFailure { ctx.toast(it.message, long = true) }
+    val consentV by app.prefs.wardriveConsentVersion.collectAsState()
+    val consented = consentV >= Wardriver.CONSENT_VERSION
+    var startAfterConsent by remember { mutableStateOf(true) }
+    // Wardriving maps where the radio hears the mesh, so it needs precise location, also with the screen off (shown by a
+    // notification with a Stop button). Asked here, when you start, never at launch.
+    val askPrecise = org.highbridge.app.ui.rememberPermissionAsk("location-precise", org.highbridge.app.ui.Perms.location(precise = true),
+        tr("Wardriving records where your radio hears the mesh, so it needs your precise location, also while the screen is off. A notification shows while it runs, with a button to stop."),
+        granted = { org.highbridge.app.ui.Perms.hasPrecise(it) }) { ok ->
+        when {
+            !ok -> ctx.toast(tr("Wardriving needs precise location. Nothing was started."), long = true)
+            !consented -> { startAfterConsent = true; askShare = true }
+            else -> begin()
+        }
     }
-    fun begin() {
-        if (ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) startGps()
-        else locationRequest.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION))
+    if (askShare) ShareConsentDialog(startAfterConsent, onDismiss = { askShare = false }) { shared ->
+        askShare = false
+        if (startAfterConsent) begin()
     }
-    // Prominent disclosure and consent before any location leaves the phone.
-    if (askShare) org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { askShare = false },
-        title = { Text(tr("Share your coverage?")) },
-        text = { Text(tr("While wardriving, Highbridge uses your precise location, also with the screen off, to record where your radio hears the mesh. " +
-            "If you share, it sends stpaulmesh.com your position rounded to about 10 m, the time and signal readings, for the public coverage map. " +
-            "No names, node IDs or device details are sent. You can change this any time on this screen.") +
-            if (fwd.isBlank()) "" else "\n" + org.highbridge.app.ui.localized("Sharing also sends to", "También se envía a", "Deling sender også til") + " " + android.net.Uri.parse(fwd).host) },
-        confirmButton = { TextButton(onClick = { askShare = false; app.prefs.setWardriveUpload(true); app.prefs.setWardriveAsked(true); begin() }) { Text(tr("Share and start")) } },
-        dismissButton = { TextButton(onClick = { askShare = false; app.prefs.setWardriveUpload(false); app.prefs.setWardriveAsked(true)
-            app.prefs.setWdFwdUrl(""); app.prefs.setWdFwdKey(""); begin() }) { Text(tr("Keep on my phone")) } })
 
     // Follow your position until you drag the map yourself; the button on the map turns it back on.
     var follow by remember { mutableStateOf(true) }
@@ -277,8 +279,7 @@ private fun DriveTab(mapView: MapView, proto: ProtocolType, setProto: (ProtocolT
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!st.running) Button(onClick = {
                         if (proto !in radios) ctx.toast(tr("Connect your %s radio first").format(net(proto)), long = true)
-                        else if (!app.prefs.wardriveAsked.value || ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) askShare = true
-                        else begin()
+                        else askPrecise()
                     }) { Text(tr("Start")) }
                     else {
                         Button(onClick = { wd.stop(tr("Stopped")) }) { Text(tr("Stop")) }
@@ -319,6 +320,28 @@ private fun DriveTab(mapView: MapView, proto: ProtocolType, setProto: (ProtocolT
                 Modifier.padding(16.dp, 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+// Prominent disclosure and consent before any location leaves the phone. Asked again whenever the disclosure or the
+// recipient changes (Wardriver.CONSENT_VERSION), so an old yes never covers something different.
+@Composable
+private fun ShareConsentDialog(startAfterConsent: Boolean, onDismiss: () -> Unit, onDone: (shared: Boolean) -> Unit) {
+    val p = HighbridgeApp.instance.prefs
+    org.highbridge.app.ui.HbAlertDialog(onDismissRequest = onDismiss,
+        title = { Text(tr("Share your coverage?")) },
+        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(tr("While wardriving, Highbridge uses your precise location, also with the screen off, to record where your radio hears the mesh. These recordings stay on this phone."))
+            Text(tr("If you share, St. Paul Mesh (stpaulmesh.com) receives each sample's position rounded to about 10 m, its time and signal readings, every couple of minutes while you drive. The results appear on a public coverage map."))
+            Text(tr("No names, node IDs or device details are sent. Positions with times can still reveal where you travelled, so set a home privacy circle below: nothing inside it is recorded or shared."))
+            Text(tr("You can stop sharing any time on this screen or under Settings › Privacy and data; samples not yet sent then stay on your phone. Deleting a session here removes it from your phone, not from the public map."),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } },
+        confirmButton = { TextButton(onClick = {
+            p.setWardriveUpload(true); p.setWardriveAsked(true); p.setWardriveConsentVersion(Wardriver.CONSENT_VERSION)
+            onDone(true) }) { Text(tr(if (startAfterConsent) "Share and start" else "Share")) } },
+        dismissButton = { TextButton(onClick = {
+            p.setWardriveUpload(false); p.setWardriveAsked(true)
+            onDone(false) }) { Text(tr("Keep on my phone")) } })
 }
 
 @Composable
@@ -527,6 +550,9 @@ private fun SettingsTab(proto: ProtocolType) {
     val mc = radios[ProtocolType.MESHCORE] as? MeshCoreRadio
     val repeaters = (mc?.contacts?.collectAsState()?.value ?: emptyMap()).values.filter { it.isRepeater }.sortedBy { it.name.lowercase() }
     val meshCore = proto == ProtocolType.MESHCORE
+    val consented = p.wardriveConsentVersion.collectAsState().value >= Wardriver.CONSENT_VERSION
+    var askShare by remember { mutableStateOf(false) }
+    if (askShare) ShareConsentDialog(startAfterConsent = false, onDismiss = { askShare = false }) { askShare = false }
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { SectionLabel(tr("Pings")) }
@@ -636,8 +662,10 @@ private fun SettingsTab(proto: ProtocolType) {
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 SettingSwitch(tr("Share with the stpaulmesh.com map"),
-                    org.highbridge.app.ui.localized("Public map: position (~10 m), time and signal, including with the screen off.", "Mapa público: posición (~10 m), hora y señal, incluso con la pantalla apagada.", "Offentlig kart: posisjon (~10 m), tid og signal, også med skjermen av."),
-                    p.wardriveUpload.collectAsState().value) { p.setWardriveAsked(true); p.setWardriveUpload(it) }
+                    tr("Sends position (rounded to about 10 m), time and signal only. No names, node IDs or anything about you."),
+                    p.wardriveUpload.collectAsState().value && consented) { on ->
+                    if (on && !consented) askShare = true else p.setWardriveUpload(on)
+                }
                 val home = p.wardriveHome.collectAsState().value
                 val hideM = p.wardriveHideM.collectAsState().value
                 Text(tr("Home privacy circle"), Modifier.padding(top = 8.dp))
@@ -661,7 +689,7 @@ private fun SettingsTab(proto: ProtocolType) {
                 Text(tr("For a coverage map you run yourself, or another one that takes wardriving data. MeshCore samples go there 50 at a time, in the JSON other wardriving maps accept: type, position, time, noise floor, signal and the repeaters involved. Only what you record after saving the address is sent."),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 var url by remember { mutableStateOf(p.wdFwdUrl.value) }
-                var confirmEndpoint by remember { mutableStateOf<String?>(null) }
+                var confirmFwd by remember { mutableStateOf<String?>(null) }
                 var key by remember { mutableStateOf(p.wdFwdKey.value) }
                 OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("https address or setup link")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
@@ -672,31 +700,25 @@ private fun SettingsTab(proto: ProtocolType) {
                         if (url.isBlank()) { p.setWdFwdUrl(""); p.setWdFwdKey(""); key = ""; ctx.toast(tr("Nothing goes to an endpoint now")); return@Button }
                         val parsed = WardriveRules.parseEndpoint(url)
                         if (parsed == null) { ctx.toast(tr("That isn't an https address"), long = true); return@Button }
-                        if (parsed.first != p.wdFwdUrl.value && key == p.wdFwdKey.value) key = ""
                         url = parsed.first; parsed.second?.let { key = it }
-                        confirmEndpoint = parsed.first
+                        confirmFwd = parsed.first
                     }) { Text(tr("Save")) }
-                    confirmEndpoint?.let { address ->
-                        org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { confirmEndpoint = null },
-                            title = { Text(android.net.Uri.parse(address).host.orEmpty()) },
-                            text = { Text(org.highbridge.app.ui.localized(
-                                "Send future coverage positions, times, radio details and signal readings to this server, including with the screen off?",
-                                "¿Enviar futuras posiciones, horas, datos de radio y señal a este servidor incluso con la pantalla apagada?",
-                                "Sende nye posisjoner, tid, radiodetaljer og signal til denne serveren også med skjermen av?")) },
-                            dismissButton = { TextButton(onClick = { confirmEndpoint = null }) { Text(tr("Cancel")) } },
-                            confirmButton = { TextButton(onClick = {
-                                confirmEndpoint = null
-                                val secret = key.trim()
-                                scope.launch {
-                                    p.setWdFwdUrl("")
-                                    app.db.dao().markAllForwarded()
-                                    p.setWdFwdKey(secret)
-                                    p.setWdFwdUrl(address)
-                                    ctx.toast(tr("Saved. What you record from now on goes there too."), long = true)
-                                }
-                            }) { Text(tr("Save")) } })
-                    }
-                    if (p.wdFwdUrl.collectAsState().value.isNotBlank()) TextButton(onClick = { url = ""; key = ""; p.setWdFwdUrl(""); p.setWdFwdKey("") }) { Text(tr("Stop sending")) }
+                    if (p.wdFwdUrl.collectAsState().value.isNotBlank()) TextButton(onClick = { url = ""; key = ""; p.setWdFwdUrl(""); p.setWdFwdKey(""); p.setWdFwdConfirmed("") }) { Text(tr("Stop sending")) }
+                }
+                // Informed consent for a new recipient: name the server and what it gets before anything goes there.
+                confirmFwd?.let { target ->
+                    org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { confirmFwd = null },
+                        title = { Text(tr("Send coverage to %s?").format(android.net.Uri.parse(target).host ?: target)) },
+                        text = { Text(tr("From now on, MeshCore samples you record go to this server, run by someone other than St. Paul Mesh: position, time, signal, noise and the ids of the repeaters involved, plus your radio's short id if you switch that on. Its owner decides what happens to them. Samples inside your home privacy circle are never sent.")) },
+                        confirmButton = { TextButton(onClick = {
+                            confirmFwd = null
+                            scope.launch {
+                                app.db.dao().markAllForwarded()
+                                p.setWdFwdUrl(target); p.setWdFwdKey(key.trim()); p.setWdFwdConfirmed(target)
+                                ctx.toast(tr("Saved. What you record from now on goes there too."), long = true)
+                            }
+                        }) { Text(tr("Send there")) } },
+                        dismissButton = { TextButton(onClick = { confirmFwd = null }) { Text(tr("Cancel")) } })
                 }
                 SettingSwitch(tr("Include my radio's short id"), tr("The first 8 hex digits of its key, so the map can credit you. Off sends nothing that identifies you."),
                     p.wdFwdContact.collectAsState().value) { p.setWdFwdContact(it) }

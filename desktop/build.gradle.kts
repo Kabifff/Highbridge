@@ -14,7 +14,7 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.22.2"
+val appVersion = "0.22.3"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
@@ -58,7 +58,7 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/ui/MessageFormat.kt", "org/highbridge/app/ui/I18nParity2.kt", "org/highbridge/app/ui/I18nFr.kt", "org/highbridge/app/ui/I18nDe.kt",
             "org/highbridge/app/ui/LockdownPanel.kt", "org/highbridge/app/ui/I18nFirmware.kt",
             "org/highbridge/app/ui/RadioScreenMirror.kt", "org/highbridge/app/ui/BeaconInvites.kt", "org/highbridge/app/ui/I18nV20.kt", "org/highbridge/app/ui/I18nWardrive.kt",
-            "org/highbridge/app/ui/Collapsible.kt", "org/highbridge/app/ui/MeshInsights.kt", "org/highbridge/app/ui/I18nStreamline.kt", "org/highbridge/app/ui/I18nChatMenu.kt")
+            "org/highbridge/app/ui/Collapsible.kt", "org/highbridge/app/ui/MeshInsights.kt", "org/highbridge/app/ui/I18nStreamline.kt", "org/highbridge/app/ui/I18nChatMenu.kt", "org/highbridge/app/ui/I18nPolicy.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }
@@ -80,9 +80,9 @@ dependencies {
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
-    implementation("com.squareup.wire:wire-runtime:5.3.11")
+    implementation("com.squareup.wire:wire-runtime:6.4.7")
     implementation("com.fazecast:jSerialComm:2.11.0")
-    implementation("org.json:json:20240303")
+    implementation("org.json:json:20261213")
     implementation("com.google.zxing:core:3.5.3") // QR codes for sharing channels
     implementation("net.java.dev.jna:jna:5.15.0") // Windows power status (battery, battery saver)
 }

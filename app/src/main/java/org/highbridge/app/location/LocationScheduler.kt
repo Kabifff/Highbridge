@@ -78,31 +78,22 @@ class LocationScheduler(private val ctx: Context, private val prefs: Prefs, priv
         NmeaDop.parse(msg)?.let { (p, h) -> status.value = status.value.copy(pdop = p, hdop = h) }
     }
 
-    private var session: kotlinx.coroutines.Job? = null
-
-    fun stop() {
-        session?.cancel()
-        session = null
-        stopUpdates()
-        runCatching { lm.unregisterGnssStatusCallback(gnss) }
-        runCatching { lm.removeNmeaListener(nmea) }
-        runCatching { sensors?.cancelTriggerSensor(motion, null) }
-        anchor = null
-        resting.value = false
-    }
+    private var started = false
 
     @SuppressLint("MissingPermission")
     fun start() {
-        if (session?.isActive == true) return
-        session = scope.launch {
+        if (started) return
+        // Only for a person who turned location on, and only while Android still allows it (it can be revoked or
+        // auto-reset at any time; then nothing starts and features show "no fix").
+        if (prefs.useLocation.value != true || !org.highbridge.app.ui.Perms.hasAnyLocation(ctx)) return
+        started = true
+        scope.launch {
             runCatching { lm.registerGnssStatusCallback(gnss, android.os.Handler(Looper.getMainLooper())) }
             runCatching { lm.addNmeaListener(nmea, android.os.Handler(Looper.getMainLooper())) }
             launch { prefs.gpsRestWhenStill.collect { on -> if (!on) { anchor = null; resting.value = false } } }
             combine(prefs.locationMode, prefs.powerProfile, radios.trackRecording, resting) { m, p, rec, rest -> StillDetector.Plan(m, p, rec, rest) }.collect { (mode, profile, recording, rest) ->
                 stopUpdates()
                 val provider = when {
-                    ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
-                        lm.allProviders.contains(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
                     Build.VERSION.SDK_INT >= 31 && lm.allProviders.contains(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
                     lm.allProviders.contains(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
                     else -> LocationManager.NETWORK_PROVIDER
@@ -110,11 +101,25 @@ class LocationScheduler(private val ctx: Context, private val prefs: Prefs, priv
                 val interval = StillDetector.intervalMs(mode, profile, recording, rest)
                 runCatching {
                     lm.requestLocationUpdates(provider, interval, if (recording) 0f else profile.minDistanceMeters, listener, Looper.getMainLooper())
-                    running = true
                     lm.getLastKnownLocation(provider)?.let { listener.onLocationChanged(it) }
+                    running = true
                 }
             }
         }
+    }
+
+    /**
+     * Stops the GPS completely: the person turned "Use this phone's location" off, or Android took the permission away.
+     * Nothing restarts it until [start] is called again for a feature that needs it.
+     */
+    fun stop() {
+        if (!started) return
+        started = false
+        scope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
+        stopUpdates()
+        runCatching { lm.unregisterGnssStatusCallback(gnss) }
+        runCatching { lm.removeNmeaListener(nmea) }
+        resting.value = false; anchor = null
     }
 
     companion object { const val TRACK_INTERVAL_MS = StillDetector.TRACK_INTERVAL_MS }

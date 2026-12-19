@@ -58,7 +58,6 @@ fun WelcomeScreen() {
             Text("${if (org.highbridge.app.rns.ReticulumSupport.AVAILABLE) "Meshtastic, MeshCore and Reticulum" else "Meshtastic and MeshCore"} in one app. Made on Fort Road in Saint Paul, and it works on any LoRa band in the world.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(8.dp))
-            org.highbridge.app.ui.PrivacyControls()
             Button(onClick = { app.prefs.setOnboarded(true); nav.navigate("chats") { popUpTo("welcome") { inclusive = true } }; nav.navigate("radio") },
                 Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) { Text(tr("Get started"), fontWeight = FontWeight.Bold) }
             val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -75,6 +74,11 @@ fun WelcomeScreen() {
             }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) { Text(tr("Join Saint Paul Mesh"), fontWeight = FontWeight.Bold) }
             Text(tr("No internet, cell service or account needed."), Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Highbridge has no accounts, ads or tracking. It asks for Bluetooth, location, microphone and other permissions only when you use a feature that needs them. Radio messages can be received by anyone in range."),
+                Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.material3.TextButton(onClick = { org.highbridge.app.ui.openUrl(ctx, org.highbridge.app.ui.Terms.PRIVACY_URL) }, Modifier.fillMaxWidth()) {
+                Text(tr("Privacy policy"))
+            }
         }
     }
 }

@@ -6,12 +6,16 @@ import org.highbridge.app.ui.hapticTaps
 import org.highbridge.app.ui.tr
 
 import org.highbridge.app.ui.toast
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +38,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Usb
@@ -152,7 +157,15 @@ class MainActivity : ComponentActivity() {
         i.getStringExtra("route")?.let { pendingRoute.value = it }
     }
 
-    override fun onResume() { super.onResume(); (application as HighbridgeApp).radios.foreground = true }
+    override fun onResume() {
+        super.onResume()
+        val app = application as HighbridgeApp
+        app.radios.foreground = true
+        // Location can be revoked, or reset by Android for unused apps, while Highbridge is away: stop the GPS cleanly
+        // instead of failing, and pick it up again if the person allowed it again.
+        if (!org.highbridge.app.ui.Perms.hasAnyLocation(this)) app.location.stop()
+        else if (app.prefs.useLocation.value == true) app.location.start()
+    }
     override fun onPause() { super.onPause(); (application as HighbridgeApp).radios.foreground = false }
 }
 
@@ -162,7 +175,7 @@ private val tabs = listOf(
     Tab("bridge", "Bridge", Icons.Filled.Link), Tab("radio", "Radio", Icons.Filled.Tune),
 )
 /** Screens with an entry in the menu, so the menu can show where you are. */
-private val menuRoutes = listOf("tools", "settings", "channels", "aprs", "usb", "updates", "connect", "bugreport", "about", "help") + tabs.map { it.route }.reversed()
+private val menuRoutes = listOf("tools", "settings", "channels", "aprs", "usb", "updates", "connect", "bugreport", "privacy", "about", "help") + tabs.map { it.route }.reversed()
 
 @Composable
 fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
@@ -173,8 +186,18 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) {
-        app.radios.toasts.collect { ctx.toast(it, long = true) }
+    // No permissions are asked for at launch. Each feature asks when it's used (see ui/Policy.kt › Perms):
+    // Bluetooth on the Connect screen, location when you turn it on or start wardriving or a track,
+    // the microphone and camera when you record or scan, notifications once your first radio connects.
+    val useLoc by app.prefs.useLocation.collectAsState()
+    LaunchedEffect(useLoc) { if (useLoc == true) app.location.start() else app.location.stop() }
+    LaunchedEffect(Unit) { app.radios.toasts.collect { ctx.toast(it, long = true) } }
+    val radiosNow by app.radios.radios.collectAsState()
+    val notifAsked by app.prefs.notifAsked.collectAsState()
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { app.prefs.setNotifAsked(true) }
+    LaunchedEffect(radiosNow.isNotEmpty(), notifAsked) {
+        if (radiosNow.isNotEmpty() && !notifAsked && Build.VERSION.SDK_INT >= 33 &&
+            !org.highbridge.app.ui.Perms.has(ctx, Manifest.permission.POST_NOTIFICATIONS)) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     LaunchedEffect(onboarded) { if (onboarded) runCatching { app.radios.reconnectRemembered() } }
 
@@ -228,6 +251,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                     item("aprs", "APRS", Icons.Filled.CellTower)
                     head("Highbridge")
                     item("settings", tr("Settings"), Icons.Filled.Settings)
+                    item("privacy", tr("Privacy and data"), Icons.Filled.Security)
                     item("bugreport", tr("Report a bug"), Icons.Filled.BugReport)
                     item("about", tr("About us"), Icons.Filled.Info)
                     item("help", tr("How to help"), Icons.Filled.Favorite)
@@ -260,11 +284,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                     }
                 }
             }) { pad ->
-                Column(Modifier.padding(pad).fillMaxSize()) {
-                    org.highbridge.app.ui.LocationAccess(route)
-                    if (route?.substringBefore('/') in setOf("chats", "chat", "bridge", "automations", "map", "aprs")) {
-                        org.highbridge.app.ui.PrivacyControls(onlyIfNeeded = true)
-                    }
+                Box(Modifier.padding(pad).fillMaxSize()) {
                     val start = remember { if (onboarded) "chats" else "welcome" }
                     NavHost(nav, startDestination = start) {
                         composable("welcome") { WelcomeScreen() }
@@ -314,6 +334,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         composable("los/{k}") { b -> org.highbridge.app.ui.screens.LineOfSightScreen(Uri.decode(b.arguments?.getString("k") ?: "")) }
                         composable("automations") { org.highbridge.app.ui.screens.AutomationsScreen() }
                         composable("help") { org.highbridge.app.ui.screens.HowToHelpScreen() }
+                        composable("privacy") { org.highbridge.app.ui.PrivacyScreen() }
                         composable("bugreport") { org.highbridge.app.ui.screens.BugReportScreen() }
                         composable("callsign") { org.highbridge.app.ui.screens.CallsignScreen() }
                         composable("callsign/{c}") { b -> org.highbridge.app.ui.screens.CallsignScreen(Uri.decode(b.arguments?.getString("c") ?: "")) }
