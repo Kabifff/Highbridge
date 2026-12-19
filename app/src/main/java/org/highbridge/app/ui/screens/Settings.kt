@@ -200,6 +200,18 @@ fun SettingsScreen() {
             val precision by p.sharePrecisionM.collectAsState()
             card(tr("Location"), "gps position share precision privacy",
                 tr(mode.title) + " · " + (if (share) tr("Sharing with the mesh") else tr("Not shared"))) {
+                val useLoc by p.useLocation.collectAsState()
+                val askLoc = org.highbridge.app.ui.rememberPermissionAsk("location", org.highbridge.app.ui.Perms.location(precise = false),
+                    tr("Highbridge uses your approximate location for your grid square, the map and distances. Precise location is asked for separately, only by features that need it, like wardriving and track recording.")) { ok ->
+                    p.setUseLocation(ok); if (ok) app.location.start()
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Use this phone's location"))
+                        Text(tr("Grid square, map, distances and sharing. Off = Highbridge doesn't start the GPS."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(useLoc == true, { on -> if (on) askLoc() else { p.setUseLocation(false); app.location.stop() } })
+                }
                 Text(tr("How often the GPS checks. Slower modes save battery."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LocationUpdateMode.entries.forEach { m ->
                     Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(mode == m, { p.setLocationMode(m) }); Column { Text(tr(m.title) + if (m.isRecommended) " (" + tr("recommended") + ")" else ""); Text(tr(m.subtitle), fontSize = 12.sp) } }
@@ -326,8 +338,10 @@ fun SettingsScreen() {
             }
 
             // ---- Privacy and safety
-            group(tr("Privacy and safety"), tr("PIN lock") to "duress password security lock", tr("Encrypted backup") to "restore export import password",
-                tr("Crash and problem reports") to "crash logs bug")
+            group(tr("Privacy and safety"), tr("Privacy and data") to "privacy policy data consent terms delete coverage", tr("PIN lock") to "duress password security lock",
+                tr("Encrypted backup") to "restore export import password", tr("Crash and problem reports") to "crash logs bug")
+            link(tr("Privacy and data"), "privacy policy data consent terms delete coverage location webhooks",
+                tr("Where your information goes, sharing switches, terms, reports and erasing your data")) { nav.navigate("privacy") }
             card(tr("PIN lock"), "duress password security lock", tr(if (pin == null) "Off" else "On")) {
                 Text(if (pin == null) tr("Off") else tr("On. A duress PIN, if set, erases everything when entered."), fontSize = 12.sp)
                 OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(12) }, Modifier.fillMaxWidth(), label = { Text(tr("New PIN (4–12 digits)")) }, singleLine = true,

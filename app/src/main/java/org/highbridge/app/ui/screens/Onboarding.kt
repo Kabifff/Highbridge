@@ -74,6 +74,11 @@ fun WelcomeScreen() {
             }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) { Text(tr("Join Saint Paul Mesh"), fontWeight = FontWeight.Bold) }
             Text(tr("No internet, cell service or account needed."), Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Highbridge has no accounts, ads or tracking. It asks for Bluetooth, location, microphone and other permissions only when you use a feature that needs them. Radio messages can be received by anyone in range."),
+                Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.material3.TextButton(onClick = { org.highbridge.app.ui.openUrl(ctx, org.highbridge.app.ui.Terms.PRIVACY_URL) }, Modifier.fillMaxWidth()) {
+                Text(tr("Privacy policy"))
+            }
         }
     }
 }

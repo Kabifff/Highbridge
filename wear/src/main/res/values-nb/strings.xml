@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_needed">Finner ikke telefonen. Denne klokkeappen trenger Highbridge på den sammenkoblede telefonen din.</string>
+    <string name="watch_privacy">Chattene kommer fra Highbridge på telefonen din via koblingen til klokken. Svar, innsjekkinger og SOS går til telefonen og derfra ut på radio, der alle innenfor rekkevidde kan motta dem. Krasjer appen på klokken, går rapporten til telefonen, som følger valget ditt for krasjrapporter. Personvernerklæring: stpaulmesh.com/highbridge-privacy</string>
+    <string name="sos_confirm_note">Sendes til alle tilkoblede radioer med posisjonen din. Levering er ikke garantert, og den ringer ikke nødetatene.</string>
+</resources>

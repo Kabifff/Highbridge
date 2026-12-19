@@ -251,6 +251,9 @@ object CrashReports {
         discard()
     }
 
+    /** "Delete saved reports": removes what's waiting without sending it, and without marking those problems declined. */
+    fun discardPending() = discard()
+
     /** The person changed their choice in Settings. */
     fun policyChanged(p: Policy) {
         when (p) {

@@ -205,6 +205,8 @@ class MeshBridgeEngine(
 
     /** Which networks' radios are in licensed (ham) mode right now (set by the app). */
     @Volatile var licensed: () -> Set<ProtocolType> = { emptySet() }
+    /** Senders blocked or ignored on this phone: never bridged or relayed (set by the app). */
+    @Volatile var blocked: (ProtocolType, String) -> Boolean = { _, _ -> false }
 
     private val _stats = MutableStateFlow(BridgeStats())
     val stats: StateFlow<BridgeStats> = _stats.asStateFlow()
@@ -253,6 +255,9 @@ class MeshBridgeEngine(
     suspend fun handleIncoming(packet: MeshPacket, source: MeshTransport) {
         val allowed = _mode.value.activeProtocols
         if (source.protocol !in allowed) return
+        if (blocked(source.protocol, packet.fromNodeId)) {               // a block applies to automatic passing-on too
+            _stats.update { it.copy(lastEvent = "Not passed on: blocked sender") }; return
+        }
         if (!packet.isBroadcast) {                      // private messages only through the relay, and only when asked
             if (_relay.value) relay(packet, source)
             return
