@@ -270,7 +270,10 @@ fun SearchScreen() {
     var results by remember { mutableStateOf<List<org.highbridge.app.data.MessageEntity>>(emptyList()) }
     androidx.compose.runtime.LaunchedEffect(q) {
         kotlinx.coroutines.delay(250)
+        val blocked = app.prefs.blocked.value
+        // Senders blocked after their messages were saved stay out of search results, as they do in the chat.
         results = if (q.trim().length < 2) emptyList() else app.db.dao().searchMessages(q.trim())
+            .filter { m -> m.outgoing || org.highbridge.app.ui.BlockList.key(m.protocol, m.fromId) !in blocked }
     }
     Column {
         val ctx = LocalContext.current

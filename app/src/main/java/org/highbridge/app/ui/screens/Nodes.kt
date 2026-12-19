@@ -300,6 +300,21 @@ fun NodeDetailScreen(key: String) {
                     }
                     androidx.compose.material3.Switch(n.ignored, { v -> scope.launch { app.db.dao().setIgnored(key, v); if (proto == ProtocolType.MESHTASTIC) app.radios.meshtastic?.setIgnoredOnRadio(n.id, v) } })
                 }
+                if (!isMe) {
+                    val blockedSet by app.prefs.blocked.collectAsState()
+                    val isBlocked = org.highbridge.app.ui.BlockList.key(proto.name, n.id) in blockedSet
+                    var reporting by remember { mutableStateOf(false) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            if (isBlocked) app.radios.unblock(org.highbridge.app.ui.BlockList.key(proto.name, n.id)) else app.radios.block(proto.name, n.id)
+                        }) { Text(tr(if (isBlocked) "Unblock" else "Block")) }
+                        OutlinedButton(onClick = { reporting = true }) { Text(tr("Report"), color = MaterialTheme.colorScheme.error) }
+                    }
+                    Text(tr("Blocking drops this sender's messages, notifications, watch updates and bridged copies on this phone. Radio IDs can be copied, so it can't stop someone determined."),
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (reporting) org.highbridge.app.ui.ReportDialog(proto.name, n.id, n.longName.ifBlank { n.shortName },
+                        onBlock = if (isBlocked) null else ({ app.radios.block(proto.name, n.id) }), onDismiss = { reporting = false })
+                }
             }
             if (proto == ProtocolType.MESHCORE) app.radios.meshcore?.let { mc ->
                 org.highbridge.app.ui.HbFoldCard(tr("Permissions"), tr("What this contact may ask your radio for"), key = "node:perms") {

@@ -369,7 +369,15 @@ fun ConnectScreen() {
     val radios by app.radios.radios.collectAsState()
     var busy by remember { mutableStateOf<String?>(null) }
     var usbList by remember { mutableStateOf(UsbDevices.drivers(ctx.getSystemService(UsbManager::class.java))) }
-    DisposableEffect(Unit) { runCatching { scanner.start() }; onDispose { scanner.stop() } }
+    // Nearby devices (Android 12+) or location (Android 11 and older, which needs it for Bluetooth scans), asked here,
+    // when you look for a radio, not at launch. Highbridge never works out your location from Bluetooth scans.
+    var btOk by remember { mutableStateOf(org.highbridge.app.ui.Perms.hasBluetooth(ctx)) }
+    val askBt = org.highbridge.app.ui.rememberPermissionAsk("bluetooth", org.highbridge.app.ui.Perms.bluetooth(),
+        tr(if (android.os.Build.VERSION.SDK_INT >= 31) "To find and connect to your radio, Highbridge needs Android's Nearby devices permission. It is used only to talk to mesh radios."
+           else "To find radios over Bluetooth, this version of Android requires location permission. Highbridge doesn't use Bluetooth scans to work out where you are."),
+        granted = { org.highbridge.app.ui.Perms.hasBluetooth(it) }) { ok -> btOk = ok }
+    DisposableEffect(btOk) { if (btOk) runCatching { scanner.start() }; onDispose { scanner.stop() } }
+    LaunchedEffect(Unit) { if (!btOk) askBt() }
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { HbHeader(tr("Connect a radio"), tr("Bluetooth, USB-C, or Reticulum over Wi-Fi"), onBack = { nav.popBackStack() }) }
@@ -389,6 +397,12 @@ fun ConnectScreen() {
             }
         }
         item { SectionLabel("Bluetooth") }
+        if (!btOk) item {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Text(tr("Bluetooth permission is off, so Highbridge can't look for radios. USB and Wi-Fi still work."))
+                TextButton(onClick = askBt) { Text(tr("Allow Bluetooth")) }
+            }
+        }
         if (!scanner.bluetoothOn) item { Text(tr("Turn on Bluetooth to find radios."), Modifier.padding(horizontal = 20.dp)) }
         items(found, key = { it.device.address }) { f ->
             var pick by remember { mutableStateOf(false) }

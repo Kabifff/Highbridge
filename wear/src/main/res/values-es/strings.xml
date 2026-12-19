@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_needed">No se encuentra el teléfono. Esta app del reloj necesita Highbridge en tu teléfono emparejado.</string>
+    <string name="watch_privacy">Los chats vienen de Highbridge en tu teléfono a través del enlace con tu reloj. Las respuestas, los avisos de estado y el SOS van a tu teléfono y de ahí salen por radio, donde cualquiera dentro del alcance puede recibirlos. Si la app falla en el reloj, el informe pasa a tu teléfono, que sigue tu elección sobre informes de fallos. Política de privacidad: stpaulmesh.com/highbridge-privacy</string>
+    <string name="sos_confirm_note">Se envía a todas las radios conectadas con tu ubicación. La entrega no está garantizada y no llama a los servicios de emergencia.</string>
+</resources>
