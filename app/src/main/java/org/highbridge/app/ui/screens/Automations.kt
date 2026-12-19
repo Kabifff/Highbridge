@@ -148,7 +148,7 @@ private fun RuleEditor(start: Automations.Rule?, onDismiss: () -> Unit, onSave: 
     var pickScope by remember { mutableStateOf(false) }
     val ok = name.isNotBlank() && when (action) {
         Action.SEND -> target.isNotBlank() && text.isNotBlank()
-        Action.WEBHOOK -> target.startsWith("http")
+        Action.WEBHOOK -> org.highbridge.app.pro.Automations.allowedWebhookUrl(target)
         Action.IFTTT -> target.substringBefore('|').isNotBlank() && target.substringAfter('|', "").isNotBlank()
         Action.NOTIFY -> text.isNotBlank()
         else -> true
@@ -231,6 +231,8 @@ private fun RuleEditor(start: Automations.Rule?, onDismiss: () -> Unit, onSave: 
                     OutlinedTextField(target, { target = it.trim() }, Modifier.fillMaxWidth(), label = { Text(tr("Web address")) }, singleLine = true,
                         placeholder = { Text("https://…") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                     Text(tr("Highbridge POSTs JSON with the rule, sender, text, network and time. Works with Home Assistant, ntfy, Zapier, n8n and others."), fontSize = 11.sp)
+                    if (target.isNotBlank() && !org.highbridge.app.pro.Automations.allowedWebhookUrl(target)) Text(tr("Use an https:// address. Plain http:// is only allowed for addresses on your own network."), fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                    Text(tr(WEBHOOK_DISCLOSURE), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Action.IFTTT -> {
                     var key by remember { mutableStateOf(target.substringBefore('|')) }
@@ -238,6 +240,7 @@ private fun RuleEditor(start: Automations.Rule?, onDismiss: () -> Unit, onSave: 
                     OutlinedTextField(key, { key = it.trim(); target = "$key|$event" }, Modifier.fillMaxWidth(), label = { Text(tr("IFTTT Webhooks key")) }, singleLine = true)
                     OutlinedTextField(event, { event = it.trim().replace(' ', '_'); target = "$key|$event" }, Modifier.fillMaxWidth(), label = { Text(tr("Event name")) }, singleLine = true)
                     Text(tr("Find your key at ifttt.com/maker_webhooks › Documentation. Value 1 is who sent it, value 2 the text, value 3 the network."), fontSize = 11.sp)
+                    Text(tr(IFTTT_DISCLOSURE), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 else -> {}
             }
@@ -247,3 +250,6 @@ private fun RuleEditor(start: Automations.Rule?, onDismiss: () -> Unit, onSave: 
             }
         } })
 }
+
+internal const val WEBHOOK_DISCLOSURE = "When this rule runs, Highbridge sends the rule name, the trigger, the sender's name, the message text, the network, the chat and the time to this address. Text from private messages is replaced with [private message] unless the rule watches only that chat. The address's owner decides what is kept. Blocked senders never trigger rules."
+internal const val IFTTT_DISCLOSURE = "When this rule runs, Highbridge sends who sent the message, its text and the network to IFTTT (ifttt.com), which keeps it under its own privacy policy. Text from private messages is replaced with [private message] unless the rule watches only that chat. Blocked senders never trigger rules."

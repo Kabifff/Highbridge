@@ -258,6 +258,7 @@ fun PhoneButtonsScreen() {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(tr("These work while Highbridge is open on the screen. Choose Its usual job to give a button back to Android."),
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr(org.highbridge.app.ui.SOS_NOTE), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HbCard {
                 Text(tr("Quick setups"), fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

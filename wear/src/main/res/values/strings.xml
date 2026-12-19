@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Highbridge</string>
+    <string name="app_name" translatable="false">Highbridge</string>
+
+    <string name="phone_needed">Phone not reachable. This watch app needs Highbridge on your paired phone.</string>
+    <string name="watch_privacy">Chats come from Highbridge on your phone over your paired watch link. Replies, check-ins and SOS go to your phone, then out by radio, where anyone in range can receive them. A crash on the watch is handed to your phone, which follows your crash report choice. Privacy policy: stpaulmesh.com/highbridge-privacy</string>
+    <string name="sos_confirm_note">Goes to every connected radio with your location. Delivery isn\'t guaranteed and it doesn\'t call emergency services.</string>
 </resources>

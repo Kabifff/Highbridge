@@ -140,9 +140,35 @@ object Automations {
         return "https://maker.ifttt.com/trigger/${URLEncoder.encode(event, "UTF-8")}/with/key/${URLEncoder.encode(key, "UTF-8")}"
     }
 
+    /**
+     * Whether a webhook may go to [url]: https anywhere, plain http only to this phone's own network (a home server on
+     * 192.168.x.x, 10.x.x.x, 172.16-31.x.x, localhost or a .local name), so message text never crosses the internet unencrypted.
+     */
+    fun allowedWebhookUrl(url: String): Boolean {
+        val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return false
+        val host = u.host?.lowercase() ?: return false
+        return when (u.scheme?.lowercase()) {
+            "https" -> true
+            "http" -> host == "localhost" || host.endsWith(".local") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("127.") ||
+                Regex("^172\\.(1[6-9]|2[0-9]|3[01])\\.").containsMatchIn(host)
+            else -> false
+        }
+    }
+
+    /** True for a private (direct) conversation key, "PROTOCOL:dm:id". */
+    fun isPrivate(conversation: String) = conversation.contains(":dm:")
+
+    /**
+     * What a web call sends for [e]. A rule that watches "any conversation" never sends the text of a private message: only a
+     * rule set up for that one conversation does, because the person chose it explicitly.
+     */
+    fun outgoingEvent(rule: Rule, e: Event): Event =
+        if (isPrivate(e.conversation) && rule.triggerScope != e.conversation) e.copy(text = "[private message]") else e
+
     /** POSTs JSON to [url]. For IFTTT the body is value1..3 (from, text, network). */
-    fun postWebhook(url: String, rule: Rule, e: Event, ifttt: Boolean): Result<Int> = runCatching {
-        require(url.startsWith("https://") || url.startsWith("http://")) { "The address must start with https://" }
+    fun postWebhook(url: String, rule: Rule, event: Event, ifttt: Boolean): Result<Int> = runCatching {
+        require(allowedWebhookUrl(url)) { "The address must start with https:// (plain http only for your own network)" }
+        val e = outgoingEvent(rule, event)
         val body = if (ifttt) JSONObject().put("value1", e.from).put("value2", e.text).put("value3", e.network)
             else JSONObject().put("app", "Highbridge").put("rule", rule.name).put("trigger", rule.trigger.name.lowercase())
                 .put("from", e.from).put("text", e.text).put("network", e.network).put("conversation", e.conversation).put("time", System.currentTimeMillis())

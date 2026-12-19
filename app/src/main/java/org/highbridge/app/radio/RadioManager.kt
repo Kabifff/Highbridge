@@ -166,6 +166,18 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         TransportRegistry.provider = { _radios.value - ProtocolType.APRS }
         TransportRegistry.hasConnectedRadios = { (_radios.value - ProtocolType.APRS).isNotEmpty() }
         TransportRegistry.reconnect = { reconnectRemembered() }
+        // The bridge and the private-message relay never pass on blocked or ignored senders.
+        TransportRegistry.blocked = { p, id -> isBlocked(p.name, id) || ignoredKeys.contains("${p.name}:$id") }
+        scope.launch { dao.nodes().collect { list -> ignoredKeys = list.filter { it.ignored }.map { it.key }.toHashSet() } }
+        // Android refused the location service type or took the permission away: stop location work, and say why.
+        MeshBridgeService.translate = { org.highbridge.app.ui.tr(it) }
+        MeshBridgeService.onLocationRefused = { why ->
+            scope.launch {
+                if (wardriver.state.value.running) wardriver.stop(org.highbridge.app.ui.tr(why))
+                if (trackRecording.value) { recordingTrackId = null; trackRecording.value = false }
+                _toast.emit(org.highbridge.app.ui.tr(why))
+            }
+        }
         TransportRegistry.licensed = { if ((_radios.value[ProtocolType.MESHTASTIC] as? org.highbridge.protocol.meshtastic.MeshtasticRadio)?.isLicensed == true) setOf(ProtocolType.MESHTASTIC) else emptySet() }
         createNotificationChannels()
         scope.launch {
@@ -186,6 +198,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     fun radio(p: ProtocolType) = _radios.value[p]
+    @Volatile private var ignoredKeys: Set<String> = emptySet()
 
     /** Coverage recording for the stpaulmesh.com wardriving maps. */
     val wardriver by lazy { Wardriver(ctx, dao, prefs, scope, { radio(it) }, { !airtime.mustHold() }) }
@@ -472,6 +485,9 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     private fun conversationOf(p: MeshPacket): String = conversationKey(p.protocol, p.channelIndex, p.toNodeId, p.fromNodeId)
 
     private suspend fun onPacket(p: MeshPacket) {
+        // Blocked and ignored senders first, so nothing of theirs is stored, shown, notified, reassembled as a photo or voice
+        // note, passed through the APRS gateway, fed to automations or mirrored to the watch.
+        if (isBlocked(p.protocol.name, p.fromNodeId) || dao.node("${p.protocol.name}:${p.fromNodeId}")?.ignored == true) return
         media.onPacket(p)
         // APRS gateway: direct messages to this node from Meshtastic or MeshCore.
         if (prefs.aprsGateway.value && p.toNodeId != null && p.protocol != ProtocolType.APRS && p.protocol != ProtocolType.RETICULUM) {
@@ -505,6 +521,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         wardriver.onEvent(e)
         when (e) {
             is RadioEvent.Waypoint -> {
+                if (isBlocked(proto, e.fromId)) return   // map pins from blocked senders are dropped like their messages
                 val key = "$proto:${e.id}"
                 if (e.deleted) dao.deleteWaypoint(key) else {
                     val isNew = dao.waypointNow(key) == null
@@ -1096,9 +1113,15 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     fun startTrack(): Long {
         val id = System.currentTimeMillis(); recordingTrackId = id
         lastTrackPoint = null; trackStats.value = 0 to 0.0; trackRecording.value = true
+        // A location foreground service keeps the track going with the screen off, and shows that it's running.
+        MeshBridgeService.setTracking(ctx, true)
         return id
     }
-    fun stopTrack() { recordingTrackId = null; trackRecording.value = false }
+    fun stopTrack() {
+        val was = recordingTrackId != null
+        recordingTrackId = null; trackRecording.value = false
+        if (was || MeshBridgeService.tracking) MeshBridgeService.setTracking(ctx, false)
+    }
 
     /** Periodic range-test pings on Meshtastic. */
     private var rangeJob: Job? = null

@@ -11,7 +11,7 @@
 <p><b>Radios and regions</b></p>
 <ul>
 <li>All 27 Meshtastic regions and MeshCore presets, with each region's power and duty-cycle limits</li>
-<li>Airtime meter that warns before you pass your region's legal limit</li>
+<li>Airtime meter that warns as you approach your region's duty-cycle limit (you remain responsible for operating lawfully)</li>
 <li>Encrypted channels shared by QR code or link</li>
 <li>MeshCore repeater admin: login, status, remote commands and path editing</li>
 <li>All Meshtastic settings and modules, remote admin of other nodes, .cfg profile backups, and the MQTT client proxy</li>
@@ -29,13 +29,13 @@
 <p><b>Field tools</b></p>
 <ul>
 <li>Offline-capable map of nodes, node list with signal and battery, compass to any node</li>
-<li>Wardriving: map where Meshtastic and MeshCore reach, shared to a live public coverage map</li>
+<li>Wardriving: map where Meshtastic and MeshCore reach, kept on your phone, with optional sharing to a public coverage map after you agree</li>
 <li>Traceroute, topology graph, range test with a heatmap, and GPX track recording</li>
 <li>Shared map pins, traceroutes on the map, and nine map views including satellite, hybrid and terrain</li>
 <li>AR camera view of nodes, pins and landmarks, with a pin drop straight ahead</li>
 <li>Coverage prediction from antenna height, power and gain, and a line-of-sight check over real terrain to any node</li>
 <li>Camera rangefinder for distance and height</li>
-<li>One-tap check-in and SOS, geofence alerts, barometer forecast, Morse keyer, ATAK position bridge</li>
+<li>One-tap check-in and SOS over your radios, geofence alerts, barometer forecast, Morse keyer, ATAK position bridge. SOS delivery is not guaranteed and does not contact emergency services</li>
 <li>Power profiles that save battery, with an automatic switch at low battery</li>
 <li>Automations: scheduled broadcasts, keyword replies, alerts when a node comes back, webhooks and IFTTT</li>
 <li>Ringtones for your radio's buzzer, 12 accent colors, optional haptics, and a Wear OS watch app (Google Play edition)</li>
@@ -43,8 +43,8 @@
 <li>Home-screen widget; English, Spanish and Norwegian</li>
 </ul>
 
-<p>Everything is free: no paid tiers, no add-ons to unlock. No accounts, no ads, no tracking. Messages travel radio to radio and never pass through a server, unless you turn on MQTT or APRS over the internet. Wardriving coverage is shared only if you choose to.</p>
+<p>Everything is free: no paid tiers, no add-ons to unlock. No accounts, no ads, no analytics, no tracking. Messages travel radio to radio. They reach internet servers only through features you turn on, such as MQTT, APRS over the internet, webhooks and IFTTT automations, or a bridge someone else runs. Radio messages on public channels can be received by anyone in range. Coverage data, bug reports and crash reports are sent only if you choose to. The privacy policy explains each data flow.</p>
 
-<p>This edition covers Meshtastic and MeshCore. A full edition that adds Reticulum (Sideband, MeshChat, NomadNet) is on the project's GitHub releases page.</p>
+<p>This edition covers Meshtastic and MeshCore.</p>
 
 <p>Highbridge is free software under the GNU GPL v3 or later. It is not affiliated with the Meshtastic, MeshCore or Reticulum projects.</p>

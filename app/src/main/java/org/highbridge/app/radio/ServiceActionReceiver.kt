@@ -28,6 +28,12 @@ class ServiceActionReceiver : BroadcastReceiver() {
                     }
                     MeshBridgeService.ACTION_BRIDGE_OFF -> { MeshBridgeService.disable(context); tr("Bridge is off") }
                     MeshBridgeService.ACTION_DISCONNECT -> { app.radios.disconnectAll(); tr("Disconnected") }
+                    MeshBridgeService.ACTION_STOP_LOCATION -> {
+                        if (app.radios.wardriver.state.value.running) app.radios.wardriver.stop()
+                        app.radios.stopTrack()
+                        MeshBridgeService.setWardriving(context, false)
+                        tr("Stopped using location")
+                    }
                     else -> null
                 }
                 message?.let { m -> Handler(Looper.getMainLooper()).post { Toast.makeText(context.applicationContext, m, Toast.LENGTH_SHORT).show() } }

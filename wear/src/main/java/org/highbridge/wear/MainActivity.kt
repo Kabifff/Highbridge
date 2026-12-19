@@ -120,7 +120,7 @@ private fun Home(link: PhoneLink, state: WState?, phone: Boolean?, toast: String
             item {
                 val line = when {
                     toast != null -> toast
-                    phone == false -> "Phone not reachable"
+                    phone == false -> androidx.compose.ui.res.stringResource(R.string.phone_needed)
                     state == null -> "Waiting for phone…"
                     state.radios.isEmpty() -> "No radios connected"
                     else -> listOfNotNull(state.grid.takeIf { it.isNotBlank() }, "${state.radios.size} radio" + if (state.radios.size == 1) "" else "s").joinToString(" · ")
@@ -144,6 +144,11 @@ private fun Home(link: PhoneLink, state: WState?, phone: Boolean?, toast: String
                     colors = if (c.unread > 0) ChipDefaults.primaryChipColors(backgroundColor = Como.copy(alpha = 0.35f)) else ChipDefaults.secondaryChipColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            // Privacy, readable on the watch: where the chats come from and where things go.
+            item {
+                Text(androidx.compose.ui.res.stringResource(R.string.watch_privacy),
+                    style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
     }
@@ -195,7 +200,7 @@ private fun SosConfirm(link: PhoneLink, done: () -> Unit) {
     Scaffold(timeText = { TimeText() }) {
         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text("Send SOS?", fontWeight = FontWeight.Bold, color = Sos)
-            Text("Goes to every connected radio with your location.", style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center)
+            Text(androidx.compose.ui.res.stringResource(R.string.sos_confirm_note), style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center)
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = { done() }, colors = ButtonDefaults.secondaryButtonColors()) { Text("No") }
                 Button(onClick = {

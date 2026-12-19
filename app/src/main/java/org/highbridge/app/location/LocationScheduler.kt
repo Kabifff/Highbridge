@@ -83,6 +83,9 @@ class LocationScheduler(private val ctx: Context, private val prefs: Prefs, priv
     @SuppressLint("MissingPermission")
     fun start() {
         if (started) return
+        // Only for a person who turned location on, and only while Android still allows it (it can be revoked or
+        // auto-reset at any time; then nothing starts and features show "no fix").
+        if (prefs.useLocation.value != true || !org.highbridge.app.ui.Perms.hasAnyLocation(ctx)) return
         started = true
         scope.launch {
             runCatching { lm.registerGnssStatusCallback(gnss, android.os.Handler(Looper.getMainLooper())) }
@@ -103,6 +106,20 @@ class LocationScheduler(private val ctx: Context, private val prefs: Prefs, priv
                 }
             }
         }
+    }
+
+    /**
+     * Stops the GPS completely: the person turned "Use this phone's location" off, or Android took the permission away.
+     * Nothing restarts it until [start] is called again for a feature that needs it.
+     */
+    fun stop() {
+        if (!started) return
+        started = false
+        scope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
+        stopUpdates()
+        runCatching { lm.unregisterGnssStatusCallback(gnss) }
+        runCatching { lm.removeNmeaListener(nmea) }
+        resting.value = false; anchor = null
     }
 
     companion object { const val TRACK_INTERVAL_MS = StillDetector.TRACK_INTERVAL_MS }

@@ -96,7 +96,7 @@ kotlin {
             kotlin.srcDir(compatSources)
             dependencies {
                 api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-                api("com.squareup.wire:wire-runtime:5.3.11")
+                api("com.squareup.wire:wire-runtime:6.4.7")
             }
         }
         commonTest {
