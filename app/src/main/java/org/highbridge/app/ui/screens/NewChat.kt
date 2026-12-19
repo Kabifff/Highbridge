@@ -267,10 +267,12 @@ fun SearchScreen() {
     val app = HighbridgeApp.instance
     val nav = LocalNav.current
     var q by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<org.highbridge.app.data.MessageEntity>>(emptyList()) }
+    var matches by remember { mutableStateOf<List<org.highbridge.app.data.MessageEntity>>(emptyList()) }
+    val blocked by app.prefs.blocked.collectAsState()
+    val results = matches.filter { it.outgoing || org.highbridge.app.ui.BlockList.key(it.protocol, it.fromId) !in blocked }
     androidx.compose.runtime.LaunchedEffect(q) {
         kotlinx.coroutines.delay(250)
-        results = if (q.trim().length < 2) emptyList() else app.db.dao().searchMessages(q.trim())
+        matches = if (q.trim().length < 2) emptyList() else app.db.dao().searchMessages(q.trim())
     }
     Column {
         val ctx = LocalContext.current

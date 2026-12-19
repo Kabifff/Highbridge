@@ -170,15 +170,26 @@ private fun DriveTab(mapView: MapView, proto: ProtocolType, setProto: (ProtocolT
     val samples by remember(session) { app.db.dao().wardriveSession(session) }.collectAsState(emptyList())
     var askShare by remember { mutableStateOf(false) }
 
-    fun begin() = runCatching { wd.start(proto) }.onFailure { ctx.toast(it.message, long = true) }
+    fun startGps() { runCatching { wd.start(proto) }.onFailure { ctx.toast(it.message, long = true) } }
+    val locationRequest = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants[android.Manifest.permission.ACCESS_FINE_LOCATION] == true) startGps()
+        else ctx.toast(tr("Location is off or not allowed: %s").format("GPS"), long = true)
+    }
+    fun begin() {
+        if (ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) startGps()
+        else locationRequest.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION))
+    }
     // Prominent disclosure and consent before any location leaves the phone.
     if (askShare) org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { askShare = false },
         title = { Text(tr("Share your coverage?")) },
         text = { Text(tr("While wardriving, Highbridge uses your precise location, also with the screen off, to record where your radio hears the mesh. " +
             "If you share, it sends stpaulmesh.com your position rounded to about 10 m, the time and signal readings, for the public coverage map. " +
-            "No names, node IDs or device details are sent. You can change this any time on this screen.")) },
+            "No names, node IDs or device details are sent. You can change this any time on this screen.") +
+            if (fwd.isBlank()) "" else "\n" + org.highbridge.app.ui.localized("Sharing also sends to", "También se envía a", "Deling sender også til") + " " + android.net.Uri.parse(fwd).host) },
         confirmButton = { TextButton(onClick = { askShare = false; app.prefs.setWardriveUpload(true); app.prefs.setWardriveAsked(true); begin() }) { Text(tr("Share and start")) } },
-        dismissButton = { TextButton(onClick = { askShare = false; app.prefs.setWardriveUpload(false); app.prefs.setWardriveAsked(true); begin() }) { Text(tr("Keep on my phone")) } })
+        dismissButton = { TextButton(onClick = { askShare = false; app.prefs.setWardriveUpload(false); app.prefs.setWardriveAsked(true)
+            app.prefs.setWdFwdUrl(""); app.prefs.setWdFwdKey(""); begin() }) { Text(tr("Keep on my phone")) } })
 
     // Follow your position until you drag the map yourself; the button on the map turns it back on.
     var follow by remember { mutableStateOf(true) }
@@ -266,7 +277,7 @@ private fun DriveTab(mapView: MapView, proto: ProtocolType, setProto: (ProtocolT
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!st.running) Button(onClick = {
                         if (proto !in radios) ctx.toast(tr("Connect your %s radio first").format(net(proto)), long = true)
-                        else if (!app.prefs.wardriveAsked.value) askShare = true
+                        else if (!app.prefs.wardriveAsked.value || ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) askShare = true
                         else begin()
                     }) { Text(tr("Start")) }
                     else {
@@ -625,8 +636,8 @@ private fun SettingsTab(proto: ProtocolType) {
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 SettingSwitch(tr("Share with the stpaulmesh.com map"),
-                    tr("Sends position (rounded to about 10 m), time and signal only. No names, node IDs or anything about you."),
-                    p.wardriveUpload.collectAsState().value) { p.setWardriveUpload(it) }
+                    org.highbridge.app.ui.localized("Public map: position (~10 m), time and signal, including with the screen off.", "Mapa público: posición (~10 m), hora y señal, incluso con la pantalla apagada.", "Offentlig kart: posisjon (~10 m), tid og signal, også med skjermen av."),
+                    p.wardriveUpload.collectAsState().value) { p.setWardriveAsked(true); p.setWardriveUpload(it) }
                 val home = p.wardriveHome.collectAsState().value
                 val hideM = p.wardriveHideM.collectAsState().value
                 Text(tr("Home privacy circle"), Modifier.padding(top = 8.dp))
@@ -650,6 +661,7 @@ private fun SettingsTab(proto: ProtocolType) {
                 Text(tr("For a coverage map you run yourself, or another one that takes wardriving data. MeshCore samples go there 50 at a time, in the JSON other wardriving maps accept: type, position, time, noise floor, signal and the repeaters involved. Only what you record after saving the address is sent."),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 var url by remember { mutableStateOf(p.wdFwdUrl.value) }
+                var confirmEndpoint by remember { mutableStateOf<String?>(null) }
                 var key by remember { mutableStateOf(p.wdFwdKey.value) }
                 OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("https address or setup link")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
@@ -660,13 +672,30 @@ private fun SettingsTab(proto: ProtocolType) {
                         if (url.isBlank()) { p.setWdFwdUrl(""); p.setWdFwdKey(""); key = ""; ctx.toast(tr("Nothing goes to an endpoint now")); return@Button }
                         val parsed = WardriveRules.parseEndpoint(url)
                         if (parsed == null) { ctx.toast(tr("That isn't an https address"), long = true); return@Button }
+                        if (parsed.first != p.wdFwdUrl.value && key == p.wdFwdKey.value) key = ""
                         url = parsed.first; parsed.second?.let { key = it }
-                        scope.launch {
-                            app.db.dao().markAllForwarded()
-                            p.setWdFwdUrl(parsed.first); p.setWdFwdKey(key.trim())
-                            ctx.toast(tr("Saved. What you record from now on goes there too."), long = true)
-                        }
+                        confirmEndpoint = parsed.first
                     }) { Text(tr("Save")) }
+                    confirmEndpoint?.let { address ->
+                        org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { confirmEndpoint = null },
+                            title = { Text(android.net.Uri.parse(address).host.orEmpty()) },
+                            text = { Text(org.highbridge.app.ui.localized(
+                                "Send future coverage positions, times, radio details and signal readings to this server, including with the screen off?",
+                                "¿Enviar futuras posiciones, horas, datos de radio y señal a este servidor incluso con la pantalla apagada?",
+                                "Sende nye posisjoner, tid, radiodetaljer og signal til denne serveren også med skjermen av?")) },
+                            dismissButton = { TextButton(onClick = { confirmEndpoint = null }) { Text(tr("Cancel")) } },
+                            confirmButton = { TextButton(onClick = {
+                                confirmEndpoint = null
+                                val secret = key.trim()
+                                scope.launch {
+                                    p.setWdFwdUrl("")
+                                    app.db.dao().markAllForwarded()
+                                    p.setWdFwdKey(secret)
+                                    p.setWdFwdUrl(address)
+                                    ctx.toast(tr("Saved. What you record from now on goes there too."), long = true)
+                                }
+                            }) { Text(tr("Save")) } })
+                    }
                     if (p.wdFwdUrl.collectAsState().value.isNotBlank()) TextButton(onClick = { url = ""; key = ""; p.setWdFwdUrl(""); p.setWdFwdKey("") }) { Text(tr("Stop sending")) }
                 }
                 SettingSwitch(tr("Include my radio's short id"), tr("The first 8 hex digits of its key, so the map can credit you. Off sends nothing that identifies you."),

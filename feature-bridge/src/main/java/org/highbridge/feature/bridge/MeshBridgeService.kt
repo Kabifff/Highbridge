@@ -35,6 +35,7 @@ object TransportRegistry {
     /** Lets the service ask the app to reconnect remembered radios after a reboot. */
     @Volatile var reconnect: (suspend () -> Unit)? = null
     /** Networks whose radio is in licensed (ham) mode, where private channels must never be bridged. */
+    @Volatile var mayRelay: (String, String) -> Boolean = { _, _ -> false }
     @Volatile var licensed: () -> Set<ProtocolType> = { emptySet() }
 }
 
@@ -82,7 +83,7 @@ class MeshBridgeService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         goForeground(if (wardriving) "Recording coverage" else if (BridgePrefs.isEnabled(this)) "Starting radio bridge…" else "Keeping your radios connected")
         val bridgeOn = BridgePrefs.isEnabled(this)
-        if (!bridgeOn && !TransportRegistry.hasConnectedRadios()) {
+        if (!wardriving && !bridgeOn && !TransportRegistry.hasConnectedRadios()) {
             engine?.stop(); engine = null
             stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY
         }
@@ -109,6 +110,7 @@ class MeshBridgeService : Service() {
             e.setBridgeMode(mode)
             e.updateRules(rules)
             e.setRelayDirect(relay)
+            e.mayRelay = { protocol, sender -> TransportRegistry.mayRelay(protocol, sender) }
             e.licensed = { TransportRegistry.licensed() }
             e.start()
         }
@@ -120,7 +122,7 @@ class MeshBridgeService : Service() {
     fun stopBridge() {
         engine?.stop(); engine = null; current = null
         BridgePrefs.setEnabled(this, false)
-        if (!TransportRegistry.hasConnectedRadios()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+        if (!wardriving && !TransportRegistry.hasConnectedRadios()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
         else goForeground("Connected to your radios")
     }
 
@@ -146,28 +148,41 @@ class MeshBridgeService : Service() {
                 fun action(label: String, what: String, code: Int) = addAction(0, label, android.app.PendingIntent.getBroadcast(this@MeshBridgeService, code,
                     Intent(what).setClassName(packageName, "org.highbridge.app.radio.ServiceActionReceiver"),
                     android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT))
-                if (TransportRegistry.hasConnectedRadios()) action("Check in", ACTION_CHECKIN, NOTIF_ID + 1)
+                if (wardriving) action("Stop GPS", ACTION_STOP_GPS, NOTIF_ID + 4)
+                else if (TransportRegistry.hasConnectedRadios()) action("Check in", ACTION_CHECKIN, NOTIF_ID + 1)
                 if (BridgePrefs.isEnabled(this@MeshBridgeService)) action("Turn bridge off", ACTION_BRIDGE_OFF, NOTIF_ID + 2)
                 if (TransportRegistry.hasConnectedRadios()) action("Disconnect", ACTION_DISCONNECT, NOTIF_ID + 3)
             }
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            // Wardriving adds the location type so GPS keeps working with the screen off.
-            val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
-                (if (wardriving) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
-            runCatching { startForeground(NOTIF_ID, notif, type) }
-                .onFailure { startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) }
-        } else {
-            startForeground(NOTIF_ID, notif)
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+                    (if (wardriving) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+                startForeground(NOTIF_ID, notif, type)
+            } else startForeground(NOTIF_ID, notif)
+        } catch (failure: RuntimeException) {
+            endCoverage()
+            if (Build.VERSION.SDK_INT >= 29 && runCatching {
+                    startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                }.isSuccess) return
+            stopSelf()
+            return
+        }
+        if (wardriving) {
+            val ready = coverageReady
+            coverageReady = null
+            ready?.invoke()
         }
     }
 
     override fun onDestroy() {
+        endCoverage()
         engine?.stop(); current = null; serviceScope.cancel(); super.onDestroy()
     }
 
     companion object {
         const val CHANNEL_ID = "highbridge_bridge"
+        const val ACTION_STOP_GPS = "org.highbridge.action.STOP_GPS"
         const val ACTION_CHECKIN = "org.highbridge.action.CHECKIN"
         const val ACTION_BRIDGE_OFF = "org.highbridge.action.BRIDGE_OFF"
         const val ACTION_DISCONNECT = "org.highbridge.action.DISCONNECT"
@@ -181,7 +196,25 @@ class MeshBridgeService : Service() {
         fun start(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, MeshBridgeService::class.java))
         /** Set by the wardriver; the service re-posts its notification with location access. */
         @Volatile var wardriving = false
-        fun setWardriving(ctx: Context, on: Boolean) { wardriving = on; start(ctx) }
+        private var coverageReady: (() -> Unit)? = null
+        private var coverageLost: (() -> Unit)? = null
+
+        private fun endCoverage() {
+            val lost = coverageLost
+            wardriving = false
+            coverageReady = null
+            coverageLost = null
+            lost?.invoke()
+        }
+
+        @Synchronized
+        fun setWardriving(ctx: Context, on: Boolean, ready: (() -> Unit)? = null, lost: (() -> Unit)? = null) {
+            if (!on && !wardriving) return
+            wardriving = on
+            coverageReady = ready
+            coverageLost = lost
+            runCatching { start(ctx) }.onFailure { endCoverage() }
+        }
     }
 }
 

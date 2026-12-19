@@ -40,11 +40,14 @@ class Prefs(ctx: Context) {
     /** Pure black instead of the night greens whenever the dark theme shows, for OLED screens. */
     val oledBlack = state(sp.getBoolean("oled", false))
     /** Wardriving: share coverage with the stpaulmesh.com map; ping actively; skip a circle around home. */
-    val wardriveUpload = state(sp.getBoolean("wdUpload", true))
+    val wardriveUpload = state(sp.getBoolean("wdUpload", false) && sp.getBoolean("wdAsked", false))
     val wardrivePing = state(sp.getBoolean("wdPing", true))
     val wardriveHome = state(sp.getString("wdHome", "") ?: "")
     val wardriveHideM = state(sp.getInt("wdHideM", 400))
     /** Asked once, at the first Start, whether to share coverage. Until then nothing is uploaded. */
+    val rulesAccepted = state(sp.getInt("communityRulesVersion", 0) == 1)
+    fun acceptRules() { save { putInt("communityRulesVersion", 1) }; rulesAccepted.value = true }
+
     val wardriveAsked = state(sp.getBoolean("wdAsked", false))
     /** The network (ProtocolType name) of your last wardrive, picked again next time ("" = none yet). */
     val wardriveProto = state(sp.getString("wdProto", "") ?: "")

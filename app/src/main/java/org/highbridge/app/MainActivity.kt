@@ -6,16 +6,12 @@ import org.highbridge.app.ui.hapticTaps
 import org.highbridge.app.ui.tr
 
 import org.highbridge.app.ui.toast
-import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -177,17 +173,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-        // Approximate location is enough for the grid square, so start with either permission.
-        if (r[Manifest.permission.ACCESS_FINE_LOCATION] == true || r[Manifest.permission.ACCESS_COARSE_LOCATION] == true) app.location.start()
-    }
     LaunchedEffect(Unit) {
-        val list = buildList {
-            add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            if (Build.VERSION.SDK_INT >= 31) { add(Manifest.permission.BLUETOOTH_SCAN); add(Manifest.permission.BLUETOOTH_CONNECT) }
-            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        perms.launch(list.toTypedArray())
         app.radios.toasts.collect { ctx.toast(it, long = true) }
     }
     LaunchedEffect(onboarded) { if (onboarded) runCatching { app.radios.reconnectRemembered() } }
@@ -274,7 +260,11 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                     }
                 }
             }) { pad ->
-                Box(Modifier.padding(pad).fillMaxSize()) {
+                Column(Modifier.padding(pad).fillMaxSize()) {
+                    org.highbridge.app.ui.LocationAccess(route)
+                    if (route?.substringBefore('/') in setOf("chats", "chat", "bridge", "automations", "map", "aprs")) {
+                        org.highbridge.app.ui.PrivacyControls(onlyIfNeeded = true)
+                    }
                     val start = remember { if (onboarded) "chats" else "welcome" }
                     NavHost(nav, startDestination = start) {
                         composable("welcome") { WelcomeScreen() }

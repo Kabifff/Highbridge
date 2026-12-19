@@ -162,16 +162,30 @@ class Wardriver(
         _log.value = emptyList()
         _state.value = State(running = true, protocol = protocol, session = session, note = tr("Waiting for GPS…"), mode = m)
         addLog("INFO", tr("Started: %s on %s").format(tr(m.label), networkName(protocol)))
-        runCatching {
-            lm?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2_000L, 3f, listener, Looper.getMainLooper())
-        }.onFailure { _state.update { s -> s.copy(note = tr("Location is off or not allowed: %s").format(it.message)) } }
+        MeshBridgeService.setWardriving(ctx, true,
+            ready = { if (_state.value.running && _state.value.session == session) beginGps(protocol, session) },
+            lost = { stop(tr("Location is off or not allowed: %s").format("GPS")) })
+    }
+
+    private fun precise() = ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    @SuppressLint("MissingPermission")
+    private fun beginGps(protocol: ProtocolType, session: Long) {
+        try {
+            check(precise())
+            checkNotNull(lm).requestLocationUpdates(LocationManager.GPS_PROVIDER, 2_000L, 3f, listener, Looper.getMainLooper())
+        } catch (e: RuntimeException) {
+            stop(tr("Location is off or not allowed: %s").format(e.message))
+            return
+        }
         runCatching { lm?.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 10_000L, 10f, listener, Looper.getMainLooper()) }
-        MeshBridgeService.setWardriving(ctx, true)
         job = scope.launch {
             launch { loadCovered(protocol) }
             var lastUpload = SystemClock.elapsedRealtime()
             while (isActive) {
                 delay(1_000)
+                if (!precise() || !MeshBridgeService.wardriving) { stop(); return@launch }
                 try { tick(protocol, session) }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { addLog("INFO", e.message ?: e.javaClass.simpleName, error = true) }
@@ -515,7 +529,9 @@ class Wardriver(
     private fun row(kind: Int, lat: Double, lon: Double, protocol: ProtocolType, session: Long, snr: Float? = null, rssi: Int? = null,
                     heard: Int = 0, source: String? = null, remoteSnr: Float? = null, detail: String? = null) =
         WardriveSampleEntity(session = session, protocol = protocol.name, lat = lat, lon = lon, timeMs = System.currentTimeMillis(), kind = kind,
-            snr = snr, rssi = rssi, heard = heard, source = source, noise = lastNoise, remoteSnr = remoteSnr, detail = detail, mode = mode.name)
+            snr = snr, rssi = rssi, heard = heard, source = source, noise = lastNoise, remoteSnr = remoteSnr, detail = detail, mode = mode.name,
+            uploaded = !prefs.wardriveAsked.value || !prefs.wardriveUpload.value,
+            forwarded = prefs.wdFwdUrl.value.isBlank())
 
     private suspend fun record(sample: WardriveSampleEntity) {
         dao.insertWardrive(sample)
@@ -555,10 +571,12 @@ class Wardriver(
         runCatching {
             var total = 0
             while (true) {
+                if (!prefs.wardriveAsked.value || !prefs.wardriveUpload.value) break
                 val batch = dao.wardrivePending(protocol.name, 400)
                 if (batch.isEmpty()) break
                 val arr = JSONArray()
                 batch.forEach { s ->
+                    if (hidden(s.lat, s.lon)) return@forEach
                     val k = WardriveRules.mapKind(s.kind, s.detail) ?: return@forEach   // held pings, noise readings, missed traces stay here
                     arr.put(JSONObject().put("t", s.timeMs).put("la", Math.round(s.lat * 1e4) / 1e4).put("lo", Math.round(s.lon * 1e4) / 1e4)
                         .put("k", k).put("h", s.heard).apply { s.snr?.let { put("s", it.toDouble()) }; s.rssi?.let { put("r", it) } })
@@ -568,6 +586,8 @@ class Wardriver(
                     val c = URL("$API/${if (protocol == ProtocolType.MESHCORE) "meshcore" else "meshtastic"}").openConnection() as HttpURLConnection
                     c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15_000; c.readTimeout = 20_000
                     c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("User-Agent", "Highbridge-Android")
+                    c.instanceFollowRedirects = false
+                    if (!prefs.wardriveAsked.value || !prefs.wardriveUpload.value) break
                     c.outputStream.use { it.write(body) }
                     val code = c.responseCode
                     val reply = runCatching { (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() }.getOrNull().orEmpty()
@@ -596,6 +616,7 @@ class Wardriver(
             val url = prefs.wdFwdUrl.value.trim()
             if (url.isEmpty()) return@runCatching 0
             require(url.startsWith("https://", true)) { tr("The address must start with https://") }
+            val apiKey = prefs.wdFwdKey.value.trim()
             val self = (radio(ProtocolType.MESHCORE) as? MeshCoreRadio)?.selfInfo?.value
             val station = WardriveRules.Station(
                 contact = if (prefs.wdFwdContact.value) self?.publicKey?.let { MC.hex(it, 4) } else null,
@@ -606,13 +627,14 @@ class Wardriver(
             while (true) {
                 val batch = dao.wardriveToForward(50)
                 if (batch.isEmpty()) break
-                val items = batch.filter { WardriveRules.forwardable(it.kind, it.detail) }.map { WardriveRules.forwardItem(rowOf(it), station, idBytes) }
+                val items = batch.filter { !hidden(it.lat, it.lon) && WardriveRules.forwardable(it.kind, it.detail) }.map { WardriveRules.forwardItem(rowOf(it), station, idBytes) }
                 if (items.isNotEmpty()) {
                     val body = JSONObject().put("data", JSONArray(items.map { JSONObject(it.filterValues { v -> v != null }) })).toString().toByteArray()
                     val c = URL(url).openConnection() as HttpURLConnection
                     c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 10_000; c.readTimeout = 10_000; c.instanceFollowRedirects = false
                     c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("User-Agent", "Highbridge-Android")
-                    prefs.wdFwdKey.value.trim().takeIf { it.isNotEmpty() }?.let { c.setRequestProperty("X-API-Key", it) }
+                    if (url != prefs.wdFwdUrl.value.trim() || apiKey != prefs.wdFwdKey.value.trim()) break
+                    apiKey.takeIf { it.isNotEmpty() }?.let { c.setRequestProperty("X-API-Key", it) }
                     c.outputStream.use { it.write(body) }
                     val code = c.responseCode
                     if (code !in 200..299) error("${URL(url).host} answered HTTP $code")

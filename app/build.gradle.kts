@@ -27,8 +27,8 @@ android {
         applicationId = "com.stpaulmesh.highbridge"
         minSdk = 26
         targetSdk = 36
-        versionCode = 42
-        versionName = "0.22.2"
+        versionCode = 43
+        versionName = "0.22.3"
         ndk { abiFilters += listOf("arm64-v8a") }
         // Google Play's payments policy doesn't allow tip links for groups that aren't tax-exempt,
         // so the Play bundle is built with -Phb.play=true and leaves them out. Every other build shows them.
@@ -127,9 +127,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
 
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.room:room-runtime:2.8.4")
+    implementation("androidx.room:room-ktx:2.8.4")
+    ksp("androidx.room:room-compiler:2.8.4")
 
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
@@ -143,7 +143,7 @@ dependencies {
     // Real org.json for plain JVM tests (Android's is a stub there).
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.18.1")
-    testImplementation("androidx.room:room-testing:2.6.1")
+    testImplementation("androidx.room:room-testing:2.8.4")
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")

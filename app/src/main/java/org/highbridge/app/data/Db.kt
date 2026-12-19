@@ -140,7 +140,7 @@ data class ChannelEntity(
     @PrimaryKey val id: String, val protocol: String, val slot: Int, val name: String, val keyB64: String, val createdMs: Long,
 )
 
-data class ConversationRow(val conversation: String, val protocol: String, val lastText: String, val lastFrom: String, val lastTime: Long, val unread: Int)
+data class ConversationRow(val conversation: String, val protocol: String, val lastText: String, val lastFrom: String, val lastTime: Long, val unread: Int, val lastSenderId: String = "", val sentByMe: Boolean = false)
 
 @Dao
 interface MeshDao {
@@ -162,11 +162,11 @@ interface MeshDao {
     @Query("SELECT DISTINCT conversation FROM messages WHERE conversation LIKE '%:ch:%' AND timeMs < :before") suspend fun channelConversationsBefore(before: Long): List<String>
     @Query("DELETE FROM messages WHERE conversation = :c AND timeMs < :before") suspend fun deleteConversationBefore(c: String, before: Long)
     @Query("SELECT COUNT(*) FROM messages WHERE read = 0") fun unreadCount(): Flow<Int>
-    @Query("""SELECT m.conversation AS conversation, m.protocol AS protocol, m.text AS lastText, m.fromName AS lastFrom, m.timeMs AS lastTime,
+    @Query("""SELECT m.conversation AS conversation, m.protocol AS protocol, m.fromId AS lastSenderId, m.outgoing AS sentByMe, m.text AS lastText, m.fromName AS lastFrom, m.timeMs AS lastTime,
               (SELECT COUNT(*) FROM messages u WHERE u.conversation = m.conversation AND u.read = 0) AS unread
               FROM messages m WHERE m.timeMs = (SELECT MAX(timeMs) FROM messages x WHERE x.conversation = m.conversation)
               GROUP BY m.conversation ORDER BY m.timeMs DESC""") fun conversations(): Flow<List<ConversationRow>>
-    @Query("""SELECT m.conversation AS conversation, m.protocol AS protocol, m.text AS lastText, m.fromName AS lastFrom, m.timeMs AS lastTime,
+    @Query("""SELECT m.conversation AS conversation, m.protocol AS protocol, m.fromId AS lastSenderId, m.outgoing AS sentByMe, m.text AS lastText, m.fromName AS lastFrom, m.timeMs AS lastTime,
               (SELECT COUNT(*) FROM messages u WHERE u.conversation = m.conversation AND u.read = 0) AS unread
               FROM messages m WHERE m.timeMs = (SELECT MAX(timeMs) FROM messages x WHERE x.conversation = m.conversation)
               GROUP BY m.conversation ORDER BY m.timeMs DESC LIMIT :n""") suspend fun recentConversations(n: Int): List<ConversationRow>

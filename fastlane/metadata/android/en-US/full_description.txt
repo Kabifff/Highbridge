@@ -1,4 +1,4 @@
-<p><b>Highbridge</b> talks to Meshtastic and MeshCore LoRa radios from one app, and can bridge public channels between the two networks. It was made in the West 7th neighborhood of Saint Paul, Minnesota, and works on every LoRa band in the world.</p>
+<p><b>Highbridge</b> talks to Meshtastic and MeshCore LoRa radios from one app, and can bridge public channels between the two networks. It was made in the West 7th neighborhood of Saint Paul, Minnesota, and supports multiple regional LoRa bands. Compatible radios are required for on-air use.</p>
 
 <p><b>Chat and the bridge</b></p>
 <ul>
@@ -11,7 +11,7 @@
 <p><b>Radios and regions</b></p>
 <ul>
 <li>All 27 Meshtastic regions and MeshCore presets, with each region's power and duty-cycle limits</li>
-<li>Airtime meter that warns before you pass your region's legal limit</li>
+<li>Airtime estimates and warnings. Check local rules, licensing, frequencies and power before transmitting.</li>
 <li>Encrypted channels shared by QR code or link</li>
 <li>MeshCore repeater admin: login, status, remote commands and path editing</li>
 <li>All Meshtastic settings and modules, remote admin of other nodes, .cfg profile backups, and the MQTT client proxy</li>
@@ -35,7 +35,7 @@
 <li>AR camera view of nodes, pins and landmarks, with a pin drop straight ahead</li>
 <li>Coverage prediction from antenna height, power and gain, and a line-of-sight check over real terrain to any node</li>
 <li>Camera rangefinder for distance and height</li>
-<li>One-tap check-in and SOS, geofence alerts, barometer forecast, Morse keyer, ATAK position bridge</li>
+<li>Radio check-in and SOS (delivery is not guaranteed and emergency services are not called), geofence alerts, barometer forecast, Morse keyer, ATAK position bridge</li>
 <li>Power profiles that save battery, with an automatic switch at low battery</li>
 <li>Automations: scheduled broadcasts, keyword replies, alerts when a node comes back, webhooks and IFTTT</li>
 <li>Ringtones for your radio's buzzer, 12 accent colors, optional haptics, and a Wear OS watch app (Google Play edition)</li>
@@ -43,7 +43,7 @@
 <li>Home-screen widget; English, Spanish and Norwegian</li>
 </ul>
 
-<p>Everything is free: no paid tiers, no add-ons to unlock. No accounts, no ads, no tracking. Messages travel radio to radio and never pass through a server, unless you turn on MQTT or APRS over the internet. Wardriving coverage is shared only if you choose to.</p>
+<p>Everything is free: no paid tiers, no add-ons to unlock. No accounts, no ads, no tracking. Radio traffic can be public. Optional gateways, MQTT, APRS, webhooks and IFTTT can forward messages online. Maps and link previews can contact external providers. You choose whether to share coverage or send diagnostic reports. The watch requires a paired phone.</p>
 
 <p>This edition covers Meshtastic and MeshCore. A full edition that adds Reticulum (Sideband, MeshChat, NomadNet) is on the project's GitHub releases page.</p>
 

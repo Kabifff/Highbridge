@@ -76,7 +76,7 @@ fun CrashReportPrompt(asking: Boolean) {
         dismissButton = {
             Row {
                 TextButton(onClick = { CrashReports.dontSend() }) { Text(tr("Don't send")) }
-                TextButton(onClick = { CrashReports.sendNow() }) { Text(tr("Send this time")) }
+                TextButton(onClick = { CrashReports.sendNow(waiting.map { it.id }.toSet()) }) { Text(tr("Send this time")) }
             }
         },
     )

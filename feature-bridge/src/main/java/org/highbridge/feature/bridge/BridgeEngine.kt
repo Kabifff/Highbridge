@@ -204,6 +204,7 @@ class MeshBridgeEngine(
     fun setRelayDirect(on: Boolean) { _relay.value = on }
 
     /** Which networks' radios are in licensed (ham) mode right now (set by the app). */
+    @Volatile var mayRelay: (String, String) -> Boolean = { _, _ -> true }
     @Volatile var licensed: () -> Set<ProtocolType> = { emptySet() }
 
     private val _stats = MutableStateFlow(BridgeStats())
@@ -251,6 +252,7 @@ class MeshBridgeEngine(
 
     /** Public so unit tests can feed packets straight in. */
     suspend fun handleIncoming(packet: MeshPacket, source: MeshTransport) {
+        if (!mayRelay(packet.protocol.name, packet.fromNodeId)) return
         val allowed = _mode.value.activeProtocols
         if (source.protocol !in allowed) return
         if (!packet.isBroadcast) {                      // private messages only through the relay, and only when asked

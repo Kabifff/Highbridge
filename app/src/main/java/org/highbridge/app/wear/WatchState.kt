@@ -34,7 +34,7 @@ object WatchState {
         val convs = JSONArray()
         dao.recentConversations(MAX_CONVS).forEach { c ->
             val msgs = JSONArray()
-            dao.lastMessages(c.conversation, MAX_MSGS).reversed().forEach { m ->
+            dao.lastMessages(c.conversation, MAX_MSGS).reversed().filter { it.outgoing || !app.radios.isBlocked(it.protocol, it.fromId) }.forEach { m ->
                 msgs.put(JSONObject().put("from", m.fromName).put("text", m.text.take(300)).put("out", m.outgoing).put("t", m.timeMs))
             }
             convs.put(JSONObject().put("id", c.conversation).put("title", conversationTitle(c.conversation, nodeNames, channelNames))

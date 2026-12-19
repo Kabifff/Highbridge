@@ -92,6 +92,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
+import org.highbridge.app.ui.localized
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.sync.withLock
 import org.highbridge.app.HighbridgeApp
 import org.highbridge.app.LocalNav
@@ -131,7 +135,12 @@ private fun rememberedChannelTitles(): Map<String, String> =
 fun ChatsScreen(openDrawer: () -> Unit) {
     val app = HighbridgeApp.instance
     val nav = LocalNav.current
-    val convs by app.db.dao().conversations().collectAsState(emptyList())
+    val rows by app.db.dao().conversations().collectAsState(emptyList())
+    val blockedSenders by app.prefs.blocked.collectAsState()
+    val convs = rows.map { row ->
+        if (!row.sentByMe && org.highbridge.app.ui.BlockList.key(row.protocol, row.lastSenderId) in blockedSenders)
+            row.copy(lastText = "", lastFrom = "", unread = 0) else row
+    }
     val nodes by app.db.dao().nodes().collectAsState(emptyList())
     val radios by app.radios.radios.collectAsState()
     val bridge = org.highbridge.feature.bridge.MeshBridgeService.current
@@ -353,6 +362,13 @@ fun ChatScreen(conversation: String) {
             names = app.db.dao().nodesNow().flatMap { listOf(it.longName, it.shortName) }.filter { it.isNotBlank() && !it.contains(' ') }
         }
     }
+    var report by remember(conversation) { mutableStateOf<MessageEntity?>(null) }
+    report?.let { org.highbridge.app.ui.ReportMessage(it) { report = null } }
+    var capture by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    org.highbridge.app.ui.OnVisibilityChange {
+        recording = false
+        capture?.cancel()
+    }
     var live by remember { mutableStateOf(false) }
     var level by remember { mutableStateOf(0f) }
     val progress = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }
@@ -374,13 +390,40 @@ fun ChatScreen(conversation: String) {
     LaunchedEffect(conversation) { if (opts.focusComposer) { kotlinx.coroutines.delay(150); runCatching { composerFocus.requestFocus() } } }
     LaunchedEffect(Unit) { app.radios.media.progress.collect { progress[it.transferId] = it.done to it.total } }
 
+    var preview by remember(conversation) { mutableStateOf<android.graphics.Bitmap?>(null) }
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
-            val bmp = if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { d, _, _ -> d.isMutableRequired = true }
-                else ctx.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
-            app.radios.sendPhoto(conversation, bmp).onFailure { ctx.toast(it.message, long = true) }
+            try {
+                preview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if (Build.VERSION.SDK_INT >= 28) {
+                        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { d, info, _ ->
+                            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                            d.setTargetSampleSize(((maxOf(info.size.width, info.size.height) + 1023) / 1024).coerceAtLeast(1))
+                        }
+                    } else {
+                        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
+                        ctx.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, opts) }
+                        opts.inJustDecodeBounds = false
+                        while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize > 1024) opts.inSampleSize *= 2
+                        ctx.contentResolver.openInputStream(uri).use { requireNotNull(BitmapFactory.decodeStream(it, null, opts)) }
+                    }
+                }
+            } catch (e: Exception) {
+                ensureActive()
+                ctx.toast(tr("Photo") + " — " + e.localizedMessage)
+            }
         }
+    }
+    preview?.let { bmp ->
+        org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { preview = null },
+            title = { Text(tr("Photo") + " → " + title + " · " + target.protocol.shortTag) },
+            text = { Image(bmp.asImageBitmap(), tr("Photo"), Modifier.size(220.dp, 165.dp)) },
+            dismissButton = { TextButton(onClick = { preview = null }) { Text(tr("Cancel")) } },
+            confirmButton = { TextButton(onClick = {
+                preview = null
+                scope.launch { app.radios.sendPhoto(conversation, bmp).onFailure { ctx.toast(it.message, long = true) } }
+            }) { Text(tr("Send")) } })
     }
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -501,34 +544,46 @@ fun ChatScreen(conversation: String) {
                     }
                 }
                 OutlinedTextField(field, { v -> if (v.text.toByteArray().size <= maxBytes) { field = v; text = v.text } }, Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(composerFocus),
-                    placeholder = { Text(if (recording && live) "Live — talking… tap stop to end" else if (recording) "Recording… tap stop to send" else "Message $title") }, enabled = !recording, maxLines = 4)
+                    placeholder = { Text(if (recording && live) localized("Live • Tap stop to end", "En directo • Toca para parar", "Direkte • Trykk for å stoppe") else if (recording) localized("Recording • Tap stop to send", "Grabando • Toca para enviar", "Tar opp • Trykk for å sende") else "Message $title") }, enabled = !recording, maxLines = 4)
                 Text("$left bytes left", Modifier.align(Alignment.End), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (text.isBlank()) {
                 IconButton(onClick = {
                     if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { micPerm.launch(Manifest.permission.RECORD_AUDIO); return@IconButton }
                     if (recording) { recording = false; return@IconButton }
+                    if (capture?.isActive == true) return@IconButton
+                    if (!app.prefs.rulesAccepted.value) { ctx.toast(org.highbridge.app.ui.rulesRequired()); return@IconButton }
                     recording = true
-                    if (live) scope.launch {
+                    capture = if (live) scope.launch {
                         // Live push-to-talk: one second at a time, played on the other end as it arrives.
                         val session = (1..255).random(); var seq = 0
                         val mine = ArrayList<Short>()
                         runCatching {
                             VoiceIO.stream({ !recording }, onLevel = { level = it }) { block ->
+                                ensureActive()
+                                if (!recording) return@stream
                                 mine.addAll(block.toList())
                                 app.radios.sendLiveBlock(conversation, session, seq++ and 0xFF, block).onFailure { recording = false; ctx.toast(it.message, long = true) }
                             }
                         }.onFailure { ctx.toast(it.message, long = true) }
                         recording = false
+                        ensureActive()
                         app.radios.saveLiveSent(conversation, mine.toShortArray())
                     } else scope.launch {
-                        val pcm = VoiceIO.record({ !recording }) { level = it }
-                        recording = false
+                        val pcm = try {
+                            VoiceIO.record({ !recording }) { level = it }
+                        } catch (e: Exception) {
+                            ensureActive()
+                            ctx.toast(e.message, long = true)
+                            return@launch
+                        } finally { recording = false }
+                        ensureActive()
                         if (pcm.size > VoiceIO.SAMPLE_RATE / 2) app.radios.sendVoice(conversation, pcm).onFailure { ctx.toast(it.message, long = true) }
                     }
-                }, enabled = radio != null && target.protocol != ProtocolType.RETICULUM && target.protocol != ProtocolType.APRS) { Icon(if (recording) Icons.Filled.Stop else Icons.Filled.Mic, if (recording) "Stop and send" else "Hold to record voice") }
+                }, enabled = radio != null && target.protocol != ProtocolType.RETICULUM && target.protocol != ProtocolType.APRS) { Icon(if (recording) Icons.Filled.Stop else Icons.Filled.Mic, if (recording) "Stop and send" else if (live) localized("Tap to broadcast now", "Toca para transmitir ahora", "Trykk for å sende direkte") else localized("Tap to record", "Toca para grabar", "Trykk for å ta opp")) }
             } else {
                 IconButton(onClick = {
+                    if (!app.prefs.rulesAccepted.value) { ctx.toast(org.highbridge.app.ui.rulesRequired()); return@IconButton }
                     val t = text.trim(); text = ""
                     predictor?.learn(t, 2.0); learned++
                     val rt = replyTo?.packetId; replyTo = null
@@ -554,7 +609,7 @@ fun ChatScreen(conversation: String) {
         val canReact = radio != null && !m.packetId.startsWith("pending") && target.protocol != ProtocolType.APRS
         org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { actionsFor = null },
             title = { Text(m.text, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp) },
-            text = { Column {
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                     (recentEmoji + REACTIONS).distinct().take(5).forEach { e -> TextButton(onClick = { actionsFor = null; react(m, e) }, enabled = canReact,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text(e, fontSize = 20.sp) } }
@@ -574,6 +629,9 @@ fun ChatScreen(conversation: String) {
                     actionsFor = null
                 }) { Text(tr("Mention") + " " + m.fromName.substringBefore(" · ")) }
                 TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(m.text)); actionsFor = null }) { Text(tr("Copy text")) }
+                if (!m.outgoing) TextButton(onClick = { actionsFor = null; report = m }) {
+                    Text(localized("Report sender or message", "Denunciar remitente o mensaje", "Rapporter avsender eller melding"))
+                }
                 if (!m.outgoing && m.fromId.isNotBlank() && m.fromId != "me") TextButton(onClick = {
                     actionsFor = null
                     app.radios.block(m.protocol, m.fromId)

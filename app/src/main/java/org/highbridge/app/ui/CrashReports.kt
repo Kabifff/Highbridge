@@ -237,7 +237,9 @@ object CrashReports {
     }
 
     /** "Send": sends what's waiting now, whatever the daily limits say. */
-    fun sendNow() { scope.launch { flush(force = true) } }
+    fun sendNow(approved: Set<String> = _pending.value.map { it.id }.toSet()) {
+        scope.launch { flush(force = true, approved = approved) }
+    }
 
     /** "Always send": from now on reports go in the background without asking. */
     fun sendAlways() { setup?.setPolicy?.invoke(Policy.AUTO); sendNow() }
@@ -253,6 +255,7 @@ object CrashReports {
 
     /** The person changed their choice in Settings. */
     fun policyChanged(p: Policy) {
+        if (p != Policy.AUTO) { soon?.cancel(); soon = null }
         when (p) {
             Policy.OFF -> discard()
             Policy.AUTO -> sendSoon(0)
@@ -272,7 +275,7 @@ object CrashReports {
      * the last day (its later copies are counted and the count goes with the next report) and sends at most
      * [MAX_AUTO_PER_DAY] a day. Stops at the first failure (no internet, or the server is busy) and tries again later.
      */
-    suspend fun flush(force: Boolean): Int = sending.withLock {
+    suspend fun flush(force: Boolean, approved: Set<String>? = null): Int = sending.withLock {
         val s = setup ?: return 0
         var sent = 0
         val ledger = ledger(s.dir)
@@ -283,6 +286,9 @@ object CrashReports {
             val sameRecently = last != null && last[0] == r.version && now - (last.getOrNull(1)?.toLongOrNull() ?: 0) < SAME_BUG_EVERY_MS
             if (!force && (sameRecently || recent.size >= MAX_AUTO_PER_DAY)) continue
             if (sent > 0) delay(pauseBetweenMs)
+            if (s.policy() == Policy.OFF || (!force && s.policy() != Policy.AUTO)) break
+            if (approved != null && r.id !in approved) continue
+            if (_pending.value.none { it.id == r.id }) continue
             val result = runCatching { sender(r) }.getOrElse { Result.failure(it) }
             if (result.isFailure) break
             recent += now; sent++

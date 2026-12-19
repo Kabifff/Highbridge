@@ -233,6 +233,7 @@ private fun RuleEditor(start: Automations.Rule?, onDismiss: () -> Unit, onSave: 
                     Text(tr("Highbridge POSTs JSON with the rule, sender, text, network and time. Works with Home Assistant, ntfy, Zapier, n8n and others."), fontSize = 11.sp)
                 }
                 Action.IFTTT -> {
+                    Text(org.highbridge.app.ui.localized("IFTTT receives the sender, text and network of matching messages. Only forward with permission.", "IFTTT recibe remitente, texto y red. Reenvía solo con permiso.", "IFTTT mottar avsender, tekst og nettverk. Videresend bare med tillatelse."))
                     var key by remember { mutableStateOf(target.substringBefore('|')) }
                     var event by remember { mutableStateOf(target.substringAfter('|', "")) }
                     OutlinedTextField(key, { key = it.trim(); target = "$key|$event" }, Modifier.fillMaxWidth(), label = { Text(tr("IFTTT Webhooks key")) }, singleLine = true)

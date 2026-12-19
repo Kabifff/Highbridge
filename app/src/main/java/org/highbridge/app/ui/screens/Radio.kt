@@ -369,7 +369,14 @@ fun ConnectScreen() {
     val radios by app.radios.radios.collectAsState()
     var busy by remember { mutableStateOf<String?>(null) }
     var usbList by remember { mutableStateOf(UsbDevices.drivers(ctx.getSystemService(UsbManager::class.java))) }
-    DisposableEffect(Unit) { runCatching { scanner.start() }; onDispose { scanner.stop() } }
+    val permissions = if (android.os.Build.VERSION.SDK_INT >= 31)
+        arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT)
+    else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
+    fun permitted() = permissions.all { ctx.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+    fun scan() { if (permitted()) runCatching { scanner.stop(); scanner.start() } }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { scan() }
+    org.highbridge.app.ui.OnVisibilityChange({ scan() }, { scanner.stop() })
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { HbHeader(tr("Connect a radio"), tr("Bluetooth, USB-C, or Reticulum over Wi-Fi"), onBack = { nav.popBackStack() }) }
@@ -389,8 +396,9 @@ fun ConnectScreen() {
             }
         }
         item { SectionLabel("Bluetooth") }
-        if (!scanner.bluetoothOn) item { Text(tr("Turn on Bluetooth to find radios."), Modifier.padding(horizontal = 20.dp)) }
-        items(found, key = { it.device.address }) { f ->
+        item { org.highbridge.app.ui.NotificationAccess() }
+        if (permitted() && !scanner.bluetoothOn) item { Text(tr("Turn on Bluetooth to find radios."), Modifier.padding(horizontal = 20.dp)) }
+        items(if (permitted()) found else emptyList(), key = { it.device.address }) { f ->
             var pick by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth().clickable { pick = true }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 f.guess?.let { ProtocolBadge(it) }
@@ -423,7 +431,7 @@ fun ConnectScreen() {
         }
         item {
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { scanner.stop(); scanner.start() }) { Text(tr("Scan again")) }
+                OutlinedButton(onClick = { if (permitted()) scan() else ask.launch(permissions) }) { Text(if (permitted()) tr("Scan again") else org.highbridge.app.ui.localized("Allow Bluetooth scanning", "Permitir búsqueda Bluetooth", "Tillat Bluetooth-søk")) }
             }
         }
         item { SectionLabel("USB-C") }

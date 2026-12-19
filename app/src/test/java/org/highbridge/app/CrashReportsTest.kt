@@ -118,6 +118,18 @@ class CrashReportsTest {
         assertEquals(0, dir.listFiles { f -> f.name.endsWith(".report") }!!.size)
     }
 
+    @Test fun revocationStopsAutomaticDelivery() = runBlocking {
+        policy = Policy.AUTO
+        CrashReports.record(Kind.CRASH, boom(), "main")
+        policy = Policy.ASK
+        CrashReports.policyChanged(policy)
+        assertEquals(0, CrashReports.flush(force = false))
+        assertEquals(0, CrashReports.flush(force = true, approved = emptySet()))
+        assertTrue(sent.isEmpty())
+        CrashReports.dontSend()
+        assertTrue(CrashReports.pending.value.isEmpty())
+    }
+
     @Test fun automaticSendingHasLimits() = runBlocking {
         policy = Policy.AUTO
         val e = boom()

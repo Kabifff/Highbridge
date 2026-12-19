@@ -19,6 +19,10 @@ import org.highbridge.feature.bridge.MeshBridgeService
 class ServiceActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = HighbridgeApp.instance
+        if (intent.action == MeshBridgeService.ACTION_STOP_GPS) {
+            app.radios.wardriver.stop()
+            return
+        }
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
