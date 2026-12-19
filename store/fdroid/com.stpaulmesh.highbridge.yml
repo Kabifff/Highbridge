@@ -31,6 +31,7 @@ Builds:
       - app/src/play
       - app/src/selfupdate
     prebuild:
+      - sdkmanager 'cmake;3.22.1'
       - sed -i -e 's|maven("https://maven-central.storage-download.googleapis.com/maven2/");
         ||' ../settings.gradle.kts
       - sed -i -e '/storage-download.googleapis.com/d' ../settings.gradle.kts
