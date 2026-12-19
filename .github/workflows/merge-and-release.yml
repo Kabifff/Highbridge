@@ -69,11 +69,13 @@ jobs:
               echo "#$n isn't ready: Android $android, $running still running, $failed not passed."
               continue
             fi
-            if gh pr merge "$n" --repo "$REPO" --merge --match-head-commit "$sha"; then
+            # Squash: main requires a linear history and signed commits, and a squash merge made by GitHub is one
+            # commit that GitHub signs. (A merge commit breaks linear history; a rebase merge can't meet the signing rule.)
+            if gh pr merge "$n" --repo "$REPO" --squash --match-head-commit "$sha"; then
               echo "Merged #$n." | tee -a "$GITHUB_STEP_SUMMARY"
               merged=1
             else
-              echo "::warning::Pull request #$n passed its checks but couldn't be merged here, so it's left open."
+              echo "::warning::Pull request #$n passed its checks but couldn't be merged here, so it's left open. If GitHub says the base branch policy prohibits the merge, check that main's rulesets let GitHub Actions update main."
             fi
           done < <(jq -r --arg repo "$REPO" --arg owner "$owner" \
             '.[] | select(.draft == false and .head.repo.full_name == $repo and .user.login == $owner) | "\(.number) \(.head.sha)"' <<<"$prs")
