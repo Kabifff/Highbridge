@@ -532,3 +532,7 @@ Highbridge isn't affiliated with the Meshtastic, MeshCore, WhisperOS or Reticulu
   <br>
   <sub>Made in Saint Paul, Minnesota · <a href="https://stpaulmesh.com/highbridge">stpaulmesh.com/highbridge</a></sub>
 </p>
+
+## Additional Terms
+
+In addition to the [GPL-3.0 license](LICENSE), Highbridge is provided with no warranty and a waiver of liability under Section 7 of the GPL v3. See [ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md) for details.
