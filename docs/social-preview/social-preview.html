@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Highbridge social preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@1,400;1,700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Palette taken from stpaulmesh.com style.css (light theme) */
+  :root{
+    --bg:#fdf6ec; --fg:#243320; --muted:#5a6650; --card:#fffbf3; --line:#e8dcc3;
+    --accent:#2d6a2e; --accent2:#98600f; --gold:#f0a030; --wave:#4a8f4a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1280px;height:640px;overflow:hidden;background:var(--bg)}
+  body{position:relative;font-family:Inter,system-ui,sans-serif;color:var(--fg)}
+  .topbar{position:absolute;left:0;right:0;top:0;height:8px;background:var(--gold)}
+  .art{position:absolute;right:0;bottom:0;width:510px;height:544px}
+  .text{position:absolute;left:84px;top:84px;width:660px}
+  .kicker{display:flex;align-items:center;gap:16px;margin-bottom:22px}
+  .kicker img{width:60px;height:60px;border-radius:14px;box-shadow:0 2px 10px rgba(36,51,32,.18)}
+  .kicker span{font-weight:700;font-size:21px;letter-spacing:.16em;color:var(--accent2);text-transform:uppercase}
+  h1{font-family:"Noto Serif",Georgia,serif;font-style:italic;font-weight:700;font-size:112px;line-height:1;color:var(--accent);letter-spacing:-.01em}
+  .rule{width:76px;height:6px;border-radius:3px;background:var(--gold);margin:22px 0 20px}
+  .tag{font-family:"Noto Serif",Georgia,serif;font-style:italic;font-size:40px;line-height:1.2;color:var(--fg)}
+  .desc{font-size:23px;font-weight:500;color:var(--muted);margin-top:14px}
+  .chips{display:flex;gap:12px;margin-top:30px}
+  .chip{background:var(--card);border:1.5px solid var(--line);border-top:4px solid var(--gold);border-radius:10px;padding:9px 18px;font-weight:700;font-size:20px;color:var(--accent)}
+  .plat{font-size:19px;font-weight:600;color:var(--muted);margin-top:26px}
+  .foot{position:absolute;left:84px;bottom:44px;font-size:19px;font-weight:600;color:var(--muted);letter-spacing:.01em}
+  .foot b{color:var(--accent2);font-weight:700}
+</style>
+</head>
+<body>
+  <div class="topbar"></div>
+
+  <svg class="art" viewBox="0 0 600 640" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- hop arcs between mesh nodes -->
+    <g fill="none" stroke="#f0a030" stroke-width="4" stroke-dasharray="2 11" stroke-linecap="round">
+      <path d="M118 262 Q190 150 300 300"/>
+      <path d="M300 300 Q400 150 500 120"/>
+    </g>
+    <!-- radio node on the left bluff tower -->
+    <circle cx="118" cy="262" r="20" fill="#f0a030" opacity=".22"/>
+    <circle cx="118" cy="262" r="10" fill="#f0a030"/>
+    <!-- far node (sun-like, as on the banner) -->
+    <circle cx="500" cy="120" r="50" fill="#f0a030" opacity=".2"/>
+    <circle cx="500" cy="120" r="30" fill="#f0a030"/>
+
+    <!-- left bluff with cathedral dome and tower -->
+    <path d="M0 365 Q70 352 150 356 Q205 360 222 380 L240 640 L0 640 Z" fill="#2d6a2e"/>
+    <rect x="34" y="268" width="62" height="92" rx="0" fill="#5a6650"/>
+    <path d="M34 300 Q34 236 65 226 Q96 236 96 300 Z" fill="#5a6650"/>
+    <rect x="59" y="212" width="12" height="16" fill="#5a6650"/>
+    <rect x="106" y="282" width="40" height="78" fill="#98600f"/>
+    <rect x="106" y="272" width="9" height="12" fill="#98600f"/>
+    <rect x="121.5" y="272" width="9" height="12" fill="#98600f"/>
+    <rect x="137" y="272" width="9" height="12" fill="#98600f"/>
+
+    <!-- right bluff -->
+    <path d="M600 345 Q520 340 470 360 Q452 372 450 400 L440 640 L600 640 Z" fill="#4a8f4a"/>
+    <rect x="500" y="318" width="40" height="30" fill="#5a6650"/>
+    <rect x="552" y="326" width="32" height="22" fill="#5a6650"/>
+
+    <!-- river -->
+    <rect x="0" y="598" width="600" height="42" fill="#4a8f4a" opacity=".25"/>
+    <path d="M0 612 q25 -8 50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0" fill="none" stroke="#4a8f4a" stroke-width="3" opacity=".6"/>
+
+    <!-- the High Bridge -->
+    <g fill="#243320">
+      <rect x="150" y="372" width="340" height="12" rx="2"/>
+      <rect x="168" y="384" width="5" height="22"/>
+      <rect x="467" y="384" width="5" height="22"/>
+      <rect x="236" y="384" width="5" height="130"/>
+      <rect x="262" y="384" width="5" height="70"/>
+      <rect x="373" y="384" width="5" height="70"/>
+      <rect x="399" y="384" width="5" height="130"/>
+      <rect x="214" y="590" width="26" height="18"/>
+      <rect x="400" y="590" width="26" height="18"/>
+    </g>
+    <path d="M227 596 Q320 220 413 596" fill="none" stroke="#243320" stroke-width="10" stroke-linecap="round"/>
+
+    <!-- node at the bridge's crown -->
+    <circle cx="300" cy="300" r="24" fill="none" stroke="#f0a030" stroke-width="3" opacity=".55"/>
+    <circle cx="300" cy="300" r="11" fill="#f0a030"/>
+  </svg>
+
+  <div class="text">
+    <div class="kicker">
+      <img src="../../ios/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" alt="">
+      <span>West 7th · Saint Paul</span>
+    </div>
+    <h1>Highbridge</h1>
+    <div class="rule"></div>
+    <p class="tag">One bridge for every mesh.</p>
+    <p class="desc">Off-grid LoRa mesh messaging, in one app.</p>
+    <div class="chips">
+      <span class="chip">Meshtastic</span>
+      <span class="chip">MeshCore</span>
+      <span class="chip">Reticulum</span>
+    </div>
+    <p class="plat">Android · Windows · Mac · iPhone · Web</p>
+  </div>
+
+  <div class="foot"><b>github.com/</b>kabifff/highbridge</div>
+</body>
+</html>
