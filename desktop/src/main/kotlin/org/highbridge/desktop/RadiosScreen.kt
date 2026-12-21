@@ -265,8 +265,27 @@ private fun AprsTab(hub: Hub, enabled: Boolean, connect: (LinkSpec) -> Unit) {
 private fun LogCard(hub: Hub) {
     val log by hub.log.collectAsState()
     var open by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf<String?>(null) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    // Copies and files get the same redaction as bug reports: no keys, passwords, message text, emails or positions.
+    fun text() = log.joinToString("\n") { org.highbridge.app.ui.BugReport.redact(it) }
     SectionCard("Activity log", "What the app and your radios are doing. Useful when something won't connect.") {
-        TextButton(onClick = { open = !open }) { Text(if (open) "Hide" else "Show (${log.size} lines)") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { open = !open }) { Text(if (open) "Hide" else "Show (${log.size} lines)") }
+            TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(text())); saved = tr("Activity log copied") },
+                enabled = log.isNotEmpty()) { Text("Copy log") }
+            TextButton(onClick = {
+                val dialog = java.awt.FileDialog(null as java.awt.Frame?, tr("Save the activity log"), java.awt.FileDialog.SAVE)
+                dialog.file = "highbridge-log.txt"
+                dialog.isVisible = true
+                val name = dialog.file
+                if (name != null) saved = runCatching { java.io.File(dialog.directory, name).writeText(text() + "\n"); tr("Saved to %s").format(name) }
+                    .getOrElse { tr("Couldn't save: %s").format(it.message.orEmpty()) }
+            }, enabled = log.isNotEmpty()) { Text("Save to a file…") }
+        }
+        saved?.let { RawText(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Text("To send it to the developer, use Report a bug in About and turn on the recent radio log.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         if (open) {
             val state = rememberLazyListState()
             LaunchedEffect(log.size) { if (log.isNotEmpty()) state.scrollToItem(log.size - 1) }

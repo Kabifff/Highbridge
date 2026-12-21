@@ -19,6 +19,12 @@ object Reports {
     val pending: StateFlow<List<String>> = _pending
     private var store: Store? = null
     private var sentThisSession = 0
+    private var logger: ((String) -> Unit)? = null
+    /** How often each problem (by its first line) has happened since the page was opened. */
+    private val seen = mutableMapOf<String, Int>()
+
+    /** Problems are also written to the activity log in Settings, so they can be read and copied. */
+    fun logTo(log: (String) -> Unit) { logger = log }
 
     fun install(store: Store) {
         this.store = store
@@ -29,6 +35,16 @@ object Reports {
         (if (where.isNotEmpty()) " (in $where)" else "") + "\n" + error.stackTraceToString().lines().take(12).joinToString("\n") { scrub(it) })
 
     fun capture(text: String) {
+        val first = text.lineSequence().firstOrNull().orEmpty().take(300)
+        val n = (seen[first] ?: 0) + 1
+        seen[first] = n
+        // The same problem again is only counted, so an error that keeps happening can't loop through the prompt,
+        // the log or the inbox.
+        if (n > 1) {
+            if (n == 2 || n % 25 == 0) logger?.invoke("Problem happened again ($n times since the page opened): $first")
+            return
+        }
+        logger?.invoke("Problem: $first")
         if (sentThisSession >= 5) return // never flood the inbox from one tab
         when (store?.settings?.value?.reports) {
             "never" -> {}
@@ -47,22 +63,26 @@ object Reports {
 
     private val scope = kotlinx.coroutines.MainScope()
     private fun sendLater(text: String) {
-        scope.launch { send("Problem report (${Browser.edition})", text, "") }
+        // A report that can't be sent is only logged: capturing it would report the failed report, and so on.
+        scope.launch { send("Problem report (${Browser.edition})", text, "").onFailure { logger?.invoke("Couldn't send a problem report: ${it.message}") } }
     }
 
     /** Posts a report. Returns the reference the server gives it (like HB-7Q2K), or a failure. */
-    suspend fun send(title: String, details: String, steps: String, email: String = ""): Result<String> = runCatching {
+    suspend fun send(title: String, details: String, steps: String, email: String = "", log: String = ""): Result<String> = runCatching {
         val diagnostics = "${Browser.appName} ${BuildInfo.VERSION}\n${Browser.diagnostics()}"
         val json = org.json.JSONObject().put("v", 1).put("app", "Highbridge").put("version", BuildInfo.VERSION).put("platform", Browser.reportPlatform())
             .put("title", title).put("details", details).put("steps", steps).put("email", email).put("diagnostics", diagnostics)
-            .put("log", "").put("activity", "").toString()
+            .put("log", log).put("activity", "").toString()
         val (code, body) = Browser.postJson(ENDPOINT, json)
         fun field(k: String) = Regex("\"$k\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(body)?.groupValues?.get(1)
         if (code !in 200..299) error(field("error") ?: "The server answered $code")
         field("ref") ?: ""
     }
 
-    fun email(title: String, details: String) = Browser.mail("Highbridge (${Browser.edition}): $title", "$details\n\n${Browser.appName} ${BuildInfo.VERSION} · ${Browser.systemName()}")
+    fun email(title: String, details: String, log: String = "") = Browser.mail("Highbridge (${Browser.edition}): $title",
+        "$details\n\n${Browser.appName} ${BuildInfo.VERSION} · ${Browser.systemName()}" +
+            // Mail links get cut off when they're long, so only the end of the log goes in the email.
+            if (log.isNotBlank()) "\n\nActivity log (end):\n" + log.lines().takeLast(30).joinToString("\n").takeLast(1800) else "")
 
     /** Takes out what a report shouldn't carry: long codes and keys, email addresses, positions. */
     fun scrub(s: String): String = s

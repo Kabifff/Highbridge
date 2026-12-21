@@ -713,6 +713,13 @@ object DesktopText {
         "Connect both networks first" to "Conecta primero las dos redes",
         "Pair at least one channel on each network, or turn on passing on private messages" to "Empareja al menos un canal en cada red, o enciende el reenvío de mensajes privados",
         "Choose two networks for this preview" to "Elige dos redes para esta versión preliminar",
+        "Copy log" to "Copiar registro",
+        "Activity log copied" to "Registro de actividad copiado",
+        "Save to a file…" to "Guardar en un archivo…",
+        "Save the activity log" to "Guardar el registro de actividad",
+        "Saved to %s" to "Guardado en %s",
+        "Couldn't save: %s" to "No se pudo guardar: %s",
+        "To send it to the developer, use Report a bug in About and turn on the recent radio log." to "Para enviarlo al desarrollador, usa Informar de un error en Acerca de y activa el registro reciente de la radio.",
     )
     val nb: Map<String, String> = hashMapOf(
         "Language" to "Språk",
@@ -1420,5 +1427,12 @@ object DesktopText {
         "Connect both networks first" to "Koble til begge nettverkene først",
         "Pair at least one channel on each network, or turn on passing on private messages" to "Par minst én kanal på hvert nettverk, eller slå på videresending av private meldinger",
         "Choose two networks for this preview" to "Velg to nettverk for denne forhåndsversjonen",
+        "Copy log" to "Kopier logg",
+        "Activity log copied" to "Aktivitetsloggen er kopiert",
+        "Save to a file…" to "Lagre i en fil…",
+        "Save the activity log" to "Lagre aktivitetsloggen",
+        "Saved to %s" to "Lagret i %s",
+        "Couldn't save: %s" to "Kunne ikke lagre: %s",
+        "To send it to the developer, use Report a bug in About and turn on the recent radio log." to "For å sende den til utvikleren, bruk Rapporter en feil under Om og slå på den nylige radiologgen.",
     )
 }
