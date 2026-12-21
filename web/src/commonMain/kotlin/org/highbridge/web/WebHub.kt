@@ -96,6 +96,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     var openChat: String? = null
 
     init {
+        Reports.logTo { log(it) }
         // Low radio battery: switch that radio to its longest battery life plan, if you turned that on.
         scope.launch {
             battery.states.collect { all ->
@@ -108,7 +109,11 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
         }
     }
 
-    fun toast(text: String) { _toasts.tryEmit(text) }
+    /** Shows a short message. It goes in the activity log too, so a message that keeps coming back can be traced. */
+    fun toast(text: String) { log("Shown: $text"); _toasts.tryEmit(text) }
+    /** The activity log as text, with keys, email addresses and positions taken out, for copying or a bug report. */
+    fun logText(last: Int = 300): String = _log.value.takeLast(last).joinToString("\n") { Reports.scrub(it) }
+    fun clearLog() { _log.value = emptyList() }
     internal fun log(line: String) {
         println("Highbridge: $line")
         _log.update { (it + "${Browser.shortTime(Browser.nowMs())}  $line").takeLast(300) }

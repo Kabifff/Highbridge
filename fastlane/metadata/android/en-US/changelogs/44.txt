@@ -1,0 +1,1 @@
+Highbridge on Windows, Mac and the web can now copy the activity log (and save it to a file on Windows and Mac) and include it in a bug report. On the web, an error that keeps happening is counted once instead of being reported again and again. No changes to the phone and watch apps.

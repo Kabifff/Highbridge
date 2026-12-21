@@ -3,6 +3,10 @@
 package org.highbridge.web.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +50,7 @@ fun SettingsScreen(hub: WebHub) {
     var bugText by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var showLog by remember { mutableStateOf(false) }
+    var withLog by remember { mutableStateOf(false) }
 
     PageColumn {
         PageTitle("Settings")
@@ -94,28 +99,53 @@ fun SettingsScreen(hub: WebHub) {
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(bugText, { bugText = it }, Modifier.fillMaxWidth(), placeholder = { Text("What happened, and what did you expect?") }, minLines = 3)
             Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Include the activity log")
+                    Text("Helps with errors that keep coming back and with connection problems. Keys, email addresses and positions are removed first.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(withLog, { withLog = it })
+            }
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     sending = true
                     scope.launch {
-                        Reports.send(bugTitle.ifBlank { "Bug report" }, bugText, "").fold(
+                        Reports.send(bugTitle.ifBlank { "Bug report" }, bugText, "", log = if (withLog) hub.logText(150) else "").fold(
                             { ref -> hub.toast("Thanks! Report sent${if (ref.isNotBlank()) " ($ref)" else ""}"); bugTitle = ""; bugText = "" },
                             { hub.toast("Couldn't send it (${it.message}). Try “Send by email” instead.") })
                         sending = false
                     }
                 }, enabled = !sending && bugText.isNotBlank()) { Text(if (sending) "Sending…" else "Send report") }
-                OutlinedButton(onClick = { Reports.email(bugTitle.ifBlank { "Bug report" }, bugText) }, enabled = bugText.isNotBlank()) { Text("Send by email") }
+                OutlinedButton(onClick = { Reports.email(bugTitle.ifBlank { "Bug report" }, bugText, if (withLog) hub.logText(150) else "") }, enabled = bugText.isNotBlank()) { Text("Send by email") }
             }
         }
 
-        SectionCard("This browser", "Saved messages and the activity log") {
+        SectionCard("Activity log", "${log.size} lines since this page opened") {
+            Text("What Highbridge and your radios did, including errors and the messages it showed you. Useful when something keeps going wrong: copy it into a bug report or an email.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { showLog = !showLog }) { Text(if (showLog) "Hide log" else "Show log") }
+                OutlinedButton(onClick = { Browser.copy(hub.logText()); hub.toast("Activity log copied") }, enabled = log.isNotEmpty()) { Text("Copy log") }
+                TextButton(onClick = { hub.clearLog() }, enabled = log.isNotEmpty()) { Text("Clear") }
+            }
+            if (showLog) {
+                Spacer(Modifier.height(8.dp))
+                SelectionContainer {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        Text(log.takeLast(300).joinToString("\n").ifBlank { "Nothing yet." }, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
+        }
+
+        SectionCard("This browser", "Saved messages") {
             Text("Messages and settings are saved in this browser only. Clearing them doesn't touch your radios.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { confirmClear = true }) { Text("Delete saved messages") }
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { showLog = !showLog }) { Text(if (showLog) "Hide activity log" else "Show activity log") }
-            if (showLog) Text(log.takeLast(60).joinToString("\n").ifBlank { "Nothing yet." }, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
         }
 
         SectionCard("About", "${Browser.appName} ${BuildInfo.VERSION}") {

@@ -41,7 +41,7 @@ plugins {
 
 apply(from = "../gradle/security-floors.gradle.kts")
 
-val appVersion = "0.22.3"
+val appVersion = "0.22.4"
 
 // The Highbridge colours and type, and the screens shared with the Android, Windows and Mac apps: every Meshtastic
 // and MeshCore radio setting, MeshCore repeater and room server admin, power plans and the folding sections.
