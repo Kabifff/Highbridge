@@ -348,7 +348,14 @@ object CrashReports {
     private fun hash(parts: List<String>): String =
         MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\n").toByteArray()).take(5).joinToString("") { "%02x".format(it) }
 
-    private fun newId(now: Long) = "r$now-" + (1000..9999).random()
+    /** A name no waiting report has, even for several reports made in the same millisecond (called under the lock in save). */
+    private fun newId(now: Long): String {
+        val dir = setup?.dir
+        while (true) {
+            val id = "r$now-" + (1000..9999).random()
+            if (_pending.value.none { it.id == id } && (dir == null || !File(dir, "$id.report").exists())) return id
+        }
+    }
 
     private fun declined(sig: String): Boolean = setup?.let { ledger(it.dir).getProperty("declined.$sig") != null } ?: false
 

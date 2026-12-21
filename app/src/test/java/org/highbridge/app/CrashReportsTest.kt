@@ -156,6 +156,17 @@ class CrashReportsTest {
         assertTrue(CrashReports.pending.value.isEmpty())
     }
 
+    @Test fun differentProblemsInTheSameMillisecondAreAllKept() {
+        // Every report here gets the same time, so only the random part of their names tells them apart.
+        repeat(40) { round ->
+            CrashReports.discardPending()
+            repeat(CrashReports.MAX_PENDING) { i ->
+                CrashReports.record(Kind.PROBLEM, RuntimeException("q$i").apply { stackTrace = arrayOf(StackTraceElement("org.highbridge.app.Q$i", "run", "Q.kt", 1)) }, "main", "Task $i")
+            }
+            assertEquals("round $round", CrashReports.MAX_PENDING, CrashReports.pending.value.map { it.id }.toSet().size)
+        }
+    }
+
     @Test fun alwaysSendSwitchesToAutomatic() = runBlocking {
         CrashReports.record(Kind.FREEZE, boom(), "main")
         CrashReports.sendAlways()
