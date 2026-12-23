@@ -1,0 +1,1 @@
+Android: a radio plugged in over USB now shows up on the Connect and APRS screens by itself within a few seconds. Highbridge also waits longer for radios that are still starting up, and no longer misses some MeshCore radios. If no USB radio is found, the Connect screen lists phone settings and cables to check. No changes to the watch, Windows, Mac, iPhone and web apps.
