@@ -1,6 +1,6 @@
 # Highbridge features
 
-Highbridge feature availability as of version 0.22.2 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+Highbridge feature availability as of version 0.23.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README. Highbridge for the web (stpaulmesh.com/highbridge/web) covers connecting by USB or Bluetooth, chats, nodes and channels in the browser; see the README for what each browser supports.
 
@@ -188,7 +188,7 @@ Wardriving records where your radio hears the mesh and where the mesh hears you,
 | Send to your own endpoint | ✓ | MeshCore samples, 50 at a time, as JSON in the format other wardriving maps accept, with an optional API key; your radio's short id only if you turn it on. Only what you record after setting the address is sent |
 | Home privacy circle | ✓ | Nothing is recorded within 200, 400 or 800 m of home (already there) |
 
-## Software radio (next release)
+## Software radio (0.23.0)
 
 Works with an RTL-SDR, HackRF or Airspy on the phone's USB port. It only receives. Android only for now. Cellular, encrypted and private pager traffic is not decoded.
 
