@@ -259,7 +259,7 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
   - ATAK Cursor-on-Target bridge
   - Airtime (duty-cycle) meter
 - **Wardriving** (Android). Map where the mesh reaches as you drive or walk, in five modes: Hybrid, Active, Passive, Trace to one repeater, or Manual. On MeshCore, repeaters in range can answer how well they heard you, and pings are anonymous unless you add your position. Smart pinging skips squares already covered, a repeater riding in your car is ignored, and the noise floor is recorded with every sample. A log, past sessions on the map, CSV export, palettes for colour blindness, sounds, and optional sharing with the stpaulmesh.com map or an endpoint of your own. Nothing is recorded near home if you set a privacy circle.
-- **Software radio** (Android). Plug an RTL-SDR dongle into your phone. The drivers for the RTL-SDR Blog V3 and V4 are built in, so no other app is needed.
+- **Software radio** (Android). Plug an RTL-SDR (such as the Blog V3 or V4), a HackRF, a HackRF with PortaPack Mayhem, or an Airspy R2 or Mini into your phone. The drivers are built in, so no other app is needed. It only receives.
   - Live spectrum and waterfall; FM, AM, SSB and Morse (CW) sound with squelch, gain, bookmarks, recording and scanning
   - Aircraft (ADS-B) and ships (AIS) on the map, APRS without a TNC, and wireless weather sensors
   - NOAA Weather Radio alerts by county, also with the screen off
@@ -491,7 +491,7 @@ that file is ever committed. Without them, release builds are unsigned.
 | `protocol-reticulum` | KISS / RNode control and the Reticulum client (Python engine interface) |
 | `core-media` | Media framing, image compression, Codec2 (C sources + JNI), voice recording |
 | `feature-bridge` | Bridge engine and background service |
-| `sdr` | Software radio in plain Kotlin: RTL-SDR driver, signal processing and decoders, with tests |
+| `sdr` | Software radio in plain Kotlin: RTL-SDR, HackRF and Airspy drivers, signal processing and decoders, with tests |
 | `rns-python` | Python runtime and Reticulum engine glue (full edition only) |
 | `app` | Screens, database, radio manager, field tools, flashers; `src/full` and `src/lite` hold the edition switches |
 | `wear` | Wear OS watch app |

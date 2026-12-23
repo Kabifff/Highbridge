@@ -52,8 +52,11 @@ object UsbDevices {
         // Anything else with a CDC data interface is very likely a serial radio too.
         val known2 = found.map { it.device.deviceId }.toSet()
         usb.deviceList.values.filter { it.deviceId !in known2 && hasCdc(it) }.forEach { found += CdcAcmSerialDriver(it) }
-        return found
+        return found.filterNot { isPortaPack(it.device) }
     }
+
+    /** A HackRF with the PortaPack Mayhem firmware has a serial port, but it's a receiver and not a mesh radio. */
+    private fun isPortaPack(d: UsbDevice) = d.vendorId == 0x1D50 && d.productId == 0x6018 && d.productName.orEmpty().contains("PortaPack", ignoreCase = true)
 
     private fun hasCdc(d: UsbDevice) = (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == 0x0A }
 

@@ -6,20 +6,6 @@ package org.highbridge.sdr
 
 import java.io.IOException
 
-/** The USB calls the driver needs. Android provides them on the phone; the tests provide a recording. */
-interface UsbLink {
-    /** The strings stored in the dongle ("RTLSDRBlog", "Blog V4"). They're how a V4 is told from other R828D dongles. */
-    val manufacturer: String
-    val product: String
-    /** A USB control transfer: the number of bytes moved, or negative if it failed. */
-    fun control(requestType: Int, value: Int, index: Int, data: ByteArray): Int
-    /** Delivers what the dongle streams until [stopStream]. The array is reused. */
-    @Throws(IOException::class)
-    fun stream(onData: (ByteArray, Int) -> Unit)
-    fun stopStream()
-    fun close()
-}
-
 /** RTL-SDR dongles: the RTL2832U chip with an R820T, R860 or R828D tuner. Covers the RTL-SDR Blog V3, V4 and V4 Lite. */
 class Rtl2832(private val usb: UsbLink) : SdrSource {
     internal val isV4 = usb.manufacturer == "RTLSDRBlog" && usb.product == "Blog V4"
@@ -263,8 +249,5 @@ class Rtl2832(private val usb: UsbLink) : SdrSource {
         private val FIR = intArrayOf(-54, -36, -41, -40, -32, -14, 14, 53, 101, 156, 215, 273, 327, 372, 404, 421)
         val GAINS = listOf(0, 9, 14, 27, 37, 77, 87, 125, 144, 157, 166, 197, 207, 229, 254, 280, 297, 328, 338, 364, 372,
             386, 402, 421, 434, 439, 445, 480, 496)
-
-        /** USB ids of RTL2832U dongles (vendor to product). Realtek's own are what the RTL-SDR Blog dongles use. */
-        val USB_IDS = setOf(0x0bda to 0x2832, 0x0bda to 0x2838)
     }
 }

@@ -123,7 +123,7 @@ fun PhoneRadiosScreen() {
                 PhoneTab.CELL -> Located { CellTab() }
                 PhoneTab.GPS -> Located { GpsTab() }
             }
-            Small(tr("Nothing on this page is saved or sent. Android gives apps these readings but not the raw signal, so listening to other bands needs an RTL-SDR dongle."))
+            Small(tr("Nothing on this page is saved or sent. Android gives apps these readings but not the raw signal, so listening to other bands needs a USB receiver such as an RTL-SDR."))
         }
     }
 }

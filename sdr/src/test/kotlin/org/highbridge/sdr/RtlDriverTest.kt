@@ -13,7 +13,7 @@ internal class FakeDongle(override val manufacturer: String, override val produc
     val log = mutableListOf<String>()
     private val sys = HashMap<Int, Int>()
     private var ptr = 0
-    override fun control(requestType: Int, value: Int, index: Int, data: ByteArray): Int {
+    override fun control(requestType: Int, value: Int, index: Int, data: ByteArray, request: Int): Int {
         val block = index shr 8
         if (requestType and 0x80 != 0) {
             if (block == 2) data[0] = (sys[value] ?: 0).toByte()

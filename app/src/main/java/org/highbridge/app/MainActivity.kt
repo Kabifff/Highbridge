@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
         // An NFC tag holding a channel or contact link: the same offer as scanning its QR code.
         if (i.action == android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED) i.dataString?.takeIf { org.highbridge.app.nfc.NfcShare.isShareLink(it) }
             ?.let { pendingRoute.value = "channels?import=${Uri.encode(it)}" }
-        if (i.action == "android.hardware.usb.action.USB_DEVICE_ATTACHED") pendingRoute.value = if (usbDevice(i)?.let(org.highbridge.app.sdr.AndroidRtlLink::isDongle) == true) "sdr" else "connect"
+        if (i.action == "android.hardware.usb.action.USB_DEVICE_ATTACHED") pendingRoute.value = if (usbDevice(i)?.let(org.highbridge.app.sdr.AndroidUsbLink::kind) != null) "sdr" else "connect"
         i.getStringExtra("route")?.let { pendingRoute.value = it }
     }
 

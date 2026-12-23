@@ -12,7 +12,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.highbridge.app.sdr.AndroidRtlLink
+import org.highbridge.app.sdr.AndroidUsbLink
 import org.highbridge.app.sdr.Sdr
 import org.highbridge.app.sdr.WavFile
 import org.highbridge.app.ui.screens.PhoneRadio
@@ -114,9 +114,10 @@ class SdrScreensTest {
     }
 
     @Test fun dongleGoesToTheSoftwareRadioAndMeshRadiosDont() {
-        fun dev(v: Int, p: Int) = Shadow.newInstanceOf(UsbDevice::class.java).also { mapOf("mVendorId" to v, "mProductId" to p, "mInterfaces" to emptyArray<UsbInterface>()).forEach { (k, x) -> ReflectionHelpers.setField(it, k, x) } }
-        assertTrue(AndroidRtlLink.isDongle(dev(0x0BDA, 0x2838))); assertTrue(AndroidRtlLink.isDongle(dev(0x0BDA, 0x2832)))
-        assertFalse(AndroidRtlLink.isDongle(dev(0x10C4, 0xEA60))); assertFalse(AndroidRtlLink.isDongle(dev(0x0BDA, 0x8153)))   // Realtek also makes network adapters
+        fun dev(v: Int, p: Int, name: String? = null) = Shadow.newInstanceOf(UsbDevice::class.java).also { mapOf("mVendorId" to v, "mProductId" to p, "mProductName" to name, "mInterfaces" to emptyArray<UsbInterface>()).forEach { (k, x) -> ReflectionHelpers.setField(it, k, x) } }
+        org.highbridge.sdr.SdrKind.entries.filter { it != org.highbridge.sdr.SdrKind.PORTAPACK }.forEach { k -> k.ids.forEach { (v, p) -> assertEquals(k, AndroidUsbLink.kind(dev(v, p))) } }
+        assertEquals(org.highbridge.sdr.SdrKind.PORTAPACK, AndroidUsbLink.kind(dev(0x1D50, 0x6018, "PortaPack Mayhem"))); assertNull(AndroidUsbLink.kind(dev(0x1D50, 0x6018, "Black Magic Probe")))
+        assertNull(AndroidUsbLink.kind(dev(0x10C4, 0xEA60))); assertNull(AndroidUsbLink.kind(dev(0x0BDA, 0x8153)))   // Realtek also makes network adapters
     }
 
     @Test fun typedFrequenciesAndAddresses() {
@@ -156,8 +157,8 @@ class SdrScreensTest {
         all.forEach { m -> assertEquals(all[0].keys, m.keys); m.forEach { (k, v) -> assertEquals(k, Regex("%[a-z]").findAll(k).map { it.value }.toList(), Regex("%[a-z]").findAll(v).map { it.value }.toList()); String.format(v, *Regex("%[a-z]").findAll(v).map { if (it.value == "%d") 1 else "x" }.toList().toTypedArray<Any>()) } }
     }
 
-    @Test fun rtlDongleIsInTheListAndroidOffersToOpen() {
+    @Test fun everyReceiverIsInTheListAndroidOffersToOpen() {
         val x = File("src/main/res/xml/device_filter.xml").readText()
-        org.highbridge.sdr.Rtl2832.USB_IDS.forEach { (v, p) -> assertTrue(x.contains("vendor-id=\"$v\" product-id=\"$p\"")) }
+        org.highbridge.sdr.SdrKind.entries.flatMap { it.ids.toList() }.forEach { (v, p) -> assertTrue(x.contains("vendor-id=\"$v\" product-id=\"$p\"")) }
     }
 }

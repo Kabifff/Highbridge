@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -37,16 +38,17 @@ import org.highbridge.app.aprs.AprsData
 import org.highbridge.app.aprs.AprsPacket
 import org.highbridge.app.aprs.AprsParser
 import org.highbridge.app.aprs.Ax25
+import org.highbridge.app.ui.screens.requestUsbPermission
 import org.highbridge.app.ui.tr
 import org.highbridge.sdr.AudioSink
 import org.highbridge.sdr.Decode
 import org.highbridge.sdr.Demod
 import org.highbridge.sdr.Job
 import org.highbridge.sdr.Receiver
-import org.highbridge.sdr.Rtl2832
 import org.highbridge.sdr.RtlTcp
 import org.highbridge.sdr.SameAlert
 import org.highbridge.sdr.SdrEngine
+import org.highbridge.sdr.SdrKind
 import org.highbridge.sdr.SdrSource
 import java.io.File
 import java.io.RandomAccessFile
@@ -104,7 +106,36 @@ object Sdr {
     fun wipe() { engine.stop(); ctx.getSharedPreferences("sdr", Context.MODE_PRIVATE).edit().clear().commit() }
 
     // ---- starting ----
-    fun dongle() = AndroidRtlLink.find(ctx.getSystemService(UsbManager::class.java))
+    private val usb get() = ctx.getSystemService(UsbManager::class.java)
+    fun dongle() = AndroidUsbLink.find(usb)
+    private val _preparing = MutableStateFlow(false)
+    /** True while a PortaPack is being put in HackRF mode. */
+    val preparing: StateFlow<Boolean> = _preparing
+
+    /**
+     * Starts [job] on the plugged-in receiver, asking for USB permission if Android hasn't given it yet. [say] gets
+     * what went wrong. This doesn't belong to a screen, because a PortaPack that comes back as a HackRF can reopen the page.
+     */
+    fun startOnUsb(job: Job, say: (String) -> Unit) {
+        if (_preparing.value) return
+        scope.launch(Dispatchers.Main) {
+            var d = dongle() ?: return@launch say(tr("Plug in a receiver first."))
+            if (!requestUsbPermission(ctx, d)) return@launch say(tr("Highbridge needs your OK to use the dongle."))
+            if (AndroidUsbLink.kind(d) == SdrKind.PORTAPACK) {
+                _preparing.value = true
+                val back = try {
+                    val old = d
+                    kotlinx.coroutines.withContext(Dispatchers.IO) { AndroidUsbLink.switchToHackRf(usb, old) }
+                    kotlinx.coroutines.withTimeoutOrNull(12_000) { var f = dongle(); while (f == null || AndroidUsbLink.kind(f) == SdrKind.PORTAPACK) { delay(300); f = dongle() }; f }
+                } catch (e: java.io.IOException) { _preparing.value = false; return@launch say(e.message.orEmpty()) }
+                if (back != null) delay(1_000)      // it needs a moment to start
+                _preparing.value = false
+                d = back ?: return@launch say(tr("The PortaPack didn't switch to HackRF mode. Choose HackRF on its own menu, then try again."))
+                if (!requestUsbPermission(ctx, d)) return@launch say(tr("Highbridge needs your OK to use the dongle."))
+            }
+            start(job)
+        }
+    }
 
     /** Starts [job] on the plugged-in dongle, or on [address] ("host:port") when given. Ask for USB permission first. */
     fun start(job: Job, address: String? = null) {
@@ -117,9 +148,9 @@ object Sdr {
             val (host, port) = parseAddress(address) ?: throw IllegalArgumentException(tr("That address doesn't look right. Use a name or number, like 192.168.1.20."))
             return RtlTcp(host, port)
         }
-        val d = dongle() ?: throw IllegalStateException(tr("No RTL-SDR dongle found."))
-        val link = AndroidRtlLink(ctx.getSystemService(UsbManager::class.java), d)
-        return try { Rtl2832(link) } catch (e: Exception) { link.close(); throw e }
+        val d = dongle() ?: throw IllegalStateException(tr("No receiver found."))
+        val link = AndroidUsbLink(usb, d)
+        return try { AndroidUsbLink.kind(d)!!.open(link) } catch (e: Exception) { link.close(); throw e }
     }
     internal fun parseAddress(s: String): Pair<String, Int>? {
         val t = s.trim().removePrefix("rtl_tcp://").trimEnd('/')

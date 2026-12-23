@@ -190,11 +190,14 @@ Wardriving records where your radio hears the mesh and where the mesh hears you,
 
 ## Software radio (next release)
 
-Works with an RTL-SDR dongle on the phone's USB port. It only receives. Android only for now. Cellular, encrypted and private pager traffic is not decoded.
+Works with an RTL-SDR, HackRF or Airspy on the phone's USB port. It only receives. Android only for now. Cellular, encrypted and private pager traffic is not decoded.
 
 | Feature | Highbridge | Notes |
 |---|---|---|
 | RTL-SDR Blog V3 and V4 | ✓ | Built-in drivers, with shortwave on both (direct sampling on V3, upconverter on V4) and antenna power. Other RTL2832U dongles with an R820T, R820T2, R860 or R828D tuner should work too |
+| HackRF One and Pro | ✓ | Built-in driver, 1 MHz to 6 GHz, with antenna power. Highbridge sets the gain itself, as the HackRF has no automatic gain. Receive only, and the front amplifier stays off because strong signals can damage it |
+| HackRF with PortaPack Mayhem | ✓ | Highbridge puts it in HackRF mode by itself; press its reset button to go back to Mayhem. If that doesn't work, choose HackRF on its own menu |
+| Airspy R2 and Mini | ✓ | Built-in driver, 24 to 1750 MHz, with antenna power. No shortwave |
 | Receiver over the network | ✓ | Any rtl_tcp server |
 | Listening | ✓ | Broadcast FM (mono), narrow FM, AM, USB, LSB and CW, with squelch, gain, ppm correction, bookmarks and WAV recording; goes on with the screen off |
 | Spectrum and waterfall | ✓ | Up to 1.9 MHz wide, tap to tune, zoom to 16× |
@@ -206,7 +209,7 @@ Works with an RTL-SDR dongle on the phone's USB port. It only receives. Android 
 | Wireless sensors | ◐ | Acurite Tower, LaCrosse TX141TH, Ambient Weather WH31, Fine Offset WH65 and Nexus types |
 | Mesh band check | ✓ | How much of the time each part of the 915, 868 or 433 MHz band is in use, and the quietest places |
 | Decoding LoRa messages | ✗ | |
-| Other receivers (HackRF, Airspy, SDRplay) | ✗ | Each needs its own driver behind the same interface (`sdr/…/SdrSource.kt`) |
+| Other receivers (Airspy HF+, SDRplay) | ✗ | Each needs its own driver behind the same interface (`sdr/…/SdrSource.kt`) |
 | This phone's own radios | ✓ | Wi-Fi networks and crowding, Bluetooth signal finder, cell towers, GPS satellites. Android doesn't give apps the raw signal |
 
 ## Still to come

@@ -46,7 +46,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,7 +56,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.highbridge.app.HighbridgeApp
 import org.highbridge.app.LocalNav
 import org.highbridge.app.pro.Geo
@@ -94,13 +92,13 @@ internal fun parseHz(s: String): Long? {
     return Math.round(n * when { t.endsWith("k") || t.endsWith("khz") -> 1e3; t.endsWith("g") || t.endsWith("ghz") -> 1e9; t.endsWith(" hz") -> 1.0; else -> 1e6 })
 }
 
-/** An RTL-SDR dongle as a radio you can see: listen, scan, follow aircraft and ships, read sensors, check the mesh band. */
+/** A USB receiver as a radio you can see: listen, scan, follow aircraft and ships, read sensors, check the mesh band. */
 @Composable
 fun SdrScreen(startTab: String?) {
     val nav = LocalNav.current
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val s by Sdr.engine.state.collectAsState()
+    val preparing by Sdr.preparing.collectAsState()
     var tab by rememberSaveable { mutableStateOf(runCatching { SdrTab.valueOf(startTab!!) }.getOrNull() ?: tabOf(s.job.takeIf { _ -> s.running }) ?: SdrTab.LISTEN) }
     var network by rememberSaveable { mutableStateOf(false) }
     var address by rememberSaveable { mutableStateOf(Sdr.tcpAddress) }
@@ -110,14 +108,13 @@ fun SdrScreen(startTab: String?) {
     /** Starts [j], asking for the dongle first if Android hasn't allowed it yet. */
     fun start(j: Job) {
         if (s.running || network) { if (network) Sdr.tcpAddress = address; Sdr.start(j, address.takeIf { network }); return }
-        val d = Sdr.dongle() ?: return ctx.toast(tr("Plug in an RTL-SDR dongle first."), long = true)
-        scope.launch { if (requestUsbPermission(ctx, d)) Sdr.start(j) else ctx.toast(tr("Highbridge needs your OK to use the dongle.")) }
+        Sdr.startOnUsb(j) { ctx.toast(it, long = true) }
     }
 
     Column(Modifier.fillMaxSize()) {
         HbHeader(tr("Software radio"), when {
             s.running -> s.info?.name.orEmpty() + if (tabOf(s.job) != tab) " · " + tr(tabOf(s.job)?.label.orEmpty()) else ""
-            s.starting -> tr("Starting…"); plugged -> tr("Dongle ready"); else -> tr("No dongle plugged in") },
+            preparing -> tr("Switching the PortaPack to HackRF mode…"); s.starting -> tr("Starting…"); plugged -> tr("Dongle ready"); else -> tr("No dongle plugged in") },
             onBack = { nav.popBackStack() }) {
             if (s.running || s.starting) IconButton(onClick = { Sdr.engine.stop() }) { Icon(Icons.Filled.Stop, tr("Stop"), tint = MaterialTheme.colorScheme.primary) }
         }
@@ -156,7 +153,7 @@ private fun SourceCard(network: Boolean, setNetwork: (Boolean) -> Unit, address:
     if (network) {
         OutlinedTextField(address, setAddress, Modifier.fillMaxWidth(), label = { Text(tr("Address")) }, placeholder = { Text("192.168.1.20:1234") }, singleLine = true)
         Note(tr("For a dongle on a computer or Raspberry Pi running rtl_tcp. rtl_tcp has no password, so use it on your own network only."))
-    } else Note(tr("Plug an RTL-SDR into the phone with a USB-C (OTG) adapter. RTL-SDR Blog V3 and V4 work without any other app or driver."))
+    } else Note(tr("Plug a receiver into the phone with a USB-C (OTG) adapter: an RTL-SDR (such as the Blog V3 and V4), a HackRF, a HackRF with PortaPack Mayhem, or an Airspy R2 or Mini. No other app or driver is needed."))
 }
 
 // ---------------------------------------------------------------- listening
@@ -448,15 +445,21 @@ private fun share(f: Float) = if (f <= 0f) "0%" else if (f < 0.01f) "<1%" else "
 
 // ---------------------------------------------------------------- receiver settings
 
+/** The receiver's own step nearest to [g]: a gain chosen on one receiver may not exist on another. */
+private fun gainText(s: SdrState, g: Int): String {
+    val near = s.info?.gains?.minByOrNull { kotlin.math.abs(it - g) } ?: g
+    return if (s.info?.gainSteps == true) "${near / 10} / ${s.info!!.gains.last() / 10}" else "%.1f dB".format(near / 10f)
+}
+
 @Composable
-private fun ReceiverSettings(s: SdrState) = HbFoldCard(tr("Receiver settings"), s.gain?.let { tr("Gain") + " %.1f dB".format(it / 10f) } ?: tr("Automatic gain"), key = "sdr:settings") {
+private fun ReceiverSettings(s: SdrState) = HbFoldCard(tr("Receiver settings"), s.gain?.let { tr("Gain") + " " + gainText(s, it) } ?: tr("Automatic gain"), key = "sdr:settings") {
     val gains = s.info?.gains?.takeIf { it.isNotEmpty() } ?: org.highbridge.sdr.Rtl2832.GAINS.toList()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(tr("Automatic gain")); Note(tr("Turn off to set it by hand: less near strong transmitters, more for weak signals.")) }
         Switch(s.gain == null, { Sdr.setGain(if (it) null else gains[gains.size * 2 / 3]) })
     }
     s.gain?.let { g -> val at = gains.indices.minByOrNull { kotlin.math.abs(gains[it] - g) } ?: 0
-        Text("%.1f dB".format(g / 10f)); Slider(at.toFloat(), { Sdr.setGain(gains[it.toInt().coerceIn(gains.indices)]) }, valueRange = 0f..(gains.size - 1).toFloat(), steps = maxOf(0, gains.size - 2)) }
+        Text(gainText(s, gains[at])); Slider(at.toFloat(), { Sdr.setGain(gains[it.toInt().coerceIn(gains.indices)]) }, valueRange = 0f..(gains.size - 1).toFloat(), steps = maxOf(0, gains.size - 2)) }
     var ppm by remember { mutableStateOf(s.ppm.toString()) }
     OutlinedTextField(ppm, { t -> ppm = t.filterIndexed { i, c -> c.isDigit() || (c == '-' && i == 0) }.take(4); (if (ppm.isEmpty()) 0 else ppm.toIntOrNull())?.let { Sdr.setPpm(it.coerceIn(-200, 200)) } }, label = { Text(tr("Frequency correction (ppm)")) }, singleLine = true)
     var rate by remember { mutableIntStateOf(Sdr.engine.listenRate) }
@@ -464,7 +467,7 @@ private fun ReceiverSettings(s: SdrState) = HbFoldCard(tr("Receiver settings"), 
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(240_000 to "240 kHz", 960_000 to "960 kHz", 1_920_000 to "1.9 MHz").forEach { (r, l) -> FilterChip(rate == r, { Sdr.setRate(r); rate = r }, { Text(l) }) } }
     Note(tr("Wider uses more battery."))
     if (s.running && s.info?.biasTee == true) Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text(tr("Antenna power (bias tee)")); Note(tr("Sends 4.5 V up the antenna cable for an amplifier. Leave off with a plain antenna: some short the cable, which can damage the dongle.")) }
+        Column(Modifier.weight(1f)) { Text(tr("Antenna power (bias tee)")); Note(tr("Sends %s V up the antenna cable for an amplifier. Leave off with a plain antenna: some short the cable, which can damage the dongle.").format("%.1f".format(s.info?.biasVolts ?: 4.5f))) }
         Switch(s.biasTee, { Sdr.engine.setBiasTee(it) })
     }
 }
