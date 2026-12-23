@@ -1821,7 +1821,6 @@ private object Fr5 {
         "Red" to "Rouge",
         "Red (night)" to "Rouge (nuit)",
         "Refresh" to "Actualiser",
-        "Refresh USB list" to "Actualiser la liste USB",
         "Region" to "Région",
         "Region cleared" to "Région effacée",
         "Region saved" to "Région enregistrée",

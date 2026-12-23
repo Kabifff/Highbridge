@@ -214,8 +214,8 @@ fun FirmwareInstallCard(file: File, project: String?, deviceInfo: String?, board
 
 /** USB serial devices, checked again every couple of seconds so a radio shows up as soon as it's plugged in. */
 @Composable
-private fun rememberUsbDrivers(usb: UsbManager): List<com.hoho.android.usbserial.driver.UsbSerialDriver> {
-    var drivers by remember { mutableStateOf(UsbDevices.drivers(usb)) }
+internal fun rememberUsbDrivers(usb: UsbManager): List<com.hoho.android.usbserial.driver.UsbSerialDriver> {
+    var drivers by remember { mutableStateOf(runCatching { UsbDevices.drivers(usb) }.getOrDefault(emptyList())) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(2_000)
