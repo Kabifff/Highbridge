@@ -103,6 +103,11 @@ fun MapScreen() {
     var favoritesOnly by remember { mutableStateOf(false) }
     var coverage by remember { mutableStateOf(false) }
     var showRoutes by remember { mutableStateOf(false) }
+    // From the software radio, while it's following them.
+    var showSdr by remember { mutableStateOf(true) }
+    val planes by org.highbridge.app.sdr.Sdr.engine.aircraft.collectAsState()
+    val ships by org.highbridge.app.sdr.Sdr.engine.ships.collectAsState()
+    val offAir by org.highbridge.app.sdr.Sdr.stations.collectAsState()
     var heard by remember { mutableStateOf("ALL") }
     var kind by remember { mutableStateOf("ALL") }
     val predicted by org.highbridge.app.pro.LinkBudget.shownOnMap.collectAsState()
@@ -179,6 +184,7 @@ fun MapScreen() {
                         check("Range test", heatmap) { heatmap = !heatmap }
                         check("My coverage", coverage) { coverage = !coverage }
                         check("Traceroutes", showRoutes) { showRoutes = !showRoutes }
+                        if (planes.isNotEmpty() || ships.isNotEmpty() || offAir.isNotEmpty()) check("From the software radio", showSdr) { showSdr = !showSdr }
                         head("Which nodes")
                         check("Hide stale", hideStale) { hideStale = !hideStale }
                         check("Favorites only", favoritesOnly) { favoritesOnly = !favoritesOnly }
@@ -233,6 +239,7 @@ fun MapScreen() {
                     .filter { !hideStale || it.lastHeardMs == 0L || now - it.lastHeardMs < stale * 60_000L }
                     .filter { org.highbridge.app.ui.MapNodeFilter.keep(it.hops?.takeIf { h -> h >= 0 }, it.longName, heard, kind) }
                     .forEach { n -> mv.overlays += nodeMarker(mv, n, me) { nav.navigate("node/${Uri.encode(n.key)}") } }
+                if (showSdr) drawSdr(mv, planes, ships, offAir)
                 mv.invalidate()
             })
             IconButton(onClick = { me?.let { mapView.controller.animateTo(GeoPoint(it.first, it.second)) } ?: mapView.controller.animateTo(SAINT_PAUL) },
@@ -353,6 +360,29 @@ private fun dot(color: Int, sizePx: Int, square: Boolean = false) = GradientDraw
     setColor(color); setStroke(3, AColor.WHITE); setSize(sizePx, sizePx)
 }
 
+
+/** An arrowhead pointing where a plane or ship is going, or a diamond when that isn't known. */
+private fun heading(color: Int, sizePx: Int, deg: Double?): android.graphics.drawable.Drawable {
+    val b = android.graphics.Bitmap.createBitmap(sizePx, sizePx, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); val s = sizePx.toFloat()
+    c.rotate((deg ?: 0.0).toFloat(), s / 2, s / 2)
+    val p = android.graphics.Path().apply { moveTo(s * .5f, s * .06f)
+        if (deg != null) { lineTo(s * .86f, s * .9f); lineTo(s * .5f, s * .7f); lineTo(s * .14f, s * .9f) } else { lineTo(s * .85f, s * .5f); lineTo(s * .5f, s * .94f); lineTo(s * .15f, s * .5f) }
+        close() }
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+    c.drawPath(p, paint); paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = s * .06f; paint.color = AColor.WHITE; c.drawPath(p, paint)
+    return android.graphics.drawable.BitmapDrawable(HighbridgeApp.instance.resources, b)
+}
+
+/** Aircraft (blue), ships (brick) and APRS stations heard off the air (purple). */
+private fun drawSdr(mv: MapView, planes: List<org.highbridge.sdr.Aircraft>, ships: List<org.highbridge.sdr.Ship>, stations: List<org.highbridge.app.sdr.Sdr.Station>) {
+    val size = (22 * mv.resources.displayMetrics.density).toInt()
+    fun mark(lat: Double, lon: Double, name: String, about: String, d: android.graphics.drawable.Drawable) { mv.overlays += Marker(mv).apply { position = GeoPoint(lat, lon); title = name; snippet = about; icon = d; setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER) } }
+    planes.forEach { a -> if (a.lat != null) mark(a.lat!!, a.lon!!, a.callsign ?: a.hex, listOfNotNull(a.emergency?.let { tr(it) }, a.altitudeFt?.let { "%,d ft".format(it) }, a.speedKn?.let { "$it kn" }, timeAgo(a.heardAt)).joinToString(" · "),
+        heading(if (a.emergency != null) StPaulMeshPalette.Danger.toArgb() else StPaulMeshPalette.MeshCore.toArgb(), size, a.trackDeg)) }
+    ships.forEach { v -> if (v.lat != null) mark(v.lat!!, v.lon!!, v.name ?: v.mmsi.toString(), listOfNotNull(v.typeName?.let { tr(it) }, v.speedKn?.let { "%.1f kn".format(it) }, v.destination?.let { "→ $it" }, timeAgo(v.heardAt)).joinToString(" · "),
+        heading(StPaulMeshPalette.SchmidtBrick.toArgb(), size, (v.headingDeg?.toDouble() ?: v.courseDeg).takeIf { v.kind == org.highbridge.sdr.Ship.Kind.SHIP })) }
+    stations.forEach { s -> if (s.lat != null) mark(s.lat, s.lon!!, s.call, listOf(s.text, timeAgo(s.at)).filter { it.isNotBlank() }.joinToString(" · "), dot(StPaulMeshPalette.Aprs.toArgb(), 26)) }
+}
 
 private fun nodeMarker(mv: MapView, n: NodeEntity, me: Pair<Double, Double>?, onOpen: () -> Unit) = Marker(mv).apply {
     position = GeoPoint(n.lat!!, n.lon!!)

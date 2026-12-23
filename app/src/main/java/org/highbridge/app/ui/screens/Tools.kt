@@ -133,6 +133,11 @@ val FIELD_TOOL_GROUPS: List<org.highbridge.app.ui.MenuGroup> get() {
             e("packetlog", "Packet log (MeshCore)", "Every packet your radio hears, live: type, route, repeaters and signal", "rx log sniffer"),
             e("discover", "Discover (MeshCore)", "Adverts heard nearby, with one tap to add them", "adverts contacts nearby"),
         )),
+        org.highbridge.app.ui.MenuGroup("sdr", "Radio waves", "Listen to the air with a USB receiver or this phone's own radios", listOf(
+            e("sdr", "Software radio", "Listen, scan and see the band; aircraft, ships, sensors and weather alerts", "sdr rtl-sdr dongle hackrf portapack mayhem airspy spectrum waterfall fm am ssb scanner ads-b ais noaa receiver"),
+            e("sdr?tab=MESH", "Mesh band check", "Find a quieter LoRa frequency, with a USB receiver", "lora busy frequency survey noise"),
+            e("phoneradios", "This phone's radios", "Wi-Fi, Bluetooth, cell towers and GPS satellites around you", "wifi bluetooth cell tower gps satellite signal finder"),
+        )),
         org.highbridge.app.ui.MenuGroup("ham", "Ham radio", "APRS, call signs and Morse code", listOf(
             e("aprs", "APRS", "Ham radio positions and messages: internet, TNC, beacons and a mesh gateway", "aprs-is tnc kiss"),
             e("callsign", "Call sign lookup", "Who holds a ham radio call sign, with grid square and license class", "fcc license qrz"),

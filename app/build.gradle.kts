@@ -111,6 +111,7 @@ dependencies {
     implementation(project(":protocol-meshtastic"))
     implementation(project(":protocol-meshcore"))
     implementation(project(":protocol-reticulum"))
+    implementation(project(":sdr"))
     if (findProject(":rns-python") != null) "fullImplementation"(project(":rns-python"))
 
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
@@ -155,3 +156,6 @@ android.lint {
     checkReleaseBuilds = false
     disable += setOf("MissingTranslation", "GradleDependency", "NewerVersionAvailable", "OldTargetApi", "AndroidGradlePluginVersion")
 }
+
+// The radio receiver's own tests (driver, demodulators, decoders) run with the app's, so every check covers them.
+tasks.matching { it.name == "testLiteDebugUnitTest" }.configureEach { dependsOn(":sdr:test") }

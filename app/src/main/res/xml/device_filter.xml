@@ -9,4 +9,11 @@
     <usb-device vendor-id="10374" /> <!-- Seeed (0x2886): XIAO, T1000-E, Wio Tracker -->
     <usb-device vendor-id="6421" />  <!-- Nordic (0x1915) -->
     <usb-device vendor-id="11914" /> <!-- Raspberry Pi (0x2E8A): RP2040 boards -->
+    <usb-device vendor-id="3034" product-id="10296" /> <!-- RTL-SDR (0x0BDA:0x2838): RTL-SDR Blog V3 and V4, most others -->
+    <usb-device vendor-id="3034" product-id="10290" /> <!-- RTL-SDR (0x0BDA:0x2832) -->
+    <usb-device vendor-id="7504" product-id="24713" /> <!-- HackRF One and Pro (0x1D50:0x6089), also a PortaPack in HackRF mode -->
+    <usb-device vendor-id="7504" product-id="24651" /> <!-- HackRF Jawbreaker (0x1D50:0x604B) -->
+    <usb-device vendor-id="7504" product-id="52245" /> <!-- rad1o (0x1D50:0xCC15) -->
+    <usb-device vendor-id="7504" product-id="24737" /> <!-- Airspy R2 and Mini (0x1D50:0x60A1) -->
+    <usb-device vendor-id="7504" product-id="24600" product-name="PortaPack Mayhem" /> <!-- 0x1D50:0x6018; debugging probes share the id -->
 </resources>
