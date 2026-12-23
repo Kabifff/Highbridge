@@ -166,7 +166,7 @@ fun AprsScreen() {
         }
         item {
             var baud by remember { mutableStateOf(9600) }
-            val usb = remember { runCatching { UsbDevices.drivers(ctx.getSystemService(UsbManager::class.java)) }.getOrDefault(emptyList()) }
+            val usb = rememberUsbDrivers(remember { ctx.getSystemService(UsbManager::class.java) })
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (usb.isNotEmpty()) {
                     Text(tr("USB TNC"), fontWeight = FontWeight.Bold)

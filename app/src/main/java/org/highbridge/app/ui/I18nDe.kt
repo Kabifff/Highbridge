@@ -1821,7 +1821,6 @@ private object De5 {
         "Red" to "Rot",
         "Red (night)" to "Rot (Nacht)",
         "Refresh" to "Aktualisieren",
-        "Refresh USB list" to "USB-Liste aktualisieren",
         "Region" to "Region",
         "Region cleared" to "Region gelöscht",
         "Region saved" to "Region gespeichert",

@@ -368,7 +368,8 @@ fun ConnectScreen() {
     val found by scanner.found.collectAsState()
     val radios by app.radios.radios.collectAsState()
     var busy by remember { mutableStateOf<String?>(null) }
-    var usbList by remember { mutableStateOf(UsbDevices.drivers(ctx.getSystemService(UsbManager::class.java))) }
+    val usb = remember { ctx.getSystemService(UsbManager::class.java) }
+    val usbList = rememberUsbDrivers(usb)
     // Nearby devices (Android 12+) or location (Android 11 and older, which needs it for Bluetooth scans), asked here,
     // when you look for a radio, not at launch. Highbridge never works out your location from Bluetooth scans.
     var btOk by remember { mutableStateOf(org.highbridge.app.ui.Perms.hasBluetooth(ctx)) }
@@ -441,7 +442,12 @@ fun ConnectScreen() {
             }
         }
         item { SectionLabel("USB-C") }
-        if (usbList.isEmpty()) item { Text(tr("Plug a radio into the phone's USB-C port with a data cable."), Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (usbList.isEmpty()) item {
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(tr("Plug a radio into the phone's USB-C port with a data cable."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr(USB_NOT_SEEN_HELP), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         items(usbList) { d ->
             Row(Modifier.fillMaxWidth().clickable {
                 busy = d.device.deviceName
@@ -458,7 +464,6 @@ fun ConnectScreen() {
                 if (busy == d.device.deviceName) Text(tr("Detecting…"), fontSize = 12.sp)
             }
         }
-        item { TextButton(onClick = { usbList = UsbDevices.drivers(ctx.getSystemService(UsbManager::class.java)) }, Modifier.padding(horizontal = 12.dp)) { Text(tr("Refresh USB list")) } }
         item { SectionLabel("Wi-Fi") }
         item {
             var host by remember { mutableStateOf("") }
@@ -545,6 +550,9 @@ fun ConnectScreen() {
         }
     }
 }
+
+/** Shown while Android reports no USB radio: the usual causes are outside the app. */
+internal const val USB_NOT_SEEN_HELP = "It appears here by itself within a few seconds. If it doesn't, Android isn't seeing a USB radio: turn on OTG (USB host) in the phone's settings if it has that option, turn off Samsung Auto Blocker, or try a USB-A cable with a USB-C OTG adapter."
 
 suspend fun requestUsbPermission(ctx: Context, device: UsbDevice): Boolean {
     val usb = ctx.getSystemService(UsbManager::class.java)
