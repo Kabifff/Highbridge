@@ -9,4 +9,6 @@
     <usb-device vendor-id="10374" /> <!-- Seeed (0x2886): XIAO, T1000-E, Wio Tracker -->
     <usb-device vendor-id="6421" />  <!-- Nordic (0x1915) -->
     <usb-device vendor-id="11914" /> <!-- Raspberry Pi (0x2E8A): RP2040 boards -->
+    <usb-device vendor-id="3034" product-id="10296" /> <!-- RTL-SDR (0x0BDA:0x2838): RTL-SDR Blog V3 and V4, most others -->
+    <usb-device vendor-id="3034" product-id="10290" /> <!-- RTL-SDR (0x0BDA:0x2832) -->
 </resources>

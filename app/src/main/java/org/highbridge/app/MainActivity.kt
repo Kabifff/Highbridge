@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.Hub
@@ -146,6 +147,7 @@ class MainActivity : ComponentActivity() {
         org.highbridge.app.ui.I18n.refreshSystem(newConfig.locales.get(0))
     }
 
+    private fun usbDevice(i: Intent) = androidx.core.content.IntentCompat.getParcelableExtra(i, android.hardware.usb.UsbManager.EXTRA_DEVICE, android.hardware.usb.UsbDevice::class.java)
     private fun handleIntent(i: Intent?) {
         i ?: return
         i.getStringExtra("conversation")?.let { pendingRoute.value = "chat/${Uri.encode(it)}" }
@@ -153,7 +155,7 @@ class MainActivity : ComponentActivity() {
         // An NFC tag holding a channel or contact link: the same offer as scanning its QR code.
         if (i.action == android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED) i.dataString?.takeIf { org.highbridge.app.nfc.NfcShare.isShareLink(it) }
             ?.let { pendingRoute.value = "channels?import=${Uri.encode(it)}" }
-        if (i.action == "android.hardware.usb.action.USB_DEVICE_ATTACHED") pendingRoute.value = "connect"
+        if (i.action == "android.hardware.usb.action.USB_DEVICE_ATTACHED") pendingRoute.value = if (usbDevice(i)?.let(org.highbridge.app.sdr.AndroidRtlLink::isDongle) == true) "sdr" else "connect"
         i.getStringExtra("route")?.let { pendingRoute.value = it }
     }
 
@@ -175,7 +177,7 @@ private val tabs = listOf(
     Tab("bridge", "Bridge", Icons.Filled.Link), Tab("radio", "Radio", Icons.Filled.Tune),
 )
 /** Screens with an entry in the menu, so the menu can show where you are. */
-private val menuRoutes = listOf("tools", "settings", "channels", "aprs", "usb", "updates", "connect", "bugreport", "privacy", "about", "help") + tabs.map { it.route }.reversed()
+private val menuRoutes = listOf("tools", "sdr", "settings", "channels", "aprs", "usb", "updates", "connect", "bugreport", "privacy", "about", "help") + tabs.map { it.route }.reversed()
 
 @Composable
 fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
@@ -249,6 +251,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                     head(tr("Tools"))
                     item("tools", tr("Field tools"), Icons.Filled.Build)
                     item("aprs", "APRS", Icons.Filled.CellTower)
+                    item("sdr", tr("Software radio"), Icons.Filled.GraphicEq)
                     head("Highbridge")
                     item("settings", tr("Settings"), Icons.Filled.Settings)
                     item("privacy", tr("Privacy and data"), Icons.Filled.Security)
@@ -309,6 +312,9 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         composable("rangetest") { RangeTestScreen() }
                         composable("airtime") { AirtimeScreen() }
                         composable("packetlog") { org.highbridge.app.ui.screens.PacketLogScreen() }
+                        composable("sdr?tab={t}") { org.highbridge.app.ui.screens.SdrScreen(it.arguments?.getString("t")) }
+                        composable("sdr") { org.highbridge.app.ui.screens.SdrScreen(null) }
+                        composable("phoneradios") { org.highbridge.app.ui.screens.PhoneRadiosScreen() }
                         composable("checkin") { CheckInScreen() }
                         composable("micron") { MicronScreen() }
                         composable("repeater/{id}") { RepeaterAdminScreen(Uri.decode(it.arguments?.getString("id") ?: "")) }

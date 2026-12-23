@@ -188,6 +188,27 @@ Wardriving records where your radio hears the mesh and where the mesh hears you,
 | Send to your own endpoint | ✓ | MeshCore samples, 50 at a time, as JSON in the format other wardriving maps accept, with an optional API key; your radio's short id only if you turn it on. Only what you record after setting the address is sent |
 | Home privacy circle | ✓ | Nothing is recorded within 200, 400 or 800 m of home (already there) |
 
+## Software radio (next release)
+
+Works with an RTL-SDR dongle on the phone's USB port. It only receives. Android only for now. Cellular, encrypted and private pager traffic is not decoded.
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| RTL-SDR Blog V3 and V4 | ✓ | Built-in drivers, with shortwave on both (direct sampling on V3, upconverter on V4) and antenna power. Other RTL2832U dongles with an R820T, R820T2, R860 or R828D tuner should work too |
+| Receiver over the network | ✓ | Any rtl_tcp server |
+| Listening | ✓ | Broadcast FM (mono), narrow FM, AM, USB, LSB and CW, with squelch, gain, ppm correction, bookmarks and WAV recording; goes on with the screen off |
+| Spectrum and waterfall | ✓ | Up to 1.9 MHz wide, tap to tune, zoom to 16× |
+| Scanning | ✓ | Ready-made ranges or your bookmarks; stops on a signal, waits for a reply, moves on |
+| Aircraft (ADS-B) | ✓ | List and map: call sign, altitude, speed, heading, emergency codes |
+| Ships (AIS) | ✓ | List and map, both channels at once |
+| APRS without a TNC | ✓ | Receive only; heard stations are shown on the map and nothing is passed to the internet |
+| Weather radio alerts (SAME) | ✓ | Notifications by county, with weekly tests off by default. An extra, not a replacement for phone alerts |
+| Wireless sensors | ◐ | Acurite Tower, LaCrosse TX141TH, Ambient Weather WH31, Fine Offset WH65 and Nexus types |
+| Mesh band check | ✓ | How much of the time each part of the 915, 868 or 433 MHz band is in use, and the quietest places |
+| Decoding LoRa messages | ✗ | |
+| Other receivers (HackRF, Airspy, SDRplay) | ✗ | Each needs its own driver behind the same interface (`sdr/…/SdrSource.kt`) |
+| This phone's own radios | ✓ | Wi-Fi networks and crowding, Bluetooth signal finder, cell towers, GPS satellites. Android doesn't give apps the raw signal |
+
 ## Still to come
 
 | Feature | Highbridge | Notes |

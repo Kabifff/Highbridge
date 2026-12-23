@@ -259,6 +259,13 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
   - ATAK Cursor-on-Target bridge
   - Airtime (duty-cycle) meter
 - **Wardriving** (Android). Map where the mesh reaches as you drive or walk, in five modes: Hybrid, Active, Passive, Trace to one repeater, or Manual. On MeshCore, repeaters in range can answer how well they heard you, and pings are anonymous unless you add your position. Smart pinging skips squares already covered, a repeater riding in your car is ignored, and the noise floor is recorded with every sample. A log, past sessions on the map, CSV export, palettes for colour blindness, sounds, and optional sharing with the stpaulmesh.com map or an endpoint of your own. Nothing is recorded near home if you set a privacy circle.
+- **Software radio** (Android). Plug an RTL-SDR dongle into your phone. The drivers for the RTL-SDR Blog V3 and V4 are built in, so no other app is needed.
+  - Live spectrum and waterfall; FM, AM, SSB and Morse (CW) sound with squelch, gain, bookmarks, recording and scanning
+  - Aircraft (ADS-B) and ships (AIS) on the map, APRS without a TNC, and wireless weather sensors
+  - NOAA Weather Radio alerts by county, also with the screen off
+  - Mesh band check: see how busy each part of the LoRa band is and find a quieter frequency
+  - A dongle on another computer works too, through rtl_tcp
+- **This phone's radios** (Android). Wi-Fi channel crowding, a Bluetooth signal finder, cell towers with band and strength, and GPS satellites with a sign of possible interference.
 - **Packet log and noise floor.** Watch every packet your MeshCore radio hears (type, route, repeaters, signal) and chart its noise floor live.
 - **Mesh at a glance.** A histogram of how many hops away the nodes you hear are, and a US Air Quality Index estimate on nodes with particle sensors.
 - **Every sensor.** A node's page shows the newest value of every sensor it reports: air quality, light, wind, rain, soil and water, lightning, power channels and more, from Meshtastic telemetry and MeshCore Cayenne LPP.
@@ -484,6 +491,7 @@ that file is ever committed. Without them, release builds are unsigned.
 | `protocol-reticulum` | KISS / RNode control and the Reticulum client (Python engine interface) |
 | `core-media` | Media framing, image compression, Codec2 (C sources + JNI), voice recording |
 | `feature-bridge` | Bridge engine and background service |
+| `sdr` | Software radio in plain Kotlin: RTL-SDR driver, signal processing and decoders, with tests |
 | `rns-python` | Python runtime and Reticulum engine glue (full edition only) |
 | `app` | Screens, database, radio manager, field tools, flashers; `src/full` and `src/lite` hold the edition switches |
 | `wear` | Wear OS watch app |

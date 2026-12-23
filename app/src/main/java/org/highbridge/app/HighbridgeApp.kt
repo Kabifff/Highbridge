@@ -31,6 +31,7 @@ class HighbridgeApp : Application() {
         location = LocationScheduler(this, prefs, radios)
         // Upgrades from before 0.22.3 keep using location if they had already allowed it; new installs start with it off.
         prefs.migrateLocationChoice(org.highbridge.app.ui.Perms.hasAnyLocation(this))
+        org.highbridge.app.sdr.Sdr.install(this)
         power = PowerProfileManager(this, prefs).also { it.start() }
         updater = org.highbridge.app.update.AndroidUpdater(this, prefs).also { it.start() }
         // Keeps a paired Wear OS watch up to date (Google Play build only; a no-op otherwise).
@@ -49,6 +50,7 @@ class HighbridgeApp : Application() {
         runCatching { db.close() }
         deleteDatabase(AppDatabase.NAME)
         prefs.wipe()
+        org.highbridge.app.sdr.Sdr.wipe()
         File(filesDir, "media").deleteRecursively()
         File(filesDir, "reticulum").deleteRecursively()
         getSharedPreferences("bridge", MODE_PRIVATE).edit().clear().commit()

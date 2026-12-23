@@ -19,7 +19,7 @@ val liteOnly = providers.gradleProperty("hb.liteOnly").orNull == "true"
 if (!desktopOnly) {
     include(
         ":app", ":core-protocol", ":core-media", ":feature-bridge",
-        ":protocol-meshtastic", ":protocol-meshcore", ":protocol-reticulum"
+        ":protocol-meshtastic", ":protocol-meshcore", ":protocol-reticulum", ":sdr"
     )
     // The Python/Reticulum module is only for the full edition. Builders of the store edition
     // (F-Droid) pass -Phb.liteOnly=true so no Python tooling is configured at all.
