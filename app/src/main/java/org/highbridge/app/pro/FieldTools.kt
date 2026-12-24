@@ -10,8 +10,6 @@ import org.highbridge.core.protocol.ProtocolType
 import java.net.DatagramPacket
 import java.net.InetAddress
 import java.net.MulticastSocket
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
@@ -22,6 +20,15 @@ internal fun xmlEscape(s: String): String = buildString(s.length) {
         '"' -> append("&quot;"); '\'' -> append("&apos;")
         else -> if (c.code >= 0x20 || c == '\t' || c == '\n') append(c)
     }
+}
+
+/**
+ * One quoted CSV cell. Text from the mesh may start with =, +, - or @, which a spreadsheet would run as a formula, so
+ * those get a leading apostrophe. Plain numbers are left as they are.
+ */
+fun csvCell(s: String): String {
+    val risky = s.isNotEmpty() && s[0] in "=+-@\t\r" && s.toDoubleOrNull() == null
+    return "\"" + (if (risky) "'" else "") + s.replace("\"", "\"\"") + "\""
 }
 
 /** java.time is thread-safe; the old shared SimpleDateFormat was not. */

@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.highbridge.core.protocol.ProtocolType
 import org.highbridge.core.protocol.link.StreamLink
 import org.highbridge.protocol.meshtastic.MeshtasticLink
@@ -175,7 +175,8 @@ class BleHelper(private val command: (() -> List<String>)? = null) {
                     throw BleError("The Bluetooth helper stopped", "helper_stopped")   // it exited while we were writing
                 }
             }
-            withTimeout(timeoutMs) { done.await() }
+            // Not withTimeout: its exception counts as a cancellation, which would quietly stop the caller.
+            withTimeoutOrNull(timeoutMs) { done.await() } ?: throw BleError("The radio didn't answer over Bluetooth in time", "timeout")
         } finally { pending.remove(req) }
         if (reply.optString("ev") == "error") throw BleError(reply.optString("message", "Bluetooth error"), reply.optString("code"))
         return reply
@@ -295,11 +296,12 @@ class NusWinBleStream(private val id: String, override val name: String, private
     override val incoming: SharedFlow<ByteArray> = _incoming
     override val isOpen: StateFlow<Boolean> get() = helper.connected
     private var job: Job? = null
+    private val writeLock = Mutex()
 
     override suspend fun open(): Result<Unit> = runCatching {
         helper.start()
         helper.connectChecked(id, pin)
-        job = scope.launch { helper.notifications.collect { (ch, data) -> if (ch == NusUuids.TX) _incoming.emit(data) } }
+        job = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { helper.notifications.collect { (ch, data) -> if (ch == NusUuids.TX) _incoming.emit(data) } }
         try { helper.subscribe(NusUuids.SERVICE, NusUuids.TX) }
         catch (e: BleError) {
             if (!Install.isMacOS && e.code == "auth" && pin.isBlank()) throw BleError("This radio needs its Bluetooth PIN. Type the PIN shown on the radio (often 123456) and connect again.", "auth")
@@ -309,8 +311,7 @@ class NusWinBleStream(private val id: String, override val name: String, private
 
     override suspend fun write(data: ByteArray): Result<Unit> = runCatching {
         val chunk = maxOf(20, helper.mtu)
-        if (data.size <= chunk) helper.write(NusUuids.SERVICE, NusUuids.RX, data)
-        else {
+        writeLock.withLock { // one message at a time, so two senders' pieces can't mix
             var i = 0
             while (i < data.size) { val end = minOf(data.size, i + chunk); helper.write(NusUuids.SERVICE, NusUuids.RX, data.copyOfRange(i, end)); i = end }
         }

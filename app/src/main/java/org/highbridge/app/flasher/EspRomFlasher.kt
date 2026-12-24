@@ -30,7 +30,6 @@ interface EspPort {
  * esptool uses (no stub). Works with USB-UART bridges (CP210x, CH340) and native USB (ESP32-S3).
  */
 class EspRomFlasher(private val port: EspPort, private val nativeUsb: Boolean, private val log: (String) -> Unit) {
-    private val rx = ByteArrayOutputStream()
     private var chip = "ESP32"
     private var statusLen = 4
 

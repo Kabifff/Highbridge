@@ -5,7 +5,6 @@ package org.highbridge.app.data
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import org.highbridge.core.protocol.LocationUpdateMode
 import org.highbridge.core.protocol.MeshtasticRegion
 import org.highbridge.core.protocol.PowerProfile
@@ -147,7 +146,9 @@ class Prefs(ctx: Context) {
     fun setMessageTune(v: String) { messageTune.value = v; save { putString("messageTune", v) } }
     /** Automation rules as JSON. */
     val automations = state(sp.getString("automations", "[]") ?: "[]")
-    fun setAutomations(v: String) { automations.value = v; save { putString("automations", v) } }
+    fun setAutomations(v: String) = updateAutomations { v }
+    /** Changes the rules in one step, so noting a rule's last run can't undo an edit saved at the same moment. */
+    @Synchronized fun updateAutomations(change: (String) -> String) { val v = change(automations.value); automations.value = v; save { putString("automations", v) } }
 
     fun setAutoStationId(v: Boolean) { autoStationId.value = v; save { putBoolean("autoStationId", v) } }
 

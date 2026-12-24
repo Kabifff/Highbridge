@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.app.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -18,10 +17,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.highbridge.app.HighbridgeApp
 import org.highbridge.app.LocalNav
-import org.highbridge.app.ui.HbCard
 import org.highbridge.app.ui.HbHeader
 import org.highbridge.app.ui.MeshCoreSettingsPanel
-import org.highbridge.app.ui.SectionLabel
 import org.highbridge.app.ui.toast
 import org.highbridge.app.ui.tr
 import org.highbridge.core.protocol.ProtocolType

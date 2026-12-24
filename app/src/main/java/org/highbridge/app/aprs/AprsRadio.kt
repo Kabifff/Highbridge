@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -45,7 +46,7 @@ class AprsRadio(
 ) : MeshRadio {
     data class Config(val callsign: String, val symbol: String, val comment: String, val path: List<String>,
                       val useIs: Boolean, val isHost: String, val isFilterKm: Int, val location: () -> Pair<Double, Double>?,
-                      val extraCalls: () -> Set<String> = { emptySet() })
+                      val extraCalls: () -> Set<String> = { emptySet() }, val appVersion: String = "1")
 
     data class Station(val call: String, val lat: Double?, val lon: Double?, val symbol: String, val comment: String, val path: String,
                        val viaInternet: Boolean, val heardMs: Long, val altitudeFt: Int?, val status: String = "")
@@ -102,12 +103,18 @@ class AprsRadio(
         if (tnc != null) {
             tnc.open().getOrThrow()
             tncConnected.value = true
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { tnc.incoming.collect { onTncBytes(it) } }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { tnc.incoming.collect { runCatching { onTncBytes(it) } } } // a garbled packet mustn't end the listening
             scope.launch { tnc.isOpen.collect { if (!it && tncConnected.value) { tncConnected.value = false; updateState() } } }
         }
         if (c.useIs) startIs()
         updateState()
         scope.launch { retryLoop() }
+        Unit
+    }.onFailure {
+        _state.value = ConnectionState.Error(it.message ?: "Connection failed")
+        runCatching { isSocket?.close() }
+        runCatching { tnc?.close() }
+        scope.cancel()
     }
 
     private fun updateState() {
@@ -145,12 +152,13 @@ class AprsRadio(
                     val c = config()
                     val host = c.isHost.substringBefore(':').ifBlank { "rotate.aprs2.net" }
                     val port = c.isHost.substringAfter(':', "14580").toIntOrNull() ?: 14580
-                    val s = Socket().apply { connect(InetSocketAddress(host, port), 15_000); soTimeout = 90_000 }
-                    isSocket = s
+                    val s = Socket()
+                    isSocket = s // first, so it's closed below (or by disconnect) even when connecting fails
+                    s.connect(InetSocketAddress(host, port), 15_000); s.soTimeout = 90_000
                     val out = s.getOutputStream()
                     val call = c.callsign.uppercase()
                     val pass = if (c.callsign.isNotBlank()) AprsFormat.passcode(call) else -1
-                    out.write("user $call pass $pass vers Highbridge 0.5.3 filter ${filterString()}\r\n".toByteArray()); out.flush()
+                    out.write("user $call pass $pass vers Highbridge ${c.appVersion} filter ${filterString()}\r\n".toByteArray()); out.flush()
                     isConnected.value = true; updateState(); backoff = 5_000L
                     val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
                     while (isActive) {
@@ -173,7 +181,7 @@ class AprsRadio(
     /** Re-centres the APRS-IS area filter when you move, and picks up new gateway call signs. */
     fun refreshFilter() {
         val s = isSocket ?: return
-        scope.launch { runCatching { s.getOutputStream().apply { write("#filter ${filterString()}\r\n".toByteArray()); flush() } } }
+        scope.launch { runCatching { sendLock.withLock { s.getOutputStream().apply { write("#filter ${filterString()}\r\n".toByteArray()); flush() } } } }
     }
 
     // ------------------------------------------------------------------ receiving
@@ -188,6 +196,7 @@ class AprsRadio(
                 val line = textBuf.substring(0, nl).trim(); textBuf.delete(0, nl + 1)
                 if (line.isNotEmpty()) AprsPacket.parseTnc2(line)?.let { onPacket(it, viaInternet = false) }
             }
+            if (textBuf.length > 4_096) textBuf.setLength(0) // no line is this long: it's noise
         } else for (f in kiss.feed(bytes)) Ax25.decode(f)?.let { onPacket(it, viaInternet = false) }
     }
 
@@ -203,14 +212,14 @@ class AprsRadio(
                 val call = (d.objectName ?: p.source).trim()
                 val old = _stations.value[call]
                 val st = Station(call, d.lat, d.lon, d.symbol, d.comment, path, viaInternet, now, d.altitudeFt, old?.status ?: "")
-                _stations.value = _stations.value + (call to st)
+                keep(call, st)
                 publish(st)
                 _events.emit(RadioEvent.Position(protocol, call, d.lat, d.lon, d.altitudeFt?.let { (it / 3.281).toInt() }, now))
             }
             is AprsData.Status -> {
                 val old = _stations.value[p.source]
                 val st = old?.copy(status = d.text, heardMs = now) ?: Station(p.source, null, null, "/[", "", path, viaInternet, now, null, d.text)
-                _stations.value = _stations.value + (p.source to st)
+                keep(p.source, st)
                 publish(st)
             }
             is AprsData.Message -> {
@@ -227,7 +236,7 @@ class AprsRadio(
                     d.msgNo?.let { sendAck(me(), p.source, it) }
                     if (!_stations.value.containsKey(p.source)) {
                         val st = Station(p.source, null, null, "/[", "", path, viaInternet, now, null)
-                        _stations.value = _stations.value + (p.source to st); publish(st)
+                        keep(p.source, st); publish(st)
                     }
                     _incoming.emit(MeshPacket("aprs-in-${p.source}-${d.msgNo ?: now}", protocol, p.source, p.source, me(), 0, MeshPayload.Text(d.text)))
                 }
@@ -242,10 +251,17 @@ class AprsRadio(
 
     private fun me() = config().callsign.uppercase()
 
+    /** Internet and radio packets arrive on different threads. Past [MAX_STATIONS], the ones heard longest ago go. */
+    private fun keep(call: String, st: Station) = _stations.update { all ->
+        val next = all + (call to st)
+        if (next.size <= MAX_STATIONS) next
+        else next.entries.sortedByDescending { it.value.heardMs }.take(MAX_STATIONS * 9 / 10).associate { it.key to it.value }
+    }
+
     private fun publish(st: Station) {
         val n = MeshNode(st.call, st.call.take(6), st.call, protocol, latitude = st.lat, longitude = st.lon,
             hopsAway = if (st.viaInternet) -1 else st.path.split(',').count { it.endsWith("*") }, lastHeardMs = st.heardMs)
-        _nodes.value = (_nodes.value.filter { it.id != st.call } + n).sortedByDescending { it.lastHeardMs }.take(1000)
+        _nodes.update { all -> (all.filter { it.id != st.call } + n).sortedByDescending { it.lastHeardMs }.take(1000) }
         _events.tryEmit(RadioEvent.NodeUpdated(protocol, n))
     }
 
@@ -272,7 +288,7 @@ class AprsRadio(
     private val pending = java.util.concurrent.ConcurrentHashMap<String, Pending>()
     private var msgCounter = (System.currentTimeMillis() / 1000 % 900).toInt() + 1
 
-    private fun nextMsgNo(): String { msgCounter = msgCounter % 99_999 + 1; return msgCounter.toString() }
+    @Synchronized private fun nextMsgNo(): String { msgCounter = msgCounter % 99_999 + 1; return msgCounter.toString() }
 
     override suspend fun sendText(channelIndex: Int, text: String, toNodeId: String?): Result<String> {
         val to = toNodeId ?: return Result.failure(IllegalStateException("APRS has no group chat. Message a call sign instead."))
@@ -316,6 +332,7 @@ class AprsRadio(
     suspend fun sendStatus(text: String) = transmit(">" + AprsFormat.clean(text).take(62))
 
     companion object {
+        private const val MAX_STATIONS = 2_000
         /** True when [p] came from APRS and so is ham-radio traffic. */
         fun isAprs(p: ProtocolType) = p == ProtocolType.APRS
     }

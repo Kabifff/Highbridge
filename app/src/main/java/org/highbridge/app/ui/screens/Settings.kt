@@ -47,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,7 +66,6 @@ import org.highbridge.app.data.NodeEntity
 import org.highbridge.app.pro.AppSecurityManager
 import org.highbridge.app.pro.EncryptedBackupManager
 import org.highbridge.app.pro.PinResult
-import org.highbridge.app.ui.HbCard
 import org.highbridge.app.ui.HbHeader
 import org.highbridge.app.ui.HeroLock
 import org.highbridge.app.ui.SectionLabel

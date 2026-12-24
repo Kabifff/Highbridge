@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /**
@@ -131,7 +131,9 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
         synchronized(pendingLock) { pending = Pending(kind, d) }
         try {
             check(start(gatt)) { "Bluetooth operation could not start" }
-            val value = withTimeout(timeoutMs) { d.await() }
+            // Not withTimeout: its exception counts as a cancellation, which would quietly stop the caller instead of
+            // telling it that the radio didn't answer. No callback answers with null, so null means time ran out.
+            val value = withTimeoutOrNull(timeoutMs) { d.await() } ?: error("The radio didn't answer over Bluetooth in time")
             // Each callback supplies the value type of its own OpKind, so this cast is safe.
             @Suppress("UNCHECKED_CAST")
             value as T
@@ -163,8 +165,6 @@ class GattClient(private val context: Context, private val device: BluetoothDevi
                 if (missing(required).isNotEmpty()) throw IllegalStateException(MISSING_FEATURE)
                 lastError = null
                 break
-            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                lastError = IllegalStateException("The radio didn't answer over Bluetooth in time")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 dropGatt(); throw e
             } catch (e: Exception) {

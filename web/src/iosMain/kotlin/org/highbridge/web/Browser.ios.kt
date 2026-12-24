@@ -30,7 +30,6 @@ import platform.Foundation.NSURLSession
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
-import platform.Foundation.currentLocale
 import platform.Foundation.dataTaskWithRequest
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.preferredLanguages

@@ -16,8 +16,6 @@ import org.highbridge.core.protocol.RadioEvent
 import org.highbridge.protocol.meshcore.MC
 import org.highbridge.protocol.meshcore.MeshCoreLink
 import org.highbridge.protocol.meshcore.MeshCoreRadio
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
  * The companion from [FakeCompanion] plus a repeater on the far side of the mesh, answering command-line requests

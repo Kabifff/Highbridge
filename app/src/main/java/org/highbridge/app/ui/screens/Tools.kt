@@ -23,7 +23,6 @@ import android.hardware.SensorManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -56,7 +54,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,10 +64,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -82,11 +77,8 @@ import org.highbridge.app.HighbridgeApp
 import org.highbridge.app.LocalNav
 import org.highbridge.app.data.GeofenceEntity
 import org.highbridge.app.pro.AtakCotBridge
-import org.highbridge.app.pro.CwKeyer
-import org.highbridge.app.pro.CwTimingDecoder
 import org.highbridge.app.pro.Geo
 import org.highbridge.app.pro.GpxTrackRecorder
-import org.highbridge.app.pro.MorseCodec
 import org.highbridge.app.pro.TopologyBuilder
 import org.highbridge.app.pro.TrackPoint
 import org.highbridge.app.pro.Zambretti
@@ -98,7 +90,6 @@ import org.highbridge.app.ui.theme.StPaulMeshPalette
 import org.highbridge.app.ui.theme.protocolColorOf
 import org.highbridge.app.ui.timeAgo
 import org.highbridge.app.ui.Gap
-import org.highbridge.core.protocol.ProtocolType
 import java.io.File
 import java.util.Calendar
 import kotlin.math.cos
@@ -447,7 +438,7 @@ fun RangeTestScreen() {
                     Button(onClick = { app.radios.setRangeTest(!running) }, enabled = app.radios.meshtastic != null) { Text(if (running) "Stop sending pings" else "Send pings every minute") }
                     OutlinedButton(onClick = {
                         val f = File(File(ctx.cacheDir, "exports").apply { mkdirs() }, "range-test.csv")
-                        f.writeText("time,protocol,from,text,snr,rssi,lat,lon\n" + results.joinToString("\n") { "${it.timeMs},${it.protocol},${it.fromId},\"${it.text}\",${it.snr},${it.rssi},${it.lat},${it.lon}" })
+                        f.writeText("time,protocol,from,text,snr,rssi,lat,lon\n" + results.joinToString("\n") { "${it.timeMs},${it.protocol},${it.fromId},${org.highbridge.app.pro.csvCell(it.text)},${it.snr},${it.rssi},${it.lat},${it.lon}" })
                         shareFile(ctx, f, "text/csv")
                     }, enabled = results.isNotEmpty()) { Text(tr("Export CSV")) }
                 }

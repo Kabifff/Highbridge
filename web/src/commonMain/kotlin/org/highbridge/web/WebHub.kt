@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.highbridge.app.pro.BatteryTracker
 import org.highbridge.app.pro.PowerSaving
@@ -39,10 +38,8 @@ import org.highbridge.core.protocol.ProtocolType
 import org.highbridge.core.protocol.RadioEvent
 import org.highbridge.core.protocol.StPaulQuickJoin
 import org.highbridge.desktop.ChannelLinks
-import org.highbridge.protocol.meshcore.MeshCoreLink
 import org.highbridge.protocol.meshcore.MeshCoreRadio
 import org.highbridge.protocol.meshtastic.MeshtasticRadio
-import org.highbridge.protocol.meshtastic.MeshtasticSerialLink
 
 /** How a connected radio is attached, for the radio cards. */
 data class RadioInfo(val protocol: ProtocolType, val transport: String, val label: String, val whisperOS: Boolean)
@@ -128,8 +125,15 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
         val p = radio.protocol
         if (_radios.value[p] != null) disconnect(p)
         _states.update { it + (p to ConnectionState.Connecting(info.label)) }
+        // Listen first: a MeshCore radio hands over its waiting messages while it connects, and they aren't repeated.
+        val listeners = listOf(
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { pk -> runCatching { onPacket(radio, pk) } } },
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.events.collect { e -> runCatching { onEvent(e) } } },
+        )
         val r = radio.connect(info.label)
         if (r.isFailure) {
+            listeners.forEach { it.cancel() }
+            runCatching { radio.disconnect() }
             runCatching { close() }
             _states.update { it + (p to ConnectionState.Error(r.exceptionOrNull()?.message ?: "Connection failed")) }
             throw IllegalStateException(r.exceptionOrNull()?.message ?: "Connection failed")
@@ -138,7 +142,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
         _radios.update { it + (p to radio) }
         _infos.update { it + (p to info.copy(whisperOS = info.whisperOS || isWhisperOS(radio))) }
         log("${label(p)} connected by ${info.transport}: ${info.label}")
-        jobs[p] = listOf(
+        jobs[p] = listeners + listOf(
             scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.connectionState.collect { s -> _states.update { it + (p to s) }; if (s is ConnectionState.Disconnected || s is ConnectionState.Error) onDropped(p, radio) } },
             scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.discoveredNodes.collect { list -> mergeNodes(p, list) } },
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -150,8 +154,6 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
                         store.updateSettings { s -> s.copy(channelTitles = ChannelTitles.learn(s.channelTitles, live) ?: s.channelTitles) }
                 }
             },
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.incomingPackets.collect { pk -> runCatching { onPacket(radio, pk) } } },
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { radio.events.collect { e -> runCatching { onEvent(e) } } },
         )
         val name = store.settings.value.name.trim()
         if (name.isNotEmpty()) scope.launch { delay(1_500); radio.setOwnerName(name, shortName(name)) }

@@ -34,9 +34,11 @@ class BridgeRelayTest {
         override val channels = MutableStateFlow(chans)
         override val incomingPackets = MutableSharedFlow<MeshPacket>()
         val sent = mutableListOf<Triple<Int, String, String?>>()
+        var refuse = false
         override suspend fun connect(address: String) = Result.success(Unit)
         override suspend fun disconnect() {}
         override suspend fun sendText(channelIndex: Int, text: String, toNodeId: String?): Result<String> {
+            if (refuse) return Result.failure(IllegalStateException("busy"))
             sent += Triple(channelIndex, text, toNodeId); return Result.success("${protocol.shortTag}-${sent.size}")
         }
         override suspend fun sendBinary(channelIndex: Int, portId: Int, data: ByteArray, toNodeId: String?) = Result.success("b")
@@ -62,6 +64,18 @@ class BridgeRelayTest {
         MeshPacket("$p-$ch-$text".hashCode().toString(), p, from, from, null, ch, MeshPayload.Text(text))
     private fun dm(p: ProtocolType, from: String, name: String, text: String) =
         MeshPacket("dm-${System.nanoTime()}", p, from, name, "me", 0, MeshPayload.Text(text))
+
+    @Test fun aFailedMessageCanBeSentAgain() = runBlocking {
+        val (e, mt, mc) = rig()
+        mc.refuse = true
+        e.handleIncoming(channelMsg(ProtocolType.MESHTASTIC, 0, "Alice", "hello").copy(packetId = "1"), mt)
+        mc.refuse = false
+        e.handleIncoming(channelMsg(ProtocolType.MESHTASTIC, 0, "Alice", "hello").copy(packetId = "2"), mt)
+        assertEquals("[MT:Alice] hello", mc.sent.single().second)
+        // Once it's through, a copy is still stopped.
+        e.handleIncoming(channelMsg(ProtocolType.MESHTASTIC, 0, "Alice", "hello").copy(packetId = "3"), mt)
+        assertEquals(1, mc.sent.size)
+    }
 
     @Test fun pairsSaveAndNamesMatch() {
         val rules = listOf(BridgeRule("x", ProtocolType.MESHTASTIC, 1, ProtocolType.MESHCORE, 2, enabled = false, forwardMedia = false))

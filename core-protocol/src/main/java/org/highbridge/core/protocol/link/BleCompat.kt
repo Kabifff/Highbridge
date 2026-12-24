@@ -8,7 +8,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothStatusCodes
 import android.os.Build
 
-/** BLE write that works on Android 8–12 and 13+. (No changes needed; this one was correct.) */
+/** BLE write that works on Android 8–12 and 13+. */
 @SuppressLint("MissingPermission")
 @Suppress("DEPRECATION")
 fun BluetoothGatt.writeCharacteristicCompat(

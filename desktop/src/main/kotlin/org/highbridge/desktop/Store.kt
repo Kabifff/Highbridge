@@ -4,7 +4,6 @@ package org.highbridge.desktop
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -17,6 +16,7 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -254,9 +254,8 @@ data class Settings(
 }
 
 /** Saves settings and messages as JSON in %APPDATA%\Highbridge (the portable edition: its Data folder; elsewhere ~/.highbridge). */
-class Store(private val scope: CoroutineScope) {
-    // The portable edition keeps everything in its own Data folder.
-    val dir: File = Install.dataDir().apply { mkdirs() }
+class Store(private val scope: CoroutineScope, val dir: File = Install.dataDir()) {
+    init { dir.mkdirs() }
     val cacheDir: File = Install.cacheDir(dir).apply { mkdirs() }
 
     private val settingsFile = File(dir, "settings.json")
@@ -265,23 +264,37 @@ class Store(private val scope: CoroutineScope) {
     val settings = MutableStateFlow(load(settingsFile) { Settings.fromJson(JSONObject(it)) } ?: Settings())
     val messages = MutableStateFlow(load(messagesFile) { text ->
         val a = JSONArray(text)
-        (0 until a.length()).map { ChatMsg.fromJson(a.getJSONObject(it)) }.groupBy { it.conv }
+        val good = (0 until a.length()).mapNotNull { i -> runCatching { ChatMsg.fromJson(a.getJSONObject(i)) }.getOrNull() }
+        if (good.size < a.length()) setAside(messagesFile) // one bad message costs only itself, and its text is kept
+        good.groupBy { it.conv }
     } ?: emptyMap())
 
-    private var settingsJob: Job? = null
-    private var messagesJob: Job? = null
+    private val settingsDue = AtomicBoolean(false)
+    private val messagesDue = AtomicBoolean(false)
 
-    private fun <T> load(f: File, parse: (String) -> T): T? = runCatching { if (f.exists()) parse(f.readText()) else null }.getOrNull()
+    /** Null when there's no file, or when it can't be read. A file that can't be read is kept, not written over. */
+    private fun <T> load(f: File, parse: (String) -> T): T? {
+        if (!f.exists()) return null
+        return runCatching { parse(f.readText()) }.onFailure {
+            System.err.println("Couldn't read ${f.name}: ${it.message}")
+            setAside(f)
+        }.getOrNull()
+    }
+
+    private fun setAside(f: File) {
+        runCatching { Files.copy(f.toPath(), File(f.parentFile, "${f.name}.damaged").toPath(), StandardCopyOption.REPLACE_EXISTING) }
+    }
 
     /** One write at a time: debounced writes and flush must never overwrite each other's files. */
     private val writeLock = ReentrantLock()
 
-    private fun writeAtomically(f: File, text: String) {
+    /** [text] is made once it's this write's turn, so a slower, older write can't put old contents back. */
+    private fun writeAtomically(f: File, text: () -> String) {
         writeLock.withLock {
             try {
                 val tmp = Files.createTempFile(f.parentFile.toPath(), f.name + ".", ".tmp")
                 try {
-                    Files.writeString(tmp, text, Charsets.UTF_8)
+                    Files.writeString(tmp, text(), Charsets.UTF_8)
                     try {
                         Files.move(tmp, f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
                     } catch (_: AtomicMoveNotSupportedException) {
@@ -300,20 +313,25 @@ class Store(private val scope: CoroutineScope) {
 
     fun updateSettings(change: (Settings) -> Settings) {
         settings.update(change)
-        settingsJob?.cancel()
-        settingsJob = scope.launch(Dispatchers.IO) {
-            delay(400)
-            writeAtomically(settingsFile, settings.value.toJson().toString(2))
+        saveSoon(settingsDue, 400, ::writeSettings)
+    }
+
+    /** One save covers every change made while it waits, so a steady stream of changes can't keep putting it off. */
+    private fun saveSoon(due: AtomicBoolean, waitMs: Long, write: () -> Unit) {
+        if (!due.compareAndSet(false, true)) return
+        scope.launch(Dispatchers.IO) {
+            delay(waitMs)
+            due.set(false) // before writing: a change from here on needs a save of its own
+            write()
         }
     }
 
+    private fun writeSettings() = writeAtomically(settingsFile) { settings.value.toJson().toString(2) }
+    private fun writeMessages() = writeAtomically(messagesFile) { JSONArray(messages.value.values.flatten().map { it.toJson() }).toString() }
+
     fun updateMessages(change: (Map<String, List<ChatMsg>>) -> Map<String, List<ChatMsg>>) {
         messages.update { m -> change(m).mapValues { (_, list) -> if (list.size > MAX_PER_CHAT) list.takeLast(MAX_PER_CHAT) else list } }
-        messagesJob?.cancel()
-        messagesJob = scope.launch(Dispatchers.IO) {
-            delay(800)
-            writeAtomically(messagesFile, JSONArray(messages.value.values.flatten().map { it.toJson() }).toString())
-        }
+        saveSoon(messagesDue, 800, ::writeMessages)
     }
 
     /** Settings and messages as one JSON document, for an encrypted backup. */
@@ -333,7 +351,6 @@ class Store(private val scope: CoroutineScope) {
 
     /** The duress PIN: erases settings, messages, photos and map tiles on this computer. */
     fun wipe() {
-        settingsJob?.cancel(); messagesJob?.cancel()
         settings.value = Settings()
         messages.value = emptyMap()
         writeLock.withLock {
@@ -345,8 +362,8 @@ class Store(private val scope: CoroutineScope) {
 
     /** Writes anything still waiting, for when the app is closing. */
     fun flush() {
-        writeAtomically(settingsFile, settings.value.toJson().toString(2))
-        writeAtomically(messagesFile, JSONArray(messages.value.values.flatten().map { it.toJson() }).toString())
+        writeSettings()
+        writeMessages()
     }
 
     companion object { const val MAX_PER_CHAT = 2000 }

@@ -25,8 +25,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.Closeable
 import java.util.UUID
 
 
@@ -83,8 +84,15 @@ class UsbSerialLink(
         runCatching {
             val conn = usb.openDevice(driver.device) ?: error("No permission for ${name}. Allow USB access and try again.")
             val p = driver.ports.first()
-            p.open(conn)
-            p.setParameters(baud, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
+            try {
+                p.open(conn)
+                p.setParameters(baud, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
+            } catch (e: Exception) {
+                // Let go of the device, or the next try finds it busy.
+                runCatching { p.close() }
+                runCatching { conn.close() }
+                throw e
+            }
             runCatching { p.dtr = true; p.rts = true }
             port = p
             io = SerialInputOutputManager(p, object : SerialInputOutputManager.Listener {
@@ -119,6 +127,7 @@ class BleNusStream(context: Context, device: BluetoothDevice) : StreamLink {
     override val incoming: SharedFlow<ByteArray> = _incoming
     override val isOpen: StateFlow<Boolean> = gatt.connected
     private var job: Job? = null
+    private val writeLock = Mutex()
 
     override suspend fun open(): Result<Unit> = runCatching {
         gatt.ensureBonded()
@@ -129,12 +138,14 @@ class BleNusStream(context: Context, device: BluetoothDevice) : StreamLink {
     }
 
     override suspend fun write(data: ByteArray): Result<Unit> = runCatching {
-        val chunk = (gatt.mtu - 3).coerceAtLeast(20)
-        var i = 0
-        while (i < data.size) {
-            val end = minOf(data.size, i + chunk)
-            gatt.write(SERVICE, RX, data.copyOfRange(i, end))
-            i = end
+        writeLock.withLock { // one message at a time, so two senders' pieces can't mix
+            val chunk = (gatt.mtu - 3).coerceAtLeast(20)
+            var i = 0
+            while (i < data.size) {
+                val end = minOf(data.size, i + chunk)
+                gatt.write(SERVICE, RX, data.copyOfRange(i, end))
+                i = end
+            }
         }
     }
 
@@ -157,6 +168,7 @@ class BleKissStream(context: Context, device: BluetoothDevice) : StreamLink {
     override val incoming: SharedFlow<ByteArray> = _incoming
     override val isOpen: StateFlow<Boolean> = gatt.connected
     private var job: Job? = null
+    private val writeLock = Mutex()
 
     override suspend fun open(): Result<Unit> = runCatching {
         gatt.connect(required = mapOf(SERVICE to listOf(RX)))
@@ -166,12 +178,14 @@ class BleKissStream(context: Context, device: BluetoothDevice) : StreamLink {
     }
 
     override suspend fun write(data: ByteArray): Result<Unit> = runCatching {
-        val chunk = (gatt.mtu - 3).coerceAtLeast(20)
-        var i = 0
-        while (i < data.size) {
-            val end = minOf(data.size, i + chunk)
-            gatt.write(SERVICE, TX, data.copyOfRange(i, end))
-            i = end
+        writeLock.withLock { // one message at a time, so two senders' pieces can't mix
+            val chunk = (gatt.mtu - 3).coerceAtLeast(20)
+            var i = 0
+            while (i < data.size) {
+                val end = minOf(data.size, i + chunk)
+                gatt.write(SERVICE, TX, data.copyOfRange(i, end))
+                i = end
+            }
         }
     }
 
@@ -193,13 +207,14 @@ class BluetoothSppStream(private val device: BluetoothDevice) : StreamLink {
     private val _open = MutableStateFlow(false)
     override val isOpen: StateFlow<Boolean> = _open
     private var socket: android.bluetooth.BluetoothSocket? = null
+    private val writeLock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @SuppressLint("MissingPermission")
     override suspend fun open(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val s = device.createRfcommSocketToServiceRecord(SPP)
-            s.connect()
+            try { s.connect() } catch (e: Exception) { runCatching { s.close() }; throw e }
             socket = s; _open.value = true
             scope.launch {
                 val buf = ByteArray(1024)
@@ -211,7 +226,7 @@ class BluetoothSppStream(private val device: BluetoothDevice) : StreamLink {
     }
 
     override suspend fun write(data: ByteArray): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching { (socket ?: error("Not connected")).outputStream.apply { write(data); flush() }; Unit }
+        runCatching { writeLock.withLock { (socket ?: error("Not connected")).outputStream.apply { write(data); flush() } }; Unit }
     }
 
     override fun close() { runCatching { socket?.close() }; socket = null; _open.value = false; scope.cancel() }

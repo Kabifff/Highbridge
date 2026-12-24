@@ -13,7 +13,13 @@ class WordPredictor {
     /** The way you last wrote each word (keeps "QSL", "MeshCore", names). */
     private val shown = HashMap<String, String>()
 
-    fun learn(text: String, weight: Double = 1.0) {
+    /** Forgets everything learned, back to the starting phrases. */
+    @Synchronized fun reset() {
+        uni.clear(); bi.clear(); shown.clear()
+        SEED.forEach { learn(it, 0.3) }
+    }
+
+    @Synchronized fun learn(text: String, weight: Double = 1.0) {
         var prev = START
         for (w in words(text)) {
             val k = w.lowercase()
@@ -29,7 +35,7 @@ class WordPredictor {
      * Up to [n] suggestions for [draft]. If the draft ends mid-word, these finish it; after a space, they're
      * likely next words. A word starting with @ is matched against [names] (people and nodes you've heard).
      */
-    fun suggest(draft: String, names: Collection<String> = emptyList(), n: Int = 3): List<String> {
+    @Synchronized fun suggest(draft: String, names: Collection<String> = emptyList(), n: Int = 3): List<String> {
         val endsWord = draft.isNotEmpty() && !draft.last().isWhitespace()
         val tokens = words(draft)
         val partial = if (endsWord) tokens.lastOrNull().orEmpty() else ""
@@ -75,6 +81,6 @@ class WordPredictor {
             "Need help", "Power is out here", "Power is back on", "Thanks!", "73", "QSL", "See you on the mesh",
             "What's your location?", "Where are you?", "I'm home", "Running late", "Be there soon",
         )
-        fun seeded(): WordPredictor = WordPredictor().apply { SEED.forEach { learn(it, 0.3) } }
+        fun seeded(): WordPredictor = WordPredictor().apply { reset() }
     }
 }

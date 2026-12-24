@@ -21,14 +21,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.highbridge.app.aprs.CallsignLookup
 import org.highbridge.app.pro.Geo
 import org.highbridge.app.pro.LineOfSight
 import org.highbridge.app.pro.LinkBudget
-import org.highbridge.app.pro.MorseCodec
 import org.highbridge.app.pro.Zambretti
 import org.highbridge.app.ui.theme.protocolColor
 import org.highbridge.core.protocol.LoRaAirtime

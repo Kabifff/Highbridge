@@ -33,11 +33,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.highbridge.app.HighbridgeApp
 import org.highbridge.app.LocalNav
-import org.highbridge.app.ui.HbCard
 import org.highbridge.app.ui.HbHeader
 import org.highbridge.app.ui.MeshtasticSettingsPanel
 import org.highbridge.app.ui.MtPanelExtra
-import org.highbridge.app.ui.SectionLabel
 import org.highbridge.app.ui.toast
 
 /**

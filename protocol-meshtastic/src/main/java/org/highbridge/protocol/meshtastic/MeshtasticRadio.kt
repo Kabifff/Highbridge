@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -105,15 +106,25 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         val ok = withTimeoutOrNull(45_000) { configDone.first { it } }
         if (ok == null) error("The radio didn't finish sending its settings. Is it a Meshtastic radio?")
         _state.value = ConnectionState.Connected(link.name, _myId.value ?: "?")
-        scope.launch {
-            link.connected.first { !it }
-            _state.value = ConnectionState.Error("${link.name} disconnected")
-            link.close()
-        }
         heartbeat = scope.launch {
             while (isActive) { delay(5 * 60_000L); runCatching { link.send(ToRadio(heartbeat = Heartbeat()).encode()) } }
         }
-    }.onFailure { _state.value = ConnectionState.Error(it.message ?: "Connection failed"); link.close() }
+        scope.launch {
+            link.connected.first { !it }
+            // Stop working for a radio that's gone. A leftover MQTT session would fight the reconnected radio's, which
+            // uses the same client id, so the broker would keep dropping one for the other.
+            heartbeat?.cancel()
+            mqttProxy.stop()
+            _state.value = ConnectionState.Error("${link.name} disconnected")
+            link.close()
+        }
+        Unit
+    }.onFailure {
+        _state.value = ConnectionState.Error(it.message ?: "Connection failed")
+        mqttProxy.stop()
+        link.close()
+        scope.cancel()
+    }
 
     override suspend fun disconnect() {
         heartbeat?.cancel()
@@ -130,24 +141,24 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             _myId.value = idOf(myNum)
         }
         f.metadata?.let { md ->
-            _device.value = "Meshtastic ${md.firmware_version} · ${md.hw_model.name}"; _settings.value = _settings.value.copy(metadata = md)
+            _device.value = "Meshtastic ${md.firmware_version} · ${md.hw_model.name}"; _settings.update { it.copy(metadata = md) }
             _mirrorScreen.value = MirrorScreen.of(md.display)
         }
         f.display_palette?.let { mirror.onPalette(it) }
         f.display_frame?.let { fr -> mirror.onFrame(fr)?.let { _mirrorFrame.value = it } }
-        f.node_info?.let { if (it.num == myNum) { ownUser = it.user; _settings.value = _settings.value.copy(owner = it.user) }; upsertNode(it) }
+        f.node_info?.let { if (it.num == myNum) { ownUser = it.user; _settings.update { st -> st.copy(owner = it.user) } }; upsertNode(it) }
         f.channel?.let { ch ->
             channelSlots[ch.index] = ch
-            _settings.value = _settings.value.copy(channels = _settings.value.channels + (ch.index to ch))
+            _settings.update { it.copy(channels = it.channels + (ch.index to ch)) }
             _channels.value = channelSlots.values.filter { it.role != Channel.Role.DISABLED }.map {
                 MeshChannel(it.index, it.settings?.name?.ifBlank { if (it.index == 0) "Primary" else "Channel ${it.index}" } ?: "Channel ${it.index}",
                     protocol, isEncrypted = (it.settings?.psk?.size ?: 0) > 1)
             }
         }
         f.config?.lora?.let { loraConfig = it }
-        f.config?.let { c -> _settings.value = merge(_settings.value, c) }
-        f.moduleConfig?.let { m -> _settings.value = mergeModule(_settings.value, m) }
-        f.deviceuiConfig?.let { ui -> _settings.value = _settings.value.copy(deviceUi = ui) }
+        f.config?.let { c -> _settings.update { merge(it, c) } }
+        f.moduleConfig?.let { m -> _settings.update { mergeModule(it, m) } }
+        f.deviceuiConfig?.let { ui -> _settings.update { it.copy(deviceUi = ui) } }
         f.clientNotification?.let { n ->
             if (n.message.isNotBlank()) { _events.emit(RadioEvent.Log(protocol, "Radio says: ${n.message}")); _notices.tryEmit(n.message) }
         }
@@ -265,7 +276,7 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
                 // Who this node hears directly, with the signal of each link: broadcast every few hours, or an answer to a request.
                 val reporter = if (ni.node_id != 0) idOf(ni.node_id) else from
                 val list = ni.neighbors.filter { it.node_id != 0 }.map { NeighborLink(idOf(it.node_id), it.snr.takeIf { s -> s != 0f }) }
-                _neighbors.value = _neighbors.value + (reporter to NeighborReport(System.currentTimeMillis(), list, ni.node_broadcast_interval_secs))
+                _neighbors.update { it + (reporter to NeighborReport(System.currentTimeMillis(), list, ni.node_broadcast_interval_secs)) }
             }
             PortNum.ADMIN_APP -> runCatching { AdminMessage.ADAPTER.decode(bytes) }.getOrNull()?.let { a ->
                 if (a.session_passkey.size > 0) passkeys[p.from] = a.session_passkey
@@ -282,7 +293,7 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
                 a.get_ringtone_response?.let { t -> next = next.copy(ringtone = t) }
                 a.get_channel_response?.let { ch -> next = next.copy(channels = next.channels + (ch.index to ch)) }
                 a.get_device_metadata_response?.let { md -> next = next.copy(metadata = md) }
-                if (next != cur) { if (local) _settings.value = next else _remote.value = _remote.value + (from to next) }
+                if (next != cur) { if (local) _settings.value = next else _remote.update { it + (from to next) } }
                 if (local) a.get_config_response?.lora?.let { loraConfig = it }
                 if (local) a.get_device_metadata_response?.let { _device.value = "Meshtastic ${it.firmware_version} · ${it.hw_model.name}" }
                 _events.emit(RadioEvent.AdminReply(protocol, from, a.toString().take(400)))
@@ -331,7 +342,7 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     override suspend fun sendWaypoint(channelIndex: Int, id: Int, name: String, description: String, lat: Double, lon: Double, icon: Int, expireMs: Long): Result<Int> = runCatching {
         val wid = if (id != 0) id else (newPacketId() and 0x7FFFFFFF).coerceAtLeast(1)
         val w = Waypoint(id = wid, latitude_i = (lat * 1e7).toInt(), longitude_i = (lon * 1e7).toInt(), expire = (expireMs / 1000).toInt(),
-            name = name.take(29), description = description.take(99), icon = icon)
+            name = fitBytes(name, 29), description = fitBytes(description, 99), icon = icon)
         sendData(channelIndex, BROADCAST, PortNum.WAYPOINT_APP, w.encode(), wantAck = false)
         wid
     }
@@ -535,12 +546,6 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     suspend fun requestRemoteSettings(nodeId: String): Result<Unit> =
         requestSections(nodeId, listOf(MtSection.METADATA, MtSection.OWNER) + MtSection.EDITABLE.filter { it != MtSection.OWNER })
 
-    /** Messages that the radio wants the person to see, such as "managed mode needs an admin key". */
-    /**
-     * Lockdown mode, on firmware built with it: the radio encrypts its stored settings, channels and node list behind a
-     * passphrase. [state] is NEEDS_PROVISION, LOCKED, UNLOCKED, UNLOCK_FAILED or DISABLED. Null until the radio reports
-     * one, which means this firmware has no lockdown mode.
-     */
     // ---- The radio's own screen, mirrored (firmware 2.8.3 and later) ----
 
     private val mirror = ScreenMirrorDecoder()
@@ -606,9 +611,14 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         loraConfig = lora
     }
 
+    /**
+     * Lockdown mode, on firmware built with it: the radio encrypts its stored settings, channels and node list behind a
+     * passphrase. [state] is NEEDS_PROVISION, LOCKED, UNLOCKED, UNLOCK_FAILED or DISABLED.
+     */
     data class Lockdown(val state: String, val reason: String = "", val bootsRemaining: Int = 0, val validUntilEpoch: Long = 0, val backoffSeconds: Int = 0)
 
     private val _lockdown = MutableStateFlow<Lockdown?>(null)
+    /** Null until the radio reports it; firmware without lockdown mode never does. */
     val lockdown: StateFlow<Lockdown?> = _lockdown
 
     /**
@@ -636,6 +646,7 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     }
 
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Messages that the radio wants the person to see, such as "managed mode needs an admin key". */
     val notices: Flow<String> = _notices.asSharedFlow()
     /** Pause between admin messages to another node, so a burst of requests doesn't crowd the mesh. */
     var remoteGapMs = 1500L
@@ -680,7 +691,7 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
                 s == MtSection.UI -> MtSection.uiOf(bytes).let { admin(AdminMessage(store_ui_config = it), to); next = next.copy(deviceUi = it) }
                 s == MtSection.OWNER -> {
                     val u = MtSection.ownerOf(bytes)
-                    admin(AdminMessage(set_owner = u.copy(long_name = u.long_name.take(39), short_name = u.short_name.take(4))), to)
+                    admin(AdminMessage(set_owner = u.copy(long_name = fitBytes(u.long_name, 39), short_name = fitBytes(u.short_name, 4))), to)
                     next = next.copy(owner = u)
                     if (local) ownUser = u
                 }
@@ -691,7 +702,7 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             if (!local) delay(remoteGapMs)
         }
         if (inTx) admin(AdminMessage(commit_edit_settings = true))
-        if (local) { _settings.value = next; if (MtSection.MQTT in changes) refreshMqttProxy() } else _remote.value = _remote.value + (target!! to next)
+        if (local) { _settings.value = next; if (MtSection.MQTT in changes) refreshMqttProxy() } else _remote.update { it + (target!! to next) }
     }
 
     /** Writes one channel slot's settings (name, key, uplink/downlink, position precision, mute) to [target]. */
@@ -704,12 +715,11 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         admin(AdminMessage(set_channel = ch), to)
         if (target == null) {
             channelSlots[index] = ch
-            _settings.value = _settings.value.copy(channels = _settings.value.channels + (index to ch))
+            _settings.update { it.copy(channels = it.channels + (index to ch)) }
             _channels.value = (_channels.value.filter { it.index != index } + MeshChannel(index, settings.name.ifBlank { if (index == 0) "Primary" else "Channel $index" },
                 protocol, isEncrypted = settings.psk.size > 1)).sortedBy { it.index }
         } else {
-            val cur = _remote.value[target] ?: Settings()
-            _remote.value = _remote.value + (target to cur.copy(channels = cur.channels + (index to ch)))
+            updateRemote(target) { it.copy(channels = it.channels + (index to ch)) }
         }
     }
 
@@ -719,7 +729,8 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         adminTo(AdminMessage(set_fixed_position = Position(latitude_i = (lat * 1e7).toInt(), longitude_i = (lon * 1e7).toInt(), altitude = altitudeM,
             time = (System.currentTimeMillis() / 1000).toInt())), target).getOrThrow()
         markFixed(target, true)
-        if (target == null) touch(myNum, null, null, null) { it.copy(latitude = lat, longitude = lon) }
+        // touch() leaves our own node alone, so store the new spot here (profile exports read it).
+        if (target == null) nodes[myNum]?.let { val n = it.copy(latitude = lat, longitude = lon); nodes[myNum] = n; publishNodes(n) }
     }
 
     /** Forgets the stored spot and turns fixed position off. */
@@ -729,10 +740,11 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     }
 
     private fun markFixed(target: String?, on: Boolean) {
-        val cur = settingsFor(target)
-        val next = cur.copy(position = (cur.position ?: Config.PositionConfig()).copy(fixed_position = on))
-        if (target == null) _settings.value = next else _remote.value = _remote.value + (target to next)
+        val mark = { cur: Settings -> cur.copy(position = (cur.position ?: Config.PositionConfig()).copy(fixed_position = on)) }
+        if (target == null) _settings.update(mark) else updateRemote(target, mark)
     }
+
+    private fun updateRemote(target: String, change: (Settings) -> Settings) = _remote.update { it + (target to change(it[target] ?: Settings())) }
 
     /** Sets the clock of [target] (null = this radio) to this device's time. */
     suspend fun syncClock(target: String? = null): Result<Unit> =
@@ -761,11 +773,11 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         if (target != null) {
             val to = numOf(target)
             admin(AdminMessage(set_config = c), to)
-            _remote.value = _remote.value + (target to merge(_remote.value[target] ?: Settings(), c))
+            updateRemote(target) { merge(it, c) }
             return@runCatching
         }
         admin(AdminMessage(begin_edit_settings = true)); admin(AdminMessage(set_config = c)); admin(AdminMessage(commit_edit_settings = true))
-        _settings.value = merge(_settings.value, c)
+        _settings.update { merge(it, c) }
         c.lora?.let { loraConfig = it }
     }
 
@@ -775,10 +787,8 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         configs.forEach { admin(AdminMessage(set_config = it)) }
         modules.forEach { admin(AdminMessage(set_module_config = it)) }
         admin(AdminMessage(commit_edit_settings = true))
-        var cur = _settings.value
-        configs.forEach { c -> cur = merge(cur, c); c.lora?.let { loraConfig = it } }
-        modules.forEach { m -> cur = mergeModule(cur, m) }
-        _settings.value = cur
+        configs.forEach { c -> _settings.update { merge(it, c) }; c.lora?.let { loraConfig = it } }
+        modules.forEach { m -> _settings.update { mergeModule(it, m) } }
         if (modules.any { it.mqtt != null }) refreshMqttProxy()
     }
 
@@ -786,16 +796,18 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     suspend fun setModule(m: org.meshtastic.proto.ModuleConfig, target: String? = null): Result<Unit> = runCatching {
         if (target != null) {
             admin(AdminMessage(set_module_config = m), numOf(target))
-            _remote.value = _remote.value + (target to mergeModule(_remote.value[target] ?: Settings(), m))
+            updateRemote(target) { mergeModule(it, m) }
             return@runCatching
         }
         admin(AdminMessage(begin_edit_settings = true)); admin(AdminMessage(set_module_config = m)); admin(AdminMessage(commit_edit_settings = true))
-        _settings.value = mergeModule(_settings.value, m)
+        _settings.update { mergeModule(it, m) }
         if (m.mqtt != null) refreshMqttProxy()
     }
 
-    /** Favourite / ignore on the radio itself, so it also affects what the radio shows and relays to you. */
-    /** [target] is another node to change over the mesh (remote admin), or null for this radio. */
+    /**
+     * Favourite / ignore on the radio itself, so it also affects what the radio shows and relays to you.
+     * [target] is another node to change over the mesh (remote admin), or null for this radio.
+     */
     suspend fun setFavoriteOnRadio(nodeId: String, favorite: Boolean, target: String? = null): Result<Unit> {
         val n = numOf(nodeId)
         return adminTo(if (favorite) AdminMessage(set_favorite_node = n) else AdminMessage(remove_favorite_node = n), target)
@@ -825,8 +837,8 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     suspend fun setRingtone(rtttl: String, target: String? = null): Result<Unit> = runCatching {
         require(rtttl.length <= 230) { "The radio stores tunes up to 230 characters" }
         adminTo(AdminMessage(set_ringtone_message = rtttl), target).getOrThrow()
-        if (target == null) _settings.value = _settings.value.copy(ringtone = rtttl)
-        else _remote.value = _remote.value + (target to (_remote.value[target] ?: Settings()).copy(ringtone = rtttl))
+        if (target == null) _settings.update { it.copy(ringtone = rtttl) }
+        else updateRemote(target) { it.copy(ringtone = rtttl) }
     }
 
     /** Asks the radio to play its current tune once (newer firmware; older radios ignore it). */
@@ -848,10 +860,10 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     /** Erases all settings (keeps nothing but the firmware). [device] = also erase keys and the node database. */
     suspend fun factoryReset(device: Boolean): Result<Unit> = runCatching { admin(if (device) AdminMessage(factory_reset_device = 1) else AdminMessage(factory_reset_config = 1)) }
     suspend fun setCannedMessages(messages: String, target: String? = null): Result<Unit> = runCatching {
-        val m = messages.take(200)
+        val m = fitBytes(messages, 200)
         adminTo(AdminMessage(set_canned_message_module_messages = m), target).getOrThrow()
-        if (target == null) _settings.value = _settings.value.copy(cannedText = m)
-        else _remote.value = _remote.value + (target to (_remote.value[target] ?: Settings()).copy(cannedText = m))
+        if (target == null) _settings.update { it.copy(cannedText = m) }
+        else updateRemote(target) { it.copy(cannedText = m) }
     }
 
     private suspend fun admin(msg: AdminMessage, to: Int = myNum) {
@@ -882,7 +894,7 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         _channels.value = _channels.value.filter { it.index != index }
     }
 
-        /** Writes region, preset, hop limit and power. Power 0 means "region maximum". */
+    /** Writes region, preset, hop limit and power. Power 0 means "region maximum". */
     suspend fun applyLoRa(cfg: MeshtasticLoRaConfig): Result<Unit> = runCatching {
         val base = loraConfig ?: Config.LoRaConfig()
         val region = Config.LoRaConfig.RegionCode.fromValue(cfg.region.code) ?: error("Firmware doesn't know region ${cfg.region.label}")
@@ -894,7 +906,11 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
     }
 
     override suspend fun setOwnerName(longName: String, shortName: String): Result<Unit> = runCatching {
-        admin(AdminMessage(set_owner = User(id = _myId.value ?: "", long_name = longName.take(39), short_name = shortName.take(4))))
+        // Start from the radio's own record: a bare one would also switch licensed (ham) mode off.
+        val u = (ownUser ?: User(id = _myId.value ?: "")).copy(long_name = fitBytes(longName, 39), short_name = fitBytes(shortName, 4))
+        admin(AdminMessage(set_owner = u))
+        ownUser = u
+        _settings.update { it.copy(owner = u) }
     }
 
     suspend fun requestMetadata(): Result<Unit> = runCatching { admin(AdminMessage(get_device_metadata_request = true)) }

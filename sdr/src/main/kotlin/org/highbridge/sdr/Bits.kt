@@ -97,7 +97,7 @@ class AfskDecoder(private val onFrame: (ByteArray) -> Unit) {
 class SameDecoder(private val onAlert: (SameAlert) -> Unit) {
     private val mark = Tone(2083.3333, Receiver.AUDIO, 92, 2304); private val space = Tone(1562.5, Receiver.AUDIO, 92, 2304)
     private val clock = BitClock(Receiver.AUDIO / 520.8333, 0.15)
-    private var shift = 0; private var synced = false; private var nbits = 0; private var quiet = 0
+    private var shift = 0; private var synced = false; private var nbits = 0
     private val text = StringBuilder()
     private val copies = mutableListOf<String>()
     private var sinceCopy = 0; private var reported = false
