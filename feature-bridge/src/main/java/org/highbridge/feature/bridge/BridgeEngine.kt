@@ -160,6 +160,10 @@ class DeduplicationCache(
         return false
     }
 
+    /** For a message that couldn't be sent: when the person sends it again, it isn't a loop. */
+    @Synchronized
+    fun forget(fingerprint: String) { map.remove(fingerprint) }
+
     companion object {
         private val TAG_CHAIN = Regex("^(?:\\[(?:MT|MC|RNS):([^\\]]{1,40})]\\s*)+")
         private val ONE_TAG = Regex("\\[(?:MT|MC|RNS):([^\\]]{1,40})]")
@@ -283,7 +287,8 @@ class MeshBridgeEngine(
                 is MeshPayload.Text -> {
                     val (origin, body) = DeduplicationCache.parse(payload.body, packet.fromShortName)
                     if (body.isEmpty()) continue
-                    if (dedup.isDuplicateOrRecord(DeduplicationCache.fingerprint(origin, body, pairKey))) {
+                    val print = DeduplicationCache.fingerprint(origin, body, pairKey)
+                    if (dedup.isDuplicateOrRecord(print)) {
                         _stats.update { it.copy(loopsBlocked = it.loopsBlocked + 1) }; continue
                     }
                     val alreadyTagged = DeduplicationCache.hasTag(payload.body)
@@ -292,15 +297,20 @@ class MeshBridgeEngine(
                         rule.prefixSenderTag -> "[${source.protocol.shortTag}:${packet.fromShortName}] $body"
                         else -> body
                     }
-                    record(targetProto, target.sendText(targetChannel, truncateUtf8(outText, target.maxPayloadBytes)), "${source.protocol.shortTag} → ${targetProto.shortTag}")
+                    val sent = target.sendText(targetChannel, truncateUtf8(outText, target.maxPayloadBytes))
+                    if (sent.isFailure) dedup.forget(print)
+                    record(targetProto, sent, "${source.protocol.shortTag} → ${targetProto.shortTag}")
                 }
                 is MeshPayload.Binary -> {
                     if (!rule.forwardMedia) continue
                     if (payload.data.size > target.maxPayloadBytes) { _stats.update { it.copy(failedCount = it.failedCount + 1, lastEvent = "Media too large for ${targetProto.shortTag}") }; continue }
-                    if (dedup.isDuplicateOrRecord(DeduplicationCache.fingerprintBytes(payload.portId, payload.data, pairKey))) {
+                    val print = DeduplicationCache.fingerprintBytes(payload.portId, payload.data, pairKey)
+                    if (dedup.isDuplicateOrRecord(print)) {
                         _stats.update { it.copy(loopsBlocked = it.loopsBlocked + 1) }; continue
                     }
-                    record(targetProto, target.sendBinary(targetChannel, payload.portId, payload.data), "Media → ${targetProto.shortTag}")
+                    val sent = target.sendBinary(targetChannel, payload.portId, payload.data)
+                    if (sent.isFailure) dedup.forget(print)
+                    record(targetProto, sent, "Media → ${targetProto.shortTag}")
                 }
             }
         }
@@ -309,7 +319,7 @@ class MeshBridgeEngine(
     // ------------------------------------------------------------------ private-message relay
 
     private val relayed: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
-    private val introduced: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    private val introduced: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
     private val recentBySender = HashMap<String, ArrayDeque<Long>>()
     /** Monotonic clock for rate limits (replaceable in tests). */
     var nowMs: () -> Long = { System.nanoTime() / 1_000_000 }
@@ -330,6 +340,8 @@ class MeshBridgeEngine(
         val key = "${source.protocol}:$from"
         val now = nowMs()
         val tooMany = synchronized(recentBySender) {
+            // Forget senders whose window has passed, so a long-running bridge doesn't collect everyone it ever heard.
+            if (recentBySender.size > 500) recentBySender.values.removeAll { it.isEmpty() || now - it.last() > RELAY_WINDOW_MS }
             val q = recentBySender.getOrPut(key) { ArrayDeque() }
             while (q.isNotEmpty() && now - q.first() > RELAY_WINDOW_MS) q.removeFirst()
             if (q.size >= RELAY_LIMIT) true else { q.addLast(now); false }
@@ -355,7 +367,9 @@ class MeshBridgeEngine(
         record(targetProto, r, "Private message ${source.protocol.shortTag} → ${targetProto.shortTag}")
         if (r.isFailure) { reply("Relay: couldn't send to ${req.name}: ${r.exceptionOrNull()?.message ?: "no answer"}"); return }
         // The first time someone gets a relayed message, tell them how to answer.
-        if (introduced.add("$targetProto:${node.id}")) target.sendText(0, truncateUtf8("Sent through a bridge. To answer, start with ${RelayRequest.mention(senderName)}", target.maxPayloadBytes), node.id)
+        val first = introduced.add("$targetProto:${node.id}")
+        synchronized(introduced) { while (introduced.size > 1000) introduced.remove(introduced.first()) }
+        if (first) target.sendText(0, truncateUtf8("Sent through a bridge. To answer, start with ${RelayRequest.mention(senderName)}", target.maxPayloadBytes), node.id)
     }
 
     private fun record(target: ProtocolType, result: Result<String>, event: String) {

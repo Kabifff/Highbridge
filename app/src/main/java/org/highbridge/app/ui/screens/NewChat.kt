@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -302,13 +301,12 @@ fun SearchScreen() {
 /** Every message as a CSV file, shared through Android's share sheet (for records, spreadsheets or other apps). */
 suspend fun exportMessagesCsv(ctx: android.content.Context) {
     val all = HighbridgeApp.instance.db.dao().recentMessages(100_000).filter { !it.emoji }.sortedBy { it.timeMs }
-    fun q(v: String) = "\"" + v.replace("\"", "\"\"") + "\""
     val csv = buildString {
         append("time_utc,network,conversation,from_id,from_name,direction,status,snr,text\n")
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
         all.forEach { m ->
             append(listOf(fmt.format(java.util.Date(m.timeMs)), m.protocol, m.conversation, m.fromId, m.fromName,
-                if (m.outgoing) "sent" else "received", m.status.toString(), m.snr?.toString() ?: "", m.text).joinToString(",") { q(it) }).append('\n')
+                if (m.outgoing) "sent" else "received", m.status.toString(), m.snr?.toString() ?: "", m.text).joinToString(",") { org.highbridge.app.pro.csvCell(it) }).append('\n')
         }
     }
     val f = java.io.File(ctx.cacheDir, "exports").apply { mkdirs() }.let { java.io.File(it, "highbridge-messages.csv") }

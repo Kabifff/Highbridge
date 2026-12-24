@@ -185,7 +185,7 @@ object WardriveRules {
 
     private fun quote(s: String?) = when {
         s == null -> ""
-        s.any { it == ',' || it == '"' || it == '\n' } -> "\"" + s.replace("\"", "\"\"") + "\""
+        s.any { it == ',' || it == '"' || it == '\n' } || s.firstOrNull()?.let { it in "=+-@" } == true -> csvCell(s)
         else -> s
     }
 

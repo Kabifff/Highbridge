@@ -46,9 +46,12 @@ class MqttProxy(
         job = scope.launch(Dispatchers.IO) {
             var backoff = 5_000L
             while (isActive && gen == generation.get()) {
+                val began = System.nanoTime()
                 runCatching { session(c, gen) }.onFailure {
                     if (gen == generation.get()) { _status.value = "Disconnected: ${it.message}"; log("MQTT: ${it.message}") }
                 }
+                // A session that held for a while was fine, so the next outage starts with a short wait again.
+                if (System.nanoTime() - began > 180_000_000_000L) backoff = 5_000L
                 delay(backoff); backoff = minOf(backoff * 2, 120_000L)
             }
         }
@@ -100,9 +103,9 @@ class MqttProxy(
             // Everything up to the broker's OK uses this session's own socket; it's only shared
             // (for publish and ping) once the login worked and the session is still current.
             val sock = if (c.tls) tlsSocket(c.host, c.port)
-                else Socket().apply { connect(InetSocketAddress(c.host, c.port), 10_000) }
+                else Socket().also { s = it }.apply { connect(InetSocketAddress(c.host, c.port), 10_000) }
             s = sock
-            sock.soTimeout = 0
+            sock.soTimeout = 15_000
             val o = sock.getOutputStream()
             val input = DataInputStream(sock.getInputStream())
             // CONNECT: protocol "MQTT" level 4, clean session, username/password if set, keep-alive 60 s.
@@ -123,6 +126,8 @@ class MqttProxy(
                 if (gen != generation.get()) return // stopped while connecting
                 socket = sock; out = o
             }
+            // The broker answers every ping (sent each 45 s), so a longer silence means the connection is dead.
+            sock.soTimeout = 100_000
             _status.value = "Connected to ${c.host}"
             log("MQTT proxy connected to ${c.host}, ${c.topics.size} topics")
             ping = scope.launch(Dispatchers.IO) {
@@ -130,12 +135,13 @@ class MqttProxy(
             }
             while (true) {
                 val (t, p) = read(input)
-                if (t shr 4 == 3) { // PUBLISH
+                if (t shr 4 == 3 && p.size >= 2) { // PUBLISH
                     val tl = ((p[0].toInt() and 0xFF) shl 8) or (p[1].toInt() and 0xFF)
+                    if (2 + tl > p.size) continue
                     val topic = String(p, 2, tl)
                     var i = 2 + tl
                     if ((t shr 1) and 3 > 0) i += 2 // packet id for QoS 1/2 (we subscribe at 0, but be safe)
-                    toRadio(topic, p.copyOfRange(i, p.size), t and 1 == 1)
+                    if (i <= p.size) toRadio(topic, p.copyOfRange(i, p.size), t and 1 == 1)
                 }
             }
         } finally {
@@ -149,6 +155,7 @@ class MqttProxy(
         val type = input.readUnsignedByte()
         var mult = 1; var len = 0
         while (true) { val b = input.readUnsignedByte(); len += (b and 0x7F) * mult; if (b and 0x80 == 0) break; mult *= 128; check(mult < 128 * 128 * 128 * 128) }
+        check(len <= MAX_PACKET) { "The broker sent a message of $len bytes, which is too large" }
         val p = ByteArray(len); input.readFully(p)
         return type to p
     }
@@ -158,6 +165,8 @@ class MqttProxy(
         const val DEFAULT_HOST = "mqtt.meshtastic.org"
         const val DEFAULT_USER = "meshdev"
         const val DEFAULT_PASS = "large4cats"
+        /** Mesh messages are a few hundred bytes; the length is the broker's word, so don't allocate just anything. */
+        private const val MAX_PACKET = 1 shl 20
 
         fun utf8(s: String): ByteArray { val b = s.toByteArray(); return byteArrayOf((b.size shr 8).toByte(), b.size.toByte()) + b }
         fun packet(header: Int, body: ByteArray): ByteArray {

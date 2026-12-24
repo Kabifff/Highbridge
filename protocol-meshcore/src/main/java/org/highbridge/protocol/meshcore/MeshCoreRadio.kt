@@ -24,7 +24,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.highbridge.core.protocol.ConnectionState
 import org.highbridge.core.protocol.EncryptedChannel
@@ -47,20 +46,27 @@ class MeshCoreLink(private val stream: StreamLink, private val isSerial: Boolean
     val name get() = stream.name
     /** How the radio is attached: "USB", "Wi-Fi" or "Bluetooth". */
     val transport: String get() = when {
+        stream is org.highbridge.core.protocol.link.TcpStreamLink -> "Wi-Fi" // uses the USB framing too, so ask first
         isSerial -> "USB"
-        stream is org.highbridge.core.protocol.link.TcpStreamLink -> "Wi-Fi"
         else -> "Bluetooth"
     }
     val connected get() = stream.isOpen
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _frames = MutableSharedFlow<ByteArray>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.SUSPEND)
     val frames = _frames.asSharedFlow()
-    private val deframer = MC.SerialDeframer { f -> scope.launch { _frames.emit(f) } }
+    /** Whole frames found in the bytes just read, waiting to be passed on in the order they came. */
+    private val ready = ArrayList<ByteArray>()
+    private val deframer = MC.SerialDeframer { ready.add(it) }
 
     suspend fun open() {
         if (!stream.isOpen.value) stream.open().getOrThrow()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            stream.incoming.collect { chunk -> if (isSerial) chunk.forEach { deframer.feed(it) } else _frames.emit(chunk) }
+            stream.incoming.collect { chunk ->
+                if (!isSerial) { _frames.emit(chunk); return@collect }
+                chunk.forEach { deframer.feed(it) }
+                ready.forEach { _frames.emit(it) }
+                ready.clear()
+            }
         }
     }
     suspend fun send(frame: ByteArray) { stream.write(if (isSerial) MC.serialFrame(frame) else frame).getOrThrow() }
@@ -168,14 +174,15 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         refreshChannels()
         syncMessages()
         _state.value = ConnectionState.Connected(link.name, _myId.value ?: "?")
-        scope.launch { while (isActive) { delay(batteryPollMs); runCatching { command(MC.battery()) } } }
+        val battery = scope.launch { while (isActive) { delay(batteryPollMs); runCatching { command(MC.battery()) } } }
         scope.launch {
             link.connected.first { !it }
+            battery.cancel()
             _state.value = ConnectionState.Error("${link.name} disconnected")
             link.close()
         }
         Unit
-    }.onFailure { _state.value = ConnectionState.Error(it.message ?: "Connection failed"); link.close() }
+    }.onFailure { _state.value = ConnectionState.Error(it.message ?: "Connection failed"); link.close(); scope.cancel() }
 
     override suspend fun disconnect() { scope.cancel(); link.close(); _state.value = ConnectionState.Disconnected }
 
@@ -185,7 +192,8 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         pending = (frame[0].toInt() and 0xFF) to d
         try {
             link.send(frame)
-            withTimeout(timeoutMs) { d.await() }
+            // Not withTimeout: its exception counts as a cancellation, which would quietly stop the caller.
+            withTimeoutOrNull(timeoutMs) { d.await() } ?: error("The radio didn't answer in time")
         } finally { pending = null }
     }
 
@@ -205,7 +213,7 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
             MC.RESP_CONTACTS_START -> contactBuffer = mutableMapOf()
             MC.RESP_CONTACT, MC.PUSH_NEW_ADVERT -> MC.parseContact(f)?.let { c ->
                 if (code == MC.RESP_CONTACT) contactBuffer[c.prefixHex] = c else {
-                    noteAdvert(c.prefixHex, c); _contacts.value = _contacts.value + (c.prefixHex to c); publishNodes()
+                    noteAdvert(c.prefixHex, c); _contacts.update { it + (c.prefixHex to c) }; publishNodes()
                     _events.emit(RadioEvent.Notice(protocol, NoticeKind.NEW_CONTACT, c.name, c.prefixHex))
                 }
             }
@@ -444,6 +452,11 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
         val flood = first.size > 1 && first[1].toInt() != 0
         val tries = if (autoRetry) (if (flood) floodAttempts else directAttempts).coerceIn(1, 10) else 1
         synchronized(pendingRetries) { pendingRetries += id }
+        // Off the waiting list before saying so, or a "stop" tapped at that moment is accepted with nothing left to stop.
+        suspend fun gaveUp(why: String) {
+            synchronized(pendingRetries) { pendingRetries -= id }
+            _events.emit(RadioEvent.Ack(protocol, id, false, why))
+        }
         try {
             for (n in 1 until tries) {
                 if (waitDelivered(id, waitFor(last))) return
@@ -454,8 +467,8 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
                 expectAck(r, id); last = r
                 airtime(text.toByteArray().size + 16)
             }
-            if (isStopped(id)) { if (id !in delivered) _events.emit(RadioEvent.Ack(protocol, id, false, "Stopped trying")); return }
-            if (!waitDelivered(id, waitFor(last))) _events.emit(RadioEvent.Ack(protocol, id, false, if (tries > 1) "No delivery receipt after $tries tries" else "No delivery receipt"))
+            if (isStopped(id)) { if (id !in delivered) gaveUp("Stopped trying"); return }
+            if (!waitDelivered(id, waitFor(last))) gaveUp(if (tries > 1) "No delivery receipt after $tries tries" else "No delivery receipt")
             if (resetPathOnLastTry && !flood && tries > 1) runCatching { refreshContacts() }
         } finally {
             synchronized(pendingRetries) { pendingRetries -= id }

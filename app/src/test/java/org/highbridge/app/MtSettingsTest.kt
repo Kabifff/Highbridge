@@ -2,15 +2,11 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.app
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okio.ByteString.Companion.toByteString
@@ -55,7 +51,6 @@ import org.meshtastic.proto.MeshPacket as MtPacket
  */
 class FakeMeshtastic : MeshtasticLink {
     override val name = "Fake"
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _frames = MutableSharedFlow<ByteArray>(extraBufferCapacity = 256)
     override val frames: SharedFlow<ByteArray> = _frames
     override val logs: SharedFlow<String> = MutableSharedFlow()

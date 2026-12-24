@@ -5,7 +5,6 @@ package org.highbridge.app.ui.screens
 import org.highbridge.app.ui.tr
 
 import org.highbridge.app.ui.toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +19,6 @@ import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -49,7 +46,6 @@ import org.highbridge.app.LocalNav
 import org.highbridge.app.pro.MicronParser
 import org.highbridge.app.ui.HbCard
 import org.highbridge.app.ui.HbHeader
-import org.highbridge.app.ui.SectionLabel
 import org.highbridge.protocol.meshcore.MC
 
 /** Reads NomadNet pages (Micron markup) from Reticulum nodes heard on the network. */

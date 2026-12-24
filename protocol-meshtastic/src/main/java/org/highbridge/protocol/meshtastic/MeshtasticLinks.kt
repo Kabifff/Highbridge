@@ -5,18 +5,14 @@ package org.highbridge.protocol.meshtastic
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.highbridge.core.protocol.link.StreamLink
 import java.io.ByteArrayOutputStream
-import java.util.UUID
 
 /** Moves whole ToRadio / FromRadio protobufs to and from a Meshtastic radio. */
 interface MeshtasticLink {
@@ -41,11 +37,19 @@ class MeshtasticSerialLink(private val stream: StreamLink) : MeshtasticLink {
     private val _logs = MutableSharedFlow<String>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val logs: SharedFlow<String> = _logs
     override val connected get() = stream.isOpen
-    private val deframer = StreamDeframer({ scope.launch { _frames.emit(it) } }, { _logs.tryEmit(it) })
+    /** Whole frames found in the bytes just read, waiting to be passed on in the order they came. */
+    private val ready = ArrayList<ByteArray>()
+    private val deframer = StreamDeframer({ ready.add(it) }, { _logs.tryEmit(it) })
 
     override suspend fun open() {
         if (!stream.isOpen.value) stream.open().getOrThrow()
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { stream.incoming.collect { chunk -> chunk.forEach { deframer.feed(it) } } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            stream.incoming.collect { chunk ->
+                chunk.forEach { deframer.feed(it) }
+                ready.forEach { _frames.emit(it) }
+                ready.clear()
+            }
+        }
         // Wake a sleeping radio and make it drop any half-received frame.
         stream.write(ByteArray(32) { START2.toByte() })
     }
@@ -75,7 +79,11 @@ class StreamDeframer(private val onFrame: (ByteArray) -> Unit, private val onLog
         val v = b.toInt() and 0xFF
         when (state) {
             0 -> if (v == MeshtasticSerialLink.START1) state = 1 else logChar(v)
-            1 -> state = if (v == MeshtasticSerialLink.START2) 2 else { logChar(MeshtasticSerialLink.START1); logChar(v); 0 }
+            1 -> state = when (v) {
+                MeshtasticSerialLink.START2 -> 2
+                MeshtasticSerialLink.START1 -> 1 // a stray first byte; this one may start the real frame
+                else -> { logChar(v); 0 }
+            }
             2 -> { len = v shl 8; state = 3 }
             3 -> {
                 len = len or v
@@ -95,4 +103,20 @@ class StreamDeframer(private val onFrame: (ByteArray) -> Unit, private val onLog
             v in 0x20..0x7E || v == '\t'.code -> { line.append(v.toChar()); if (line.length > 500) { onLog(line.toString()); line.setLength(0) } }
         }
     }
+}
+
+/**
+ * The start of [s] that fits in [maxBytes] of UTF-8, never ending in half a character. The firmware's limits on names
+ * and descriptions are bytes, and it refuses a message that breaks one.
+ */
+internal fun fitBytes(s: String, maxBytes: Int): String {
+    var used = 0
+    var i = 0
+    while (i < s.length) {
+        val pair = s[i].isHighSurrogate() && i + 1 < s.length && s[i + 1].isLowSurrogate()
+        used += when { pair -> 4; s[i].code < 0x80 -> 1; s[i].code < 0x800 -> 2; else -> 3 }
+        if (used > maxBytes) return s.substring(0, i)
+        i += if (pair) 2 else 1
+    }
+    return s
 }

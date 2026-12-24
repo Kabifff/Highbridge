@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -41,7 +40,6 @@ import org.highbridge.app.HighbridgeApp
 import org.highbridge.app.LocalNav
 import org.highbridge.app.ui.theme.DisplayFont
 import org.highbridge.app.ui.theme.StPaulMeshPalette
-import org.highbridge.core.protocol.MeshtasticRegion
 
 /** The first screen: the High Bridge over the river, the Cathedral dome and the Schmidt tower on the West 7th bluff. */
 @Composable

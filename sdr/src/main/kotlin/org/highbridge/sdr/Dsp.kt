@@ -4,7 +4,6 @@ package org.highbridge.sdr
 
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.max

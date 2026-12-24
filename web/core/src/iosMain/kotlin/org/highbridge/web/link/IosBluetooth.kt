@@ -174,10 +174,12 @@ class IosBleRadio internal constructor(private val peripheral: CBPeripheral, val
         if (_connected.value) return@onMain
         val d = CompletableDeferred<Unit>().also { connecting = it }
         IosBluetooth.manager.connectPeripheral(peripheral, null)
-        try { withTimeout(20_000) { d.await() } } catch (e: Throwable) { IosBluetooth.manager.cancelPeripheralConnection(peripheral); throw e }
-        val s = CompletableDeferred<Unit>().also { servicesFound = it }
-        peripheral.discoverServices(listOf(CBUUID.UUIDWithString(BleUuids.MT_SERVICE), CBUUID.UUIDWithString(BleUuids.NUS_SERVICE)))
-        withTimeout(15_000) { s.await() }
+        try {
+            withTimeout(20_000) { d.await() }
+            val s = CompletableDeferred<Unit>().also { servicesFound = it }
+            peripheral.discoverServices(listOf(CBUUID.UUIDWithString(BleUuids.MT_SERVICE), CBUUID.UUIDWithString(BleUuids.NUS_SERVICE)))
+            withTimeout(15_000) { s.await() }
+        } catch (e: Throwable) { disconnect(); throw e } // a half-made connection would make the next try skip all this
     }
 
     /** Which firmware this radio runs, from the services it offers. */
@@ -197,7 +199,7 @@ class IosBleRadio internal constructor(private val peripheral: CBPeripheral, val
             val d = characteristicsFound.getOrPut(serviceUuid.lowercase()) {
                 CompletableDeferred<Unit>().also { peripheral.discoverCharacteristics(null, svc) }
             }
-            withTimeout(15_000) { d.await() }
+            try { withTimeout(15_000) { d.await() } } catch (e: Throwable) { characteristicsFound.remove(serviceUuid.lowercase()); throw e } // so the next try asks again
             find() ?: error("Missing characteristic $uuid")
         }
     }

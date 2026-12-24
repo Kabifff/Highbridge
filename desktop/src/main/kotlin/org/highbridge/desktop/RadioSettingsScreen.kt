@@ -12,12 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import org.highbridge.core.protocol.MeshCorePresets
 import org.highbridge.core.protocol.ProtocolType
 import org.highbridge.protocol.meshcore.MeshCoreRadio
 import org.highbridge.protocol.meshtastic.MeshtasticRadio

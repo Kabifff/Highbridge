@@ -86,7 +86,6 @@ import org.highbridge.protocol.reticulum.RNodeParams
 import org.highbridge.protocol.reticulum.ReticulumRadio
 import org.highbridge.protocol.reticulum.RnsEngine
 import java.io.File
-import java.util.Base64
 
 /** Owns every connected radio, stores what they hear, and sends on the user's behalf. */
 class RadioManager(private val ctx: Context, private val dao: MeshDao, private val prefs: Prefs) {
@@ -101,6 +100,10 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     private val jobs = java.util.concurrent.ConcurrentHashMap<ProtocolType, List<Job>>()
     private val usbLinks = java.util.concurrent.ConcurrentHashMap<ProtocolType, UsbSerialLink>()
     private val reconnectLock = kotlinx.coroutines.sync.Mutex()
+    /** One connection attempt at a time per network, so a tap and an automatic reconnect can't both attach a radio. */
+    private val linkLocks = ProtocolType.entries.associateWith { kotlinx.coroutines.sync.Mutex() }
+    /** Working out what's on a USB port opens it, so only one connection may use USB at a time. Taken before [linkLocks]. */
+    private val usbLock = kotlinx.coroutines.sync.Mutex()
     private val reconnectJobs = java.util.concurrent.ConcurrentHashMap<ProtocolType, Job>()
 
     private val _log = MutableSharedFlow<Pair<ProtocolType, String>>(replay = 200, extraBufferCapacity = 500)
@@ -231,9 +234,17 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
 
     // ------------------------------------------------------------------ connecting
 
+    /** [onlyIfIdle] (automatic reconnects) leaves a radio that's already connected alone; the same goes for the others below. */
     @SuppressLint("MissingPermission")
-    suspend fun connectBle(device: BluetoothDevice, protocol: ProtocolType): Result<Unit> {
-        disconnect(protocol)
+    suspend fun connectBle(device: BluetoothDevice, protocol: ProtocolType, onlyIfIdle: Boolean = false): Result<Unit> {
+        if (!onlyIfIdle) stopReconnecting(protocol)
+        linkLocks.getValue(protocol).withLock { return attachBle(device, protocol, onlyIfIdle) }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun attachBle(device: BluetoothDevice, protocol: ProtocolType, onlyIfIdle: Boolean): Result<Unit> {
+        if (onlyIfIdle && radio(protocol) != null) return Result.success(Unit)
+        drop(protocol)
         val radio: MeshRadio = runCatching { when (protocol) {
             ProtocolType.MESHTASTIC -> MeshtasticRadio(MeshtasticBleLink(ctx, device))
             ProtocolType.MESHCORE -> MeshCoreRadio(MeshCoreLink(BleNusStream(ctx, device), isSerial = false))
@@ -244,10 +255,17 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     /** Opens a USB radio, works out which firmware it runs, and connects with the right protocol. */
-    suspend fun connectUsb(driver: UsbSerialDriver): Result<ProtocolType> = runCatching {
+    suspend fun connectUsb(driver: UsbSerialDriver, onlyIfIdle: ProtocolType? = null): Result<ProtocolType> = runCatching { usbLock.withLock {
+        if (onlyIfIdle != null && radio(onlyIfIdle) != null) return Result.success(onlyIfIdle)
         val usb = ctx.getSystemService(UsbManager::class.java)
         val kind = UsbProbe.detect(usb, driver) ?: error("No Meshtastic, MeshCore or RNode firmware answered on ${UsbDevices.describe(driver.device)}")
-        disconnect(kind)
+        if (onlyIfIdle == null) stopReconnecting(kind)
+        linkLocks.getValue(kind).withLock { attachUsb(usb, driver, kind) }
+        kind
+    } }
+
+    private suspend fun attachUsb(usb: UsbManager, driver: UsbSerialDriver, kind: ProtocolType) {
+        drop(kind)
         val link = UsbSerialLink(usb, driver)
         val radio: MeshRadio = when (kind) {
             ProtocolType.MESHTASTIC -> MeshtasticRadio(MeshtasticSerialLink(link))
@@ -255,10 +273,9 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             ProtocolType.RETICULUM -> reticulumRadio(link)
             ProtocolType.APRS -> error("APRS TNCs are connected with Connect as APRS TNC")
         }
-        usbLinks[kind] = link
         attach(radio).getOrThrow()
+        usbLinks[kind] = link
         prefs.rememberDevice("USB|${kind.name}|%04x:%04x".format(driver.device.vendorId, driver.device.productId))
-        kind
     }
 
     // ------------------------------------------------------------------ APRS
@@ -267,7 +284,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         prefs.aprsCall.value.trim().uppercase(), prefs.aprsSymbol.value, prefs.aprsComment.value,
         prefs.aprsPath.value.split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() },
         prefs.aprsIs.value, prefs.aprsIsHost.value, prefs.aprsRadiusKm.value, { myLocation.value },
-        { if (prefs.aprsGateway.value) aprsGateway.calls() else emptySet() })
+        { if (prefs.aprsGateway.value) aprsGateway.calls() else emptySet() }, org.highbridge.app.BuildConfig.VERSION_NAME)
 
     private fun aprsRadio(link: StreamLink?, name: String?): org.highbridge.app.aprs.AprsRadio {
         require(org.highbridge.app.aprs.AprsFormat.isCallsign(prefs.aprsCall.value.trim())) { "Set your amateur radio call sign in APRS settings first" }
@@ -275,33 +292,45 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     /** APRS over the internet only (APRS-IS): see and message stations without a TNC. */
-    suspend fun connectAprsInternet(): Result<Unit> = runCatching {
-        disconnect(ProtocolType.APRS)
-        prefs.setAprsIs(true)
-        attach(aprsRadio(null, null)).getOrThrow()
-        prefs.rememberDevice("IS|APRS|-")
+    suspend fun connectAprsInternet(onlyIfIdle: Boolean = false): Result<Unit> = runCatching {
+        if (!onlyIfIdle) stopReconnecting(ProtocolType.APRS)
+        linkLocks.getValue(ProtocolType.APRS).withLock {
+            if (onlyIfIdle && aprs != null) return Result.success(Unit)
+            drop(ProtocolType.APRS)
+            prefs.setAprsIs(true)
+            attach(aprsRadio(null, null)).getOrThrow()
+            prefs.rememberDevice("IS|APRS|-")
+        }
     }
 
     /** A KISS TNC paired over classic Bluetooth (serial port profile). */
     @SuppressLint("MissingPermission")
-    suspend fun connectAprsSpp(device: BluetoothDevice): Result<Unit> = runCatching {
-        disconnect(ProtocolType.APRS)
-        attach(aprsRadio(org.highbridge.core.protocol.link.BluetoothSppStream(device), device.name ?: device.address)).getOrThrow()
-        prefs.rememberDevice("SPP|APRS|${device.address}")
+    suspend fun connectAprsSpp(device: BluetoothDevice, onlyIfIdle: Boolean = false): Result<Unit> = runCatching {
+        if (!onlyIfIdle) stopReconnecting(ProtocolType.APRS)
+        linkLocks.getValue(ProtocolType.APRS).withLock {
+            if (onlyIfIdle && aprs != null) return Result.success(Unit)
+            drop(ProtocolType.APRS)
+            attach(aprsRadio(org.highbridge.core.protocol.link.BluetoothSppStream(device), device.name ?: device.address)).getOrThrow()
+            prefs.rememberDevice("SPP|APRS|${device.address}")
+        }
     }
 
     /** A KISS TNC on USB (NinoTNC, Mobilinkd, a LoRa APRS iGate) at [baud]. */
-    suspend fun connectAprsUsb(driver: UsbSerialDriver, baud: Int): Result<Unit> = runCatching {
-        disconnect(ProtocolType.APRS)
-        val link = UsbSerialLink(ctx.getSystemService(UsbManager::class.java), driver, baud)
-        attach(aprsRadio(link, UsbDevices.describe(driver.device))).getOrThrow()
-        usbLinks[ProtocolType.APRS] = link
-        prefs.rememberDevice("USBK|APRS|%04x:%04x:%d".format(driver.device.vendorId, driver.device.productId, baud))
+    suspend fun connectAprsUsb(driver: UsbSerialDriver, baud: Int, onlyIfIdle: Boolean = false): Result<Unit> = runCatching {
+        if (!onlyIfIdle) stopReconnecting(ProtocolType.APRS)
+        usbLock.withLock { linkLocks.getValue(ProtocolType.APRS).withLock {
+            if (onlyIfIdle && aprs != null) return Result.success(Unit)
+            drop(ProtocolType.APRS)
+            val link = UsbSerialLink(ctx.getSystemService(UsbManager::class.java), driver, baud)
+            attach(aprsRadio(link, UsbDevices.describe(driver.device))).getOrThrow()
+            usbLinks[ProtocolType.APRS] = link
+            prefs.rememberDevice("USBK|APRS|%04x:%04x:%d".format(driver.device.vendorId, driver.device.productId, baud))
+        } }
     }
 
     /** Reticulum without a radio: Wi-Fi (AutoInterface) and any TCP hosts from settings. */
-    suspend fun startReticulumNetworkOnly(): Result<Unit> {
-        disconnect(ProtocolType.RETICULUM)
+    suspend fun startReticulumNetworkOnly(): Result<Unit> = linkLocks.getValue(ProtocolType.RETICULUM).withLock {
+        drop(ProtocolType.RETICULUM)
         return attach(runCatching { reticulumRadio(null) }.getOrElse { return Result.failure(it) })
     }
 
@@ -331,31 +360,39 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         return RNodeParams((centerMHz * 1_000_000).toLong(), 125_000, minOf(17, r.powerLimitDbm), 8, 5)
     }
 
-    /** A radio on your Wi-Fi network (Meshtastic port 4403, MeshCore Wi-Fi companion port 5000). */
     /** A Meshtastic radio or meshtasticd over its WebSocket API (firmware 2.8.3 and later), ws://… or wss://…. */
-    suspend fun connectWebSocket(url: String): Result<Unit> = runCatching {
-        org.highbridge.protocol.meshtastic.MeshtasticWebSocketLink.parse(url)
-        disconnect(ProtocolType.MESHTASTIC)
-        attach(MeshtasticRadio(org.highbridge.protocol.meshtastic.MeshtasticWebSocketLink(url.trim()))).getOrThrow()
-        prefs.rememberDevice("WS|MESHTASTIC|${url.trim()}")
+    suspend fun connectWebSocket(url: String, onlyIfIdle: Boolean = false): Result<Unit> = runCatching {
+        if (!onlyIfIdle) stopReconnecting(ProtocolType.MESHTASTIC)
+        linkLocks.getValue(ProtocolType.MESHTASTIC).withLock {
+            if (onlyIfIdle && meshtastic != null) return Result.success(Unit)
+            org.highbridge.protocol.meshtastic.MeshtasticWebSocketLink.parse(url)
+            drop(ProtocolType.MESHTASTIC)
+            attach(MeshtasticRadio(org.highbridge.protocol.meshtastic.MeshtasticWebSocketLink(url.trim()))).getOrThrow()
+            prefs.rememberDevice("WS|MESHTASTIC|${url.trim()}")
+        }
     }
 
-    suspend fun connectTcp(host: String, protocol: ProtocolType): Result<Unit> = runCatching {
+    /** A radio on your Wi-Fi network (Meshtastic port 4403, MeshCore Wi-Fi companion port 5000). */
+    suspend fun connectTcp(host: String, protocol: ProtocolType, onlyIfIdle: Boolean = false): Result<Unit> = runCatching {
         require(protocol != ProtocolType.RETICULUM) { "For Reticulum over the network, add a TCP host in Settings" }
-        if (protocol == ProtocolType.MESHTASTIC && org.highbridge.protocol.meshtastic.MeshtasticWebSocketLink.isWebSocketAddress(host)) return connectWebSocket(host)
+        if (protocol == ProtocolType.MESHTASTIC && org.highbridge.protocol.meshtastic.MeshtasticWebSocketLink.isWebSocketAddress(host)) return connectWebSocket(host, onlyIfIdle)
         val (h, p) = host.trim().let { if (':' in it) it.substringBeforeLast(':') to (it.substringAfterLast(':').toIntOrNull()?.takeIf { p -> p in 1..65535 } ?: error("The port after \":\" must be a number from 1 to 65535"))
             else it to when (protocol) { ProtocolType.MESHCORE -> org.highbridge.core.protocol.link.TcpStreamLink.MESHCORE_PORT; ProtocolType.APRS -> 8001
                 else -> org.highbridge.core.protocol.link.TcpStreamLink.MESHTASTIC_PORT } }
-        disconnect(protocol)
-        val link = org.highbridge.core.protocol.link.TcpStreamLink(h, p)
-        val radio: MeshRadio = when (protocol) {
-            ProtocolType.MESHCORE -> MeshCoreRadio(MeshCoreLink(link, isSerial = true))
-            ProtocolType.APRS -> aprsRadio(link, "$h:$p")   // Direwolf and other network KISS TNCs
-            else -> MeshtasticRadio(MeshtasticSerialLink(link))
+        if (!onlyIfIdle) stopReconnecting(protocol)
+        linkLocks.getValue(protocol).withLock {
+            if (onlyIfIdle && radio(protocol) != null) return Result.success(Unit)
+            drop(protocol)
+            val link = org.highbridge.core.protocol.link.TcpStreamLink(h, p)
+            val radio: MeshRadio = when (protocol) {
+                ProtocolType.MESHCORE -> MeshCoreRadio(MeshCoreLink(link, isSerial = true))
+                ProtocolType.APRS -> aprsRadio(link, "$h:$p")   // Direwolf and other network KISS TNCs
+                else -> MeshtasticRadio(MeshtasticSerialLink(link))
+            }
+            attach(radio).getOrThrow()
+            tcpHosts[protocol] = h
+            prefs.rememberDevice("TCP|${protocol.name}|$h:$p")
         }
-        attach(radio).getOrThrow()
-        tcpHosts[protocol] = h
-        prefs.rememberDevice("TCP|${protocol.name}|$h:$p")
     }
 
     /** Host of a radio connected over the network, for Wi-Fi firmware updates. */
@@ -383,7 +420,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                 android.widget.Toast.makeText(ctx, "Saint Paul Mesh: " + lines.joinToString("; ") { it.second }, android.widget.Toast.LENGTH_LONG).show()
             }
         }
-        _radios.value = _radios.value + (radio.protocol to radio)
+        _radios.update { it + (radio.protocol to radio) }
         (radio as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.let { mc ->
             mc.batteryPollMs = pollFor(prefs.powerProfile.value); prefs.chatOptions.value.applyTo(mc)
             mc.history = nodeHistory
@@ -400,7 +437,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                     if (s is ConnectionState.Error || s is ConnectionState.Disconnected) {
                         if (_radios.value[radio.protocol] === radio) {
                             org.highbridge.app.ui.ActivityLog.add("radio", "${radio.protocol.shortTag}: " + if (s is ConnectionState.Error) "connection lost: ${s.message.take(120)}" else "disconnected")
-                            _radios.value = _radios.value - radio.protocol; refreshService()
+                            _radios.update { if (it[radio.protocol] === radio) it - radio.protocol else it }; usbLinks.remove(radio.protocol); refreshService()
                             // Stop the dropped radio's own timers (battery polls, heartbeats); a reconnect makes a new one.
                             scope.launch { runCatching { radio.disconnect() } }
                             if (s is ConnectionState.Error) {
@@ -419,10 +456,20 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         return r
     }
 
+    /** The person chose what to do with this network, so a reconnect that's waiting or trying gives way. */
+    private fun stopReconnecting(protocol: ProtocolType) { reconnectJobs.remove(protocol)?.cancel() }
+
+    /** The person's own disconnect: also stops any automatic reconnecting. */
     suspend fun disconnect(protocol: ProtocolType) {
+        stopReconnecting(protocol)
+        linkLocks.getValue(protocol).withLock { drop(protocol) }
+    }
+
+    /** Lets go of the current radio, if there is one. Call with this protocol's [linkLocks] held. */
+    private suspend fun drop(protocol: ProtocolType) {
         val r = _radios.value[protocol] ?: return
         jobs.remove(protocol)?.forEach { it.cancel() }
-        _radios.value = _radios.value - protocol
+        _radios.update { it - protocol }
         runCatching { r.disconnect() }
         usbLinks.remove(protocol)
         refreshService()
@@ -467,15 +514,15 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             val proto = runCatching { ProtocolType.valueOf(parts[1]) }.getOrNull() ?: continue
             if (_radios.value.containsKey(proto)) continue
             when (parts[0]) {
-                "BLE" -> bt?.let { runCatching { connectBle(it.getRemoteDevice(parts[2]), proto) } }
-                "TCP" -> runCatching { connectTcp(parts[2], proto) }
-                "WS" -> runCatching { connectWebSocket(parts.drop(2).joinToString("|")) }
+                "BLE" -> bt?.let { runCatching { connectBle(it.getRemoteDevice(parts[2]), proto, onlyIfIdle = true) } }
+                "TCP" -> runCatching { connectTcp(parts[2], proto, onlyIfIdle = true) }
+                "WS" -> runCatching { connectWebSocket(parts.drop(2).joinToString("|"), onlyIfIdle = true) }
                 "USB" -> UsbDevices.drivers(usb).firstOrNull { "%04x:%04x".format(it.device.vendorId, it.device.productId) == parts[2] && usb.hasPermission(it.device) }
-                    ?.let { runCatching { connectUsb(it) } }
+                    ?.let { runCatching { connectUsb(it, onlyIfIdle = proto) } }
                 "USBK" -> UsbDevices.drivers(usb).firstOrNull { "%04x:%04x".format(it.device.vendorId, it.device.productId) == parts[2].substringBeforeLast(':') && usb.hasPermission(it.device) }
-                    ?.let { runCatching { connectAprsUsb(it, parts[2].substringAfterLast(':').toIntOrNull() ?: 9600) } }
-                "SPP" -> bt?.let { runCatching { connectAprsSpp(it.getRemoteDevice(parts[2])) } }
-                "IS" -> runCatching { connectAprsInternet() }
+                    ?.let { runCatching { connectAprsUsb(it, parts[2].substringAfterLast(':').toIntOrNull() ?: 9600, onlyIfIdle = true) } }
+                "SPP" -> bt?.let { runCatching { connectAprsSpp(it.getRemoteDevice(parts[2]), onlyIfIdle = true) } }
+                "IS" -> runCatching { connectAprsInternet(onlyIfIdle = true) }
             }
         }
     }
@@ -499,8 +546,6 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         val tp = p.payload as? MeshPayload.Text ?: return
         val text = tp.body
         if (dao.countPacket(p.packetId, p.protocol.name) > 0) return
-        if (dao.node("${p.protocol.name}:${p.fromNodeId}")?.ignored == true) return
-        if (isBlocked(p.protocol.name, p.fromNodeId)) return
         val conv = conversationOf(p)
         val bridged = Regex("^\\[(MT|MC|RNS)]").containsMatchIn(text)
         repeatLock.withLock {
@@ -664,7 +709,8 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     private val livePlayer by lazy { VoiceIO.LivePlayer() }
-    private val liveIn = java.util.concurrent.ConcurrentHashMap<String, MutableList<Short>>()
+    /** Sound received so far in the latest live transmissions, oldest first. Only the one media collector uses it. */
+    private val liveIn = LinkedHashMap<String, MutableList<Short>>()
 
     /** A live push-to-talk block: play it now, and keep the whole session as one voice message. */
     private suspend fun onLiveVoice(m: MediaTransferManager.Incoming) {
@@ -689,7 +735,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                 text = label, timeMs = System.currentTimeMillis(), outgoing = false, mediaType = MediaType.VOICE_CODEC2.name, mediaPath = f.absolutePath))
             notifyMessage(conv, m.senderName, "Talking live…")
         } else dao.updateMedia(key, label, f.absolutePath, System.currentTimeMillis())
-        if (liveIn.size > 20) liveIn.keys.take(liveIn.size - 20).forEach { liveIn.remove(it) }
+        if (liveIn.size > 20) liveIn.keys.filter { it != key }.take(liveIn.size - 20).forEach { liveIn.remove(it) }
     }
 
     /** Sends one second of push-to-talk audio. [session] groups the blocks of one transmission. */
@@ -714,8 +760,9 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         if (isBlocked(m.protocol.name, m.senderId)) return
         val dir = File(ctx.filesDir, "media").apply { mkdirs() }
         if (m.mediaType == MediaType.VOICE_LIVE) { onLiveVoice(m); return }
+        val stamp = "${System.currentTimeMillis()}_${System.nanoTime().toString(36)}" // two can arrive in the same millisecond
         val (file, label) = when (m.mediaType) {
-            MediaType.IMAGE_WEBP -> File(dir, "img_${System.currentTimeMillis()}.webp").also { it.writeBytes(m.data) } to "Photo"
+            MediaType.IMAGE_WEBP -> File(dir, "img_$stamp.webp").also { it.writeBytes(m.data) } to "Photo"
             MediaType.VOICE_CODEC2 -> {
                 val (mode, bits) = VoiceIO.unpack(m.data)
                 if (!isSupportedCodec2Mode(mode)) {
@@ -723,9 +770,9 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                     return
                 }
                 val pcm = NativeCodec2(mode).use { it.decodeToPcm8k(bits) }
-                File(dir, "voice_${System.currentTimeMillis()}.wav").also { it.writeBytes(VoiceIO.toWav(pcm)) } to "Voice message · ${pcm.size / VoiceIO.SAMPLE_RATE}s"
+                File(dir, "voice_$stamp.wav").also { it.writeBytes(VoiceIO.toWav(pcm)) } to "Voice message · ${pcm.size / VoiceIO.SAMPLE_RATE}s"
             }
-            MediaType.BINARY_FILE -> File(dir, "file_${System.currentTimeMillis()}.bin").also { it.writeBytes(m.data) } to "File"
+            MediaType.BINARY_FILE -> File(dir, "file_$stamp.bin").also { it.writeBytes(m.data) } to "File"
             MediaType.VOICE_LIVE -> return
         }
         val conv = conversationKey(m.protocol, m.channelIndex, m.toNodeId, m.senderId)
@@ -750,7 +797,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     /** Runs one rule now (also used by the Test button) and records when it ran. */
     suspend fun runAutomation(r: Automations.Rule, e: Automations.Event = Automations.Event()) {
         autoLock.withLock {
-            prefs.setAutomations(Automations.save(automationRules().map { if (it.id == r.id) it.copy(lastRunMs = System.currentTimeMillis()) else it }))
+            prefs.updateAutomations { Automations.save(Automations.load(it).map { rule -> if (rule.id == r.id) rule.copy(lastRunMs = System.currentTimeMillis()) else rule }) }
         }
         val battery = org.highbridge.app.HighbridgeApp.instance.power.batteryPct.value
         val grid = myLocation.value?.let { Geo.maidenhead(it.first, it.second) }
@@ -769,7 +816,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             }
         }
         val line = "%tR %s: %s".format(java.util.Date(), r.name, result.fold({ it }, { "failed (${it.message})" }))
-        automationLog.value = (listOf(line) + automationLog.value).take(30)
+        automationLog.update { (listOf(line) + it).take(30) }
     }
 
     private fun conversationTitle(conv: String) = conv.substringAfterLast(':')
@@ -866,7 +913,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                     ap == null || !ap.canTransmit -> Result.failure(IllegalStateException("The APRS gateway is offline right now"))
                     else -> ap.sendMessageAs(a.fromCall, a.toCall, a.text)
                 }
-                r.onSuccess { id -> gatewayPending[id] = key }
+                r.onSuccess { id -> if (gatewayPending.size > 500) gatewayPending.clear(); gatewayPending[id] = key }
                 radio(p.protocol)?.sendText(0, r.fold({ "Sent to ${a.toCall} on APRS as ${a.fromCall}" }, { "Not sent: ${it.message}" }), p.fromNodeId)
             }
             org.highbridge.app.aprs.AprsGateway.Action.None -> {}
@@ -1163,7 +1210,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         return names.any { n -> text.contains("@[$n]", true) || Regex("@" + Regex.escape(n) + "\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) }
     }
 
-    private val recentByConv = java.util.concurrent.ConcurrentHashMap<String, MutableList<Pair<String, String>>>()
+    private val recentByConv = java.util.concurrent.ConcurrentHashMap<String, List<Pair<String, String>>>()
 
     /** A MeshCore room server conversation ("MESHCORE:dm:<key prefix>" of a room contact). */
     private fun isRoomChat(conv: String): Boolean = conv.startsWith("MESHCORE:dm:") &&
@@ -1179,8 +1226,8 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         // This chat's sound, else the message sound. A ringtone plays instead of the system sound.
         val tune = prefs.notifyTune(conv) ?: prefs.messageTune.value
         // Messaging-style notification with Reply and Mark as read, which phones, watches and Android Auto all understand.
-        val lines = recentByConv.getOrPut(conv) { mutableListOf() }.apply { add(from to text); while (size > 6) removeAt(0) }
-        MessageNotifier.show(ctx, conv, lines.toList(), kind.channelId, silent = quiet || tune.isNotBlank(), hideOnLock = settings.hideOnLockScreen)
+        val lines = recentByConv.compute(conv) { _, old -> (old.orEmpty() + (from to text)).takeLast(6) }.orEmpty()
+        MessageNotifier.show(ctx, conv, lines, kind.channelId, silent = quiet || tune.isNotBlank(), hideOnLock = settings.hideOnLockScreen)
         if (!quiet && tune != NotifySettings.SILENT) playMessageTune(tune)
     }
 

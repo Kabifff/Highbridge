@@ -38,7 +38,11 @@ class TcpStreamLink(private val host: String, private val port: Int) : StreamLin
 
     override suspend fun open(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val s = Socket().apply { tcpNoDelay = true; keepAlive = true; connect(InetSocketAddress(host, port), 8_000) }
+            val s = Socket()
+            try {
+                s.tcpNoDelay = true; s.keepAlive = true
+                s.connect(InetSocketAddress(host, port), 8_000)
+            } catch (e: Exception) { runCatching { s.close() }; throw e }
             socket = s; out = s.getOutputStream()
             _open.value = true
             val input: InputStream = s.getInputStream()

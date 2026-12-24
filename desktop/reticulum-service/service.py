@@ -9,7 +9,6 @@ import argparse
 import base64
 import hmac
 import json
-import os
 from pathlib import Path
 import secrets
 import socket

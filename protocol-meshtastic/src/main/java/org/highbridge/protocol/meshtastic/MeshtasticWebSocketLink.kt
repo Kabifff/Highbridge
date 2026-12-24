@@ -51,10 +51,14 @@ class MeshtasticWebSocketLink(private val url: String) : MeshtasticLink {
     override suspend fun open(): Unit = withContext(Dispatchers.IO) {
         val secure = uri.scheme.equals("wss", true)
         val port = if (uri.port > 0) uri.port else if (secure) 443 else 80
-        val raw = Socket().apply { tcpNoDelay = true; keepAlive = true; connect(InetSocketAddress(uri.host, port), 8_000) }
-        val s = if (secure) (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory)
-            .createSocket(raw, uri.host, port, true).also { (it as javax.net.ssl.SSLSocket).startHandshake() } else raw
-        s.soTimeout = 15_000
+        val raw = Socket()
+        try { handshake(raw, secure, port) } catch (e: Exception) { runCatching { raw.close() }; throw e }
+    }
+
+    private fun handshake(raw: Socket, secure: Boolean, port: Int) {
+        raw.tcpNoDelay = true; raw.keepAlive = true; raw.soTimeout = 15_000
+        raw.connect(InetSocketAddress(uri.host, port), 8_000)
+        val s = if (secure) tls(raw, port) else raw
         val input = DataInputStream(s.getInputStream().buffered())
         val output = s.getOutputStream()
         val key = Base64.getEncoder().encodeToString(ByteArray(16).also { rng.nextBytes(it) })
@@ -66,11 +70,10 @@ class MeshtasticWebSocketLink(private val url: String) : MeshtasticLink {
         val status = readLine(input)
         val headers = generateSequence { readLine(input).takeIf { it.isNotEmpty() } }.toList()
         if (!status.contains(" 101")) {
-            runCatching { s.close() }
             error(if (status.contains(" 404")) "This radio has no WebSocket API. It needs Meshtastic firmware 2.8.3 or later with Wi-Fi on." else "The radio refused the connection ($status)")
         }
         val accept = headers.firstOrNull { it.startsWith("Sec-WebSocket-Accept:", true) }?.substringAfter(':')?.trim()
-        if (accept != acceptFor(key)) { runCatching { s.close() }; error("The radio's WebSocket answer didn't check out") }
+        check(accept == acceptFor(key)) { "The radio's WebSocket answer didn't check out" }
         s.soTimeout = 0
         socket = s; out = output
         _connected.value = true
@@ -78,7 +81,15 @@ class MeshtasticWebSocketLink(private val url: String) : MeshtasticLink {
             try { readLoop(input) } catch (_: Exception) { }
             _connected.value = false
         }
-        Unit
+    }
+
+    /** A bare SSLSocket accepts any trusted certificate, whoever it was issued to; this also checks that it's for this host. */
+    private fun tls(raw: Socket, port: Int): Socket {
+        val ssl = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory)
+            .createSocket(raw, uri.host, port, true) as javax.net.ssl.SSLSocket
+        ssl.sslParameters = ssl.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+        ssl.startHandshake()
+        return ssl
     }
 
     private suspend fun readLoop(input: DataInputStream) {

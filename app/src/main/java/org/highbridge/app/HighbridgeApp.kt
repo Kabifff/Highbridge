@@ -51,12 +51,12 @@ class HighbridgeApp : Application() {
         deleteDatabase(AppDatabase.NAME)
         prefs.wipe()
         org.highbridge.app.sdr.Sdr.wipe()
-        File(filesDir, "media").deleteRecursively()
-        File(filesDir, "reticulum").deleteRecursively()
+        // Everything the app wrote: media, Reticulum identity, node history, map tiles, exported chats, reports.
+        // Except the full edition's unpacked Python runtime, which holds nothing of yours and may not be unpacked again.
+        listOf(filesDir, cacheDir).forEach { dir -> dir.listFiles()?.filter { it.name != "chaquopy" }?.forEach { it.deleteRecursively() } }
         getSharedPreferences("bridge", MODE_PRIVATE).edit().clear().commit()
         getSharedPreferences("reports", MODE_PRIVATE).edit().clear().commit()
         org.highbridge.app.ui.ActivityLog.clear()
-        AndroidReports.dir(this).deleteRecursively()
         android.os.Process.killProcess(android.os.Process.myPid())
     }
 

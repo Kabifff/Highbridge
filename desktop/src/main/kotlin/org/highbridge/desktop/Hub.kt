@@ -239,8 +239,10 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     // ---------- Connecting ----------
 
-    suspend fun connect(spec: LinkSpec): Result<Unit> = runCatching {
+    /** [stillWanted] is asked once it's this connection's turn; when it says no, nothing happens. */
+    suspend fun connect(spec: LinkSpec, stillWanted: () -> Boolean = { true }): Result<Unit> = runCatching {
         connectLock.withLock {
+            if (!stillWanted()) return@runCatching
             val token = ++connectToken
             _busy.value = spec.label
             try {
@@ -343,7 +345,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         return AprsRadio.Config(s.aprsCall.trim().uppercase(), s.aprsSymbol, s.aprsComment,
             s.aprsPath.split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() },
             internetOnly, s.aprsIsHost, s.aprsRadiusKm, { home() },
-            { if (store.settings.value.aprsGateway) gateway.calls() else emptySet() })
+            { if (store.settings.value.aprsGateway) gateway.calls() else emptySet() }, AppInfo.version)
     }
 
     /** Your fixed position from Settings (a desktop has no GPS), rounded if you asked for that. */
@@ -468,15 +470,17 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             log("${label(p)} dropped. Trying to reconnect…")
             org.highbridge.app.ui.ActivityLog.add("radio", "${p.shortTag}: connection lost, reconnecting")
             try {
-                for (attempt in 1..24) {
+                repeat(24) {
                     delay(5_000)
-                    if (lastSpecs[p] == null) return@launch
-                    if (connect(spec).isSuccess) { log("${label(p)} reconnected"); org.highbridge.app.ui.ActivityLog.add("radio", "${p.shortTag}: reconnected"); return@launch }
+                    // Another radio may have been connected by hand meanwhile; leave that one alone.
+                    val stillWanted = { lastSpecs[p] == spec && _states.value[p] !is ConnectionState.Connected }
+                    if (!stillWanted()) return@launch
+                    if (connect(spec, stillWanted).isSuccess) { log("${label(p)} reconnected"); org.highbridge.app.ui.ActivityLog.add("radio", "${p.shortTag}: reconnected"); return@launch }
                 }
                 log("Couldn't reconnect to ${label(p)}. Connect it again on the Radios screen.")
             } finally {
-                _reconnecting.update { it - p }
-                reconnectJobs.remove(p)
+                // Only when no newer attempt took this one's place.
+                if (reconnectJobs.remove(p, kotlinx.coroutines.currentCoroutineContext()[Job])) _reconnecting.update { it - p }
             }
         }
     }
@@ -627,7 +631,6 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         }
     }
 
-    /** Sends [text] to a chat. Returns the error message, or null when it went out. */
     /** Adds [who]'s [emoji] to the message [targetId] in [conv] (or toggles it off when it's already there). */
     private fun react(conv: String, targetId: String, emoji: String, who: String) = store.updateMessages { m ->
         val list = m[conv] ?: return@updateMessages m
@@ -665,7 +668,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
 
     /** The chat as a spreadsheet-friendly CSV file. */
     fun exportCsv(conv: String): String = buildString {
-        fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
+        val q = { s: String -> org.highbridge.app.pro.csvCell(s) }
         appendLine("time,from,text,status")
         store.messages.value[conv].orEmpty().forEach { m ->
             appendLine(listOf(java.time.Instant.ofEpochMilli(m.timeMs).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString(),
@@ -715,6 +718,10 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                 store.wipe()
                 packetMonitor.reset()
                 _log.value = emptyList(); _nodes.value = emptyMap(); _positions.value = emptyMap(); _telemetry.value = emptyMap(); _waypoints.value = emptyMap(); _routes.value = emptyMap()
+                _automationLog.value = emptyList(); _fenceLog.value = emptyList()
+                gatewayPending.clear(); synchronized(earlyRepeats) { earlyRepeats.clear() }
+                predictor.reset() // it knows words from your messages
+                org.highbridge.app.ui.ActivityLog.clear()
                 _locked.value = false
             }
             else -> {}
@@ -735,7 +742,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             is org.highbridge.app.aprs.AprsGateway.Action.SendAprs -> {
                 val ap = radio(ProtocolType.APRS) as? AprsRadio
                 val r = if (ap == null || !ap.canTransmit) Result.failure(IllegalStateException("The APRS gateway is offline right now")) else ap.sendMessageAs(a.fromCall, a.toCall, a.text)
-                r.onSuccess { id -> gatewayPending[id] = key }
+                r.onSuccess { id -> if (gatewayPending.size > 500) gatewayPending.clear(); gatewayPending[id] = key }
                 log("APRS gateway: ${a.fromCall} → ${a.toCall}: " + r.fold({ "sent" }, { "not sent (${it.message})" }))
                 radio(p.protocol)?.sendText(0, r.fold({ "Sent to ${a.toCall} on APRS as ${a.fromCall}" }, { "Not sent: ${it.message}" }), p.fromNodeId)
             }
@@ -810,7 +817,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     /** Runs one rule now. Returns what happened, in plain words. */
     suspend fun runAutomation(r: org.highbridge.app.pro.Automations.Rule, e: org.highbridge.app.pro.Automations.Event = org.highbridge.app.pro.Automations.Event()): String {
         val A = org.highbridge.app.pro.Automations
-        saveAutomations(automationRules().map { if (it.id == r.id) it.copy(lastRunMs = System.currentTimeMillis()) else it })
+        // Inside the update, so an edit saved at the same moment isn't undone.
+        store.updateSettings { s -> s.copy(automations = A.save(A.load(s.automations).map { if (it.id == r.id) it.copy(lastRunMs = System.currentTimeMillis()) else it })) }
         val grid = home()?.let { (la, lo) -> Geo.maidenhead(la, lo) }
         val text = A.fill(r.text, e, null, grid)
         val outcome = runCatching {
@@ -853,7 +861,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         val name = nodes.value["${m.protocol.name}:${m.senderId}"]?.longName?.ifBlank { null } ?: m.senderName.ifBlank { m.senderId }
         val (text, path) = when (m.mediaType) {
             org.highbridge.core.media.MediaType.IMAGE_WEBP -> {
-                val f = java.io.File(mediaDir, "rx_${System.currentTimeMillis()}.webp").apply { writeBytes(m.data) }
+                val f = java.io.File(mediaDir, "rx_${System.currentTimeMillis()}_${System.nanoTime().toString(36)}.webp").apply { writeBytes(m.data) }
                 "Photo · %.1f KB".format(m.data.size / 1024.0) to f.absolutePath
             }
             org.highbridge.core.media.MediaType.VOICE_CODEC2, org.highbridge.core.media.MediaType.VOICE_LIVE ->
@@ -865,6 +873,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         maybeNotify(conv, name, text)
     }
 
+    /** Sends [text] to a chat. Returns the error message, or null when it went out. */
     suspend fun send(conv: String, text: String, replyTo: String? = null): String? {
         val body = text.trim()
         if (body.isEmpty()) return null
