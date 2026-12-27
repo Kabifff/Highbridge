@@ -154,5 +154,8 @@ class CompatTest {
         val tag = EncryptedChannel.meshCoreHashtag("St Paul")
         assertEquals("#st-paul", tag.name)
         assertTrue(EncryptedChannel.isHashtag(tag))
+        // An existing private channel typed in by name and secret.
+        val typed = EncryptedChannel.meshCoreByName(" West Seventh ", "56C32EF6 9E219934 286EF298 2C2DB0FB")
+        assertEquals(mc[0].name to mc[0].keyBase64Url, typed.name to typed.keyBase64Url)
     }
 }

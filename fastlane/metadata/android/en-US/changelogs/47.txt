@@ -1,0 +1,1 @@
+Join a private MeshCore channel that already exists: tap + in Chats, then Join a private channel, and type its name and secret key. It's also on the Channels page. A channel your radio already has isn't added twice. Web and iPhone: joining or creating a channel now finds a free slot on the radio by itself; before, it failed.

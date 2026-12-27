@@ -1048,12 +1048,16 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         val radio = radio(c.protocol)
         val placed = if (c.slotIndex != EncryptedChannel.AUTO_SLOT) c else {
             radio ?: error("Connect a ${c.protocol.shortTag} radio first, so Highbridge can pick a free channel slot.")
-            // Already on the radio under the same name and key? Use that slot.
+            // Already on the radio (added by another app, say)? Use that slot, under the name it has there.
+            val onRadio = (radio as? MeshCoreRadio)?.slotWithSecret(c.rawKeyBytes())
             val existing = dao.channelsNow().firstOrNull { it.protocol == c.protocol.name && it.name == c.name && it.keyB64 == c.keyBase64Url }
                 ?.slot?.takeIf { s -> radio.channels.value.any { it.index == s && it.name == c.name } }
-            c.copy(slotIndex = existing ?: nextFreeSlot(c.protocol) ?: error("All ${c.protocol.shortTag} channel slots are in use. Leave one first."))
+            if (onRadio != null) c.copy(slotIndex = onRadio, name = radio.channels.value.firstOrNull { it.index == onRadio }?.name ?: c.name)
+            else c.copy(slotIndex = existing ?: nextFreeSlot(c.protocol) ?: error("All ${c.protocol.shortTag} channel slots are in use. Leave one first."))
         }
-        dao.upsertChannel(ChannelEntity(placed.id, placed.protocol.name, placed.slotIndex, placed.name, placed.keyBase64Url, System.currentTimeMillis()))
+        // Joining the same channel again updates its saved entry instead of listing it twice.
+        val savedId = dao.channelsNow().firstOrNull { it.protocol == placed.protocol.name && it.slot == placed.slotIndex && it.keyB64 == placed.keyBase64Url }?.id
+        dao.upsertChannel(ChannelEntity(savedId ?: placed.id, placed.protocol.name, placed.slotIndex, placed.name, placed.keyBase64Url, System.currentTimeMillis()))
         (radio ?: error("Saved. Connect a ${placed.protocol.shortTag} radio to load it.")).applyChannel(placed).getOrThrow()
         placed
     }

@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Groups
@@ -41,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
@@ -55,9 +59,9 @@ import org.highbridge.app.ui.toast
 import org.highbridge.core.protocol.EncryptedChannel
 import org.highbridge.core.protocol.ProtocolType
 
-private enum class NewChatMode { MENU, DIRECT, PRIVATE, HASHTAG }
+private enum class NewChatMode { MENU, DIRECT, PRIVATE, JOIN, HASHTAG }
 
-/** The chat list's + button: message a person, start a private channel, or join a MeshCore #channel. */
+/** The chat list's + button: message a person, start a private channel, or join a MeshCore channel by name. */
 @Composable
 fun NewChatDialog(onDismiss: () -> Unit) {
     val app = HighbridgeApp.instance
@@ -68,6 +72,8 @@ fun NewChatDialog(onDismiss: () -> Unit) {
     val connected = supportedProtocols.filter { it in radios.keys }
     var mode by remember { mutableStateOf(NewChatMode.MENU) }
     var name by remember { mutableStateOf("") }
+    var secret by remember { mutableStateOf("") }
+    var joinError by remember { mutableStateOf<String?>(null) }
     var proto by remember { mutableStateOf(connected.firstOrNull() ?: ProtocolType.MESHTASTIC) }
     var busy by remember { mutableStateOf(false) }
 
@@ -86,13 +92,15 @@ fun NewChatDialog(onDismiss: () -> Unit) {
             NewChatMode.MENU -> "New chat"
             NewChatMode.DIRECT -> "Message someone"
             NewChatMode.PRIVATE -> "New private channel"
+            NewChatMode.JOIN -> tr("Join a private MeshCore channel")
             NewChatMode.HASHTAG -> "Join a MeshCore #channel"
         }) },
         text = {
             when (mode) {
-                NewChatMode.MENU -> Column {
+                NewChatMode.MENU -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     MenuRow("Message someone directly", "A private conversation with one node, end-to-end encrypted by the radio") { mode = NewChatMode.DIRECT }
                     MenuRow("New private channel", "A group with a random key. Share it by QR code with the people you invite") { mode = NewChatMode.PRIVATE }
+                    if (ProtocolType.MESHCORE in radios) MenuRow(tr("Join a private channel"), tr("A MeshCore channel that already exists: type its name and secret key")) { mode = NewChatMode.JOIN }
                     if (ProtocolType.MESHCORE in radios) MenuRow("Join a #channel", "MeshCore hashtag channels: anyone who knows the name can join") { mode = NewChatMode.HASHTAG }
                     MenuRow("Scan a channel QR code", "Join a channel someone shared with you (Highbridge or MeshCore app codes)") { onDismiss(); nav.navigate("channels") }
                 }
@@ -103,6 +111,11 @@ fun NewChatDialog(onDismiss: () -> Unit) {
                     val err = name.trim().takeIf { it.isNotEmpty() }?.let { EncryptedChannel.validate(proto, EncryptedChannel.AUTO_SLOT, it) }
                     err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                     Text("It goes in the next free slot on your ${proto.shortTag} radio. Only people you share the code with can read it.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                NewChatMode.JOIN -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MeshCoreKeyFields(name, { name = it; joinError = null }, secret, { secret = it; joinError = null }, tr("Channel name"), joinError)
+                    Text(tr("Ask someone in the channel for its secret key: 32 characters of 0-9 and a-f."),
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 NewChatMode.HASHTAG -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -120,6 +133,9 @@ fun NewChatDialog(onDismiss: () -> Unit) {
                     EncryptedChannel.validate(proto, EncryptedChannel.AUTO_SLOT, name.trim()) == null, onClick = {
                     join(EncryptedChannel.createRandom(proto, EncryptedChannel.AUTO_SLOT, name))
                 }) { Text(if (busy) "Creating…" else "Create") }
+                NewChatMode.JOIN -> TextButton(enabled = !busy && name.isNotBlank() && secret.isNotBlank(), onClick = {
+                    runCatching { EncryptedChannel.meshCoreByName(name, secret) }.onSuccess { join(it) }.onFailure { joinError = it.message }
+                }) { Text(if (busy) "Joining…" else tr("Join")) }
                 NewChatMode.HASHTAG -> TextButton(enabled = !busy && name.trim().trimStart('#').isNotEmpty(), onClick = {
                     runCatching { EncryptedChannel.meshCoreHashtag(name) }.onSuccess { join(it) }.onFailure { ctx.toast(it.message) }
                 }) { Text(if (busy) "Joining…" else "Join") }
@@ -127,10 +143,21 @@ fun NewChatDialog(onDismiss: () -> Unit) {
             }
         },
         dismissButton = {
-            TextButton(onClick = { if (mode == NewChatMode.MENU) onDismiss() else { mode = NewChatMode.MENU; name = "" } }) {
+            TextButton(onClick = { if (mode == NewChatMode.MENU) onDismiss() else { mode = NewChatMode.MENU; name = ""; secret = ""; joinError = null } }) {
                 Text(if (mode == NewChatMode.MENU) "Cancel" else "Back")
             }
         })
+}
+
+/** Name and secret of an existing MeshCore channel. The keyboard is asked not to learn or correct the secret. */
+@Composable
+fun MeshCoreKeyFields(name: String, onName: (String) -> Unit, secret: String, onSecret: (String) -> Unit, nameLabel: String, error: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(name, onName, Modifier.fillMaxWidth(), label = { Text(nameLabel) }, singleLine = true)
+        OutlinedTextField(secret, onSecret, Modifier.fillMaxWidth(), label = { Text(tr("Secret (32 characters)")) }, singleLine = true, isError = error != null,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
+        if (error != null) Text(tr(error), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+    }
 }
 
 @Composable

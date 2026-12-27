@@ -1044,6 +1044,10 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         radio.channels.value.firstOrNull { it.name == c.name && channelKey(p, it.index)?.contentEquals(key) == true }?.let {
             return@runCatching "${label(p)}: $shown is already on the radio (slot ${it.index})"
         }
+        if (c.slotIndex == EncryptedChannel.AUTO_SLOT) (radio as? MeshCoreRadio)?.slotWithSecret(key)?.let { s ->
+            val name = radio.channels.value.firstOrNull { it.index == s }?.name ?: shown
+            return@runCatching "${label(p)}: $shown is already on the radio as $name (slot $s)"
+        }
         val used = radio.channels.value.map { it.index }.toSet()
         val slot = when {
             c.slotIndex != EncryptedChannel.AUTO_SLOT -> c.slotIndex

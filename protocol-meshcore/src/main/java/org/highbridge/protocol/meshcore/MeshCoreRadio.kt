@@ -565,6 +565,14 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
     /** The 16-byte secret of the channel in [idx], for sharing; null if the slot is empty. */
     fun channelSecret(idx: Int): ByteArray? = synchronized(channelInfo) { channelInfo[idx]?.takeIf { it.name.isNotBlank() }?.secret?.copyOf() }
 
+    /**
+     * The slot that already holds the channel with this secret, or null. The secret alone decides which channel it is:
+     * the radio hears a channel in the first slot with its secret, so a second copy would stay silent.
+     */
+    fun slotWithSecret(secret: ByteArray): Int? = synchronized(channelInfo) {
+        channelInfo.values.firstOrNull { it.name.isNotBlank() && it.secret.copyOf(16).contentEquals(secret) }?.idx
+    }
+
     /** Lowest empty channel slot (slot 0 is the Public channel), or null when all are in use. */
     fun freeChannelSlot(): Int? {
         val used = synchronized(channelInfo) { channelInfo.filterValues { it.name.isNotBlank() }.keys.toSet() }

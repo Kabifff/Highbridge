@@ -82,17 +82,7 @@ object ChannelLinks {
      * A MeshCore channel typed in by hand: "#name" is a hashtag channel anyone can join by name;
      * any other name needs its 32-character secret.
      */
-    fun meshCoreByName(name: String, secretText: String): EncryptedChannel {
-        val n = name.trim()
-        if (n.startsWith("#") && secretText.isBlank()) return EncryptedChannel.meshCoreHashtag(n)
-        EncryptedChannel.validate(ProtocolType.MESHCORE, EncryptedChannel.AUTO_SLOT, n)?.let { throw IllegalArgumentException(it) }
-        val hex = secretText.trim().replace(" ", "")
-        require(hex.length == 32 && hex.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) {
-            "A MeshCore secret is 32 characters of 0-9 and a-f. For a public hashtag channel, start the name with # and leave the secret empty."
-        }
-        val key = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        return EncryptedChannel(protocol = ProtocolType.MESHCORE, slotIndex = EncryptedChannel.AUTO_SLOT, name = n, keyBase64Url = keyToB64(key))
-    }
+    fun meshCoreByName(name: String, secretText: String): EncryptedChannel = EncryptedChannel.meshCoreByName(name, secretText)
 
     /** Accepts a key written in standard or URL-safe Base64, with or without padding. */
     fun decodeKey(text: String): ByteArray = runCatching {

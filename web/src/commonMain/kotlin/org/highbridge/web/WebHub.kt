@@ -350,13 +350,29 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
 
     // ---------- Channels ----------
 
+    /** Puts [c] on [radio]: in the slot that already has it, or the next free one. Slot 0 stays the primary or Public channel. */
+    private suspend fun load(radio: MeshRadio, c: EncryptedChannel): Result<Unit> = runCatching {
+        if (c.slotIndex != EncryptedChannel.AUTO_SLOT) return@runCatching radio.applyChannel(c).getOrThrow()
+        val key = c.rawKeyBytes()
+        val there = when (radio) {
+            is MeshCoreRadio -> radio.slotWithSecret(key)
+            is MeshtasticRadio -> radio.channels.value.firstOrNull { it.name == c.name && radio.channelKey(it.index)?.contentEquals(key) == true }?.index
+            else -> null
+        }
+        if (there != null) return@runCatching
+        val used = radio.channels.value.map { it.index }.toSet()
+        val slot = (if (radio is MeshCoreRadio) radio.freeChannelSlot() else (1..EncryptedChannel.maxSlot(c.protocol)).firstOrNull { it !in used })
+            ?: error("All of the radio's channel slots are in use. Remove one first.")
+        radio.applyChannel(c.copy(slotIndex = slot)).getOrThrow()
+    }
+
     /** Adds the Saint Paul Mesh channels (Meshtastic "West7th" and "StPaul", MeshCore "West Seventh" and "St Paul"). */
     private suspend fun joinStPaulHere(p: ProtocolType): List<Pair<Boolean, String>> {
         val radio = radio(p) ?: return listOf(false to "Connect a ${label(p)} radio first")
         val have = _channels.value[p].orEmpty().map { it.name.lowercase() }.toSet()
         return StPaulQuickJoin.channels(p).map { c ->
             if (c.name.lowercase() in have) true to "${c.name}: already on the radio"
-            else radio.applyChannel(c).fold({ true to "${c.name}: added" }, { false to "${c.name}: ${it.message}" })
+            else load(radio, c).fold({ true to "${c.name}: added" }, { false to "${c.name}: ${it.message}" })
         }.also { refreshChannels(p) }
     }
 
@@ -365,7 +381,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
         val list = ChannelLinks.parse(text)
         return list.map { c ->
             val radio = radio(c.protocol) ?: return@map false to "${c.name.ifBlank { "Channel" }}: connect a ${label(c.protocol)} radio first"
-            radio.applyChannel(c).fold({ true to "${c.name.ifBlank { "Primary" }}: added to ${label(c.protocol)}" }, { false to "${c.name}: ${it.message}" })
+            load(radio, c).fold({ true to "${c.name.ifBlank { "Primary" }}: added to ${label(c.protocol)}" }, { false to "${c.name}: ${it.message}" })
         }.also { list.map { it.protocol }.distinct().forEach { refreshChannels(it) } }
     }
 
@@ -373,7 +389,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     private suspend fun joinByNameHere(p: ProtocolType, name: String, key: String): Result<String> = runCatching {
         val c = if (p == ProtocolType.MESHCORE) ChannelLinks.meshCoreByName(name, key) else ChannelLinks.meshtasticByName(name, key)
         val radio = radio(p) ?: error("Connect a ${label(p)} radio first")
-        radio.applyChannel(c).getOrThrow()
+        load(radio, c).getOrThrow()
         refreshChannels(p)
         "${c.name} added"
     }
@@ -382,7 +398,7 @@ class WebHub(val store: Store, private val scope: CoroutineScope) {
     private suspend fun createPrivateHere(p: ProtocolType, name: String): Result<EncryptedChannel> = runCatching {
         val radio = radio(p) ?: error("Connect a ${label(p)} radio first")
         val c = EncryptedChannel.createRandom(p, EncryptedChannel.AUTO_SLOT, name)
-        radio.applyChannel(c).getOrThrow()
+        load(radio, c).getOrThrow()
         refreshChannels(p)
         c
     }

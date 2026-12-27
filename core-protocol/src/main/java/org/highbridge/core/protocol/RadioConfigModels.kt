@@ -173,6 +173,23 @@ data class EncryptedChannel(
             return EncryptedChannel(protocol = ProtocolType.MESHCORE, slotIndex = slotIndex, name = n, keyBase64Url = B64_ENCODER.encodeToString(key))
         }
 
+        /**
+         * A MeshCore channel typed in by hand, to join one that already exists: any name with its secret (32 hex
+         * characters; spaces and line breaks from copying are ignored), or "#name" alone for a hashtag channel.
+         * Throws with a plain-language message when something is off.
+         */
+        fun meshCoreByName(name: String, secretText: String): EncryptedChannel {
+            val n = name.trim()
+            val hex = secretText.filterNot { it.isWhitespace() }
+            if (n.startsWith("#") && hex.isEmpty()) return meshCoreHashtag(n)
+            validate(ProtocolType.MESHCORE, AUTO_SLOT, n)?.let { throw IllegalArgumentException(it) }
+            require(hex.length == 32 && hex.all { it in '0'..'9' || it.lowercaseChar() in 'a'..'f' }) {
+                "A MeshCore secret is 32 characters of 0-9 and a-f. For a public hashtag channel, start the name with # and leave the secret empty."
+            }
+            val key = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            return EncryptedChannel(protocol = ProtocolType.MESHCORE, slotIndex = AUTO_SLOT, name = n, keyBase64Url = B64_ENCODER.encodeToString(key))
+        }
+
         fun isHashtag(c: EncryptedChannel): Boolean = c.protocol == ProtocolType.MESHCORE && c.name.startsWith("#") &&
             runCatching { meshCoreHashtag(c.name).keyBase64Url == c.keyBase64Url }.getOrDefault(false)
 

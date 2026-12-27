@@ -107,7 +107,7 @@ fun ChannelsScreen(hub: WebHub, openChat: (String) -> Unit) {
             }, enabled = link.isNotBlank()) { Text("Join") }
         }
 
-        SectionCard("Join by name") {
+        SectionCard("Join by name and key") {
             RadioPicker(radios.keys, target) { target = it }
             Text(if (target == ProtocolType.MESHCORE) "Start the name with # for a public hashtag channel anyone can join (leave the secret empty). Otherwise enter its 32-character secret."
                 else "Enter the channel's name and key (Base64). Leave the key empty for Meshtastic's default key.",
