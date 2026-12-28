@@ -10,6 +10,8 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SettingsInputAntenna
 
@@ -95,10 +97,17 @@ import java.util.Calendar
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Field tools, in six groups that open like menus, with a search and the tools you used last on top. */
+/** Field tools, in groups that open like menus, with a search and the tools you used last on top. */
 val FIELD_TOOL_GROUPS: List<org.highbridge.app.ui.MenuGroup> get() {
     fun e(route: String, title: String, sub: String, keys: String = "") = org.highbridge.app.ui.MenuEntry(route, title, sub, keys)
     return listOf(
+        org.highbridge.app.ui.MenuGroup("checkup", "Mesh check-up", "Test your MeshCore radio, the repeaters around you and your messages",
+            org.highbridge.app.ui.CheckTool.entries.map { e(it.route, it.title, it.subtitle, it.keywords + " meshcore") }),
+        org.highbridge.app.ui.MenuGroup("plan", "Plan and watch", "Where a repeater should go, and how the mesh is doing", listOf(
+            e("siteplan", "Site planner", "Score a place, find a better one, or a spot for a relay", "repeater location terrain score relay compare"),
+            e("horizon", "Horizon view", "Which repeaters stand above the hills around you", "skyline line of sight camera"),
+            e("meshhealth", "Mesh health", "Which repeaters are up, and alerts when one goes quiet", "analyzer observers down alert watch map corescope"),
+        )),
         org.highbridge.app.ui.MenuGroup("safety", "Safety and messages", "Check in, call for help, find and automate messages", listOf(
             e("checkin", "Check-in & SOS", "One tap to tell everyone you're OK, or that you need help", "emergency help ok"),
             e("search", "Search messages", "Find any message on any network", "find"),
@@ -207,6 +216,8 @@ private fun ToolGroupIcon(key: String) {
     val icons = Icons.Filled
     val dark = org.highbridge.app.ui.isDarkUi
     val (icon, color) = when (key) {
+        "checkup" -> icons.NetworkCheck to MaterialTheme.colorScheme.primary
+        "plan" -> icons.Terrain to (if (dark) StPaulMeshPalette.NightAmber else StPaulMeshPalette.Bronze)
         "safety" -> icons.HealthAndSafety to (if (dark) StPaulMeshPalette.BrickLight else StPaulMeshPalette.SchmidtBrick)
         "maps" -> icons.Explore to (if (dark) StPaulMeshPalette.NightWave else StPaulMeshPalette.Wave)
         "coverage" -> icons.CellTower to (if (dark) StPaulMeshPalette.NightAmber else StPaulMeshPalette.Bronze)

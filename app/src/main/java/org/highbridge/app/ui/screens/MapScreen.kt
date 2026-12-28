@@ -108,6 +108,8 @@ fun MapScreen() {
     var heard by remember { mutableStateOf("ALL") }
     var kind by remember { mutableStateOf("ALL") }
     val predicted by org.highbridge.app.pro.LinkBudget.shownOnMap.collectAsState()
+    val healthOn by app.meshHealth.onMap.collectAsState()
+    val healthMesh by app.meshHealth.mesh.collectAsState()
     val routes by app.db.dao().routes().collectAsState(emptyList())
     val waypoints by remember { app.db.dao().waypoints(System.currentTimeMillis()) }.collectAsState(emptyList())
     val myCoverage by app.db.dao().wardriveAllProtocols().collectAsState(emptyList())
@@ -193,6 +195,7 @@ fun MapScreen() {
                 }
             }
             if (predicted != null) item { FilterChip(true, { org.highbridge.app.pro.LinkBudget.shownOnMap.value = null }, { Text(tr("Prediction ✕")) }) }
+            if (healthOn) item { FilterChip(true, { app.meshHealth.onMap.value = false }, { Text(tr("Mesh health") + " ✕") }) }
             if (pinned != null) item { FilterChip(true, { org.highbridge.app.ui.MapFocus.point.value = null }, { Text(tr("Place from a message") + " ✕") }) }
         }
         Box(Modifier.weight(1f).clipToBounds()) {   // osmdroid can draw outside its bounds and cover the chips above
@@ -204,6 +207,7 @@ fun MapScreen() {
                 if (coverage) drawCoverage(mv, myCoverage)
                 drawFences(mv, fences)
                 if (showRoutes) drawRoutes(mv, routes, nodes, me)
+                if (healthOn) healthMesh?.let { drawHealth(mv, it) }
                 predicted?.let { c ->
                     mv.overlays += Polygon(mv).apply { points = Polygon.pointsAsCircle(GeoPoint(c.lat, c.lon), c.radiusM)
                         fillPaint.color = AColor.argb(40, 46, 160, 67); outlinePaint.color = AColor.argb(200, 46, 160, 67); outlinePaint.strokeWidth = 4f; title = c.label }
@@ -286,6 +290,7 @@ internal fun DropWaypointDialog(lat: Double, lon: Double, onDone: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(1 to "1 h", 24 to "1 day", 168 to "1 week", 0 to "Never").forEach { (h, l) -> FilterChip(hours == h, { hours = h }, { Text(l) }) }
             }
+            LocalNav.current.let { nav -> TextButton(onClick = { onDone(); nav.navigate("siteplan?at=" + Uri.encode("%.5f,%.5f".format(java.util.Locale.US, lat, lon))) }) { Text(tr("Plan a repeater here")) } }
             if (!canShare) Text(tr("Connect a Meshtastic radio to share pins. The pin is kept on this phone either way."), style = MaterialTheme.typography.labelSmall)
         } },
         confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
@@ -368,6 +373,16 @@ private fun heading(color: Int, sizePx: Int, deg: Double?): android.graphics.dra
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
     c.drawPath(p, paint); paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = s * .06f; paint.color = AColor.WHITE; c.drawPath(p, paint)
     return android.graphics.drawable.BitmapDrawable(HighbridgeApp.instance.resources, b)
+}
+
+/** Repeaters as the mesh analyzer sees them: green up, amber quiet, red down, with lines between those that pass traffic to each other. */
+private fun drawHealth(mv: MapView, m: org.highbridge.app.pro.MeshObservers.Mesh) {
+    val at = m.nodes.filter { it.lat != null && it.lon != null }.associateBy { it.keyHex }; val now = System.currentTimeMillis()
+    m.edges.sortedByDescending { it.count }.take(600).forEach { e -> val a = at[e.a] ?: return@forEach; val b = at[e.b] ?: return@forEach
+        mv.overlays += Polyline(mv).apply { setPoints(listOf(GeoPoint(a.lat!!, a.lon!!), GeoPoint(b.lat!!, b.lon!!))); outlinePaint.color = AColor.argb(150, 11, 90, 124); outlinePaint.strokeWidth = if (e.count > 100) 6f else 3f; setOnClickListener { _, _, _ -> false } } }
+    at.values.forEach { n -> val s = org.highbridge.app.pro.MeshObservers.state(n.lastHeardMs, now)
+        mv.overlays += Marker(mv).apply { position = GeoPoint(n.lat!!, n.lon!!); title = n.name; snippet = tr(s.label) + " · " + tr("last heard") + " " + timeAgo(n.lastHeardMs)
+            icon = dot(org.highbridge.app.ui.MeshHealth.color(s).toArgb(), 28, square = true); setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER) } }
 }
 
 /** Aircraft (blue), ships (brick) and APRS stations heard off the air (purple). */

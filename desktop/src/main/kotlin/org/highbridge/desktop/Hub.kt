@@ -64,6 +64,8 @@ sealed interface LinkSpec {
 
 data class NodePosition(val lat: Double, val lon: Double, val timeMs: Long)
 
+private val AGENT get() = "Highbridge-desktop/${AppInfo.version} (+https://github.com/Kabifff/Highbridge)"
+
 /** Everything the window shows: connected radios, chats, nodes and the bridge. */
 class Hub(val store: Store, private val scope: CoroutineScope, private val notify: (title: String, text: String, conv: String) -> Unit) {
     /** Battery estimates for each connected radio, keyed "PROTOCOL:nodeId". */
@@ -214,6 +216,16 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
                             fireAutomations(listOf(r), org.highbridge.app.pro.Automations.Event(n.longName.ifBlank { n.shortName }, "quiet for ${(now - n.lastHeardMs) / 60_000} min", n.protocol.shortTag, nodeKey = k))
                         }
                 }
+            }
+        }
+        // Watched repeaters: asks the mesh analyzer every half hour, while there are any.
+        scope.launch {
+            delay(60_000)
+            while (true) {
+                runCatching { meshHealth.checkWatched() }.getOrDefault(emptyList()).forEach { a ->
+                    notify(org.highbridge.app.ui.MeshHealth.alertTitle(a), org.highbridge.app.ui.MeshHealth.alertText(a), "")
+                }
+                delay(30 * 60_000)
             }
         }
         // ATAK / WinTAK: node positions as Cursor-on-Target every 30 seconds while turned on.
@@ -504,6 +516,11 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     // ---------- Messages ----------
 
     /** Readings from repeaters, rooms and sensors over time, for the history charts. */
+    /** Ground heights for the site planner and horizon view, kept for use offline. */
+    val terrain by lazy { org.highbridge.app.pro.Terrain(java.io.File(store.dir, "terrain"), AGENT) }
+    /** What the mesh analyzer says, and the repeaters being watched. */
+    val meshHealth by lazy { org.highbridge.app.ui.MeshHealth(java.io.File(store.dir, "mesh-health.json"), AGENT, { store.settings.value.checkup[it] }, ::saveCheckup) }
+    fun saveCheckup(key: String, value: String?) = store.updateSettings { it.copy(checkup = if (value == null) it.checkup - key else it.checkup + (key to value)) }
     val nodeHistory by lazy { org.highbridge.protocol.meshcore.NodeHistory(java.io.File(store.dir, "node-history")) }
     /** Repeats heard before their message was saved (a received message's copies can beat the message itself). */
     private val earlyRepeats = object : LinkedHashMap<String, String>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 200 }

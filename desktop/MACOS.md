@@ -23,6 +23,7 @@ To add missing Mac disk images to a release that was published before the Releas
 ## What to test
 
 - Connect a Meshtastic and a MeshCore radio using USB or supported TCP/Wi-Fi; check device detection, chats, nodes, maps and channel bridging in both directions.
+- With a MeshCore radio: run Tools › Mesh check-up (who's in range, ping, message test), then score a place in the Site planner and save the PDF.
 - Verify USB KISS TNC and APRS-IS, and check USB serial reconnect after unplugging. A board may need a supported macOS USB driver. macOS lists callout devices under `/dev/cu.*`.
 - Interrupt a firmware download, then retry. Check that the previous file stays usable and the replacement matches the checksum on GitHub.
 - Verify UF2 bootloader detection under `/Volumes`; only flash firmware appropriate for the board. Check ESP32 USB and Wi-Fi flashing separately with a spare radio.

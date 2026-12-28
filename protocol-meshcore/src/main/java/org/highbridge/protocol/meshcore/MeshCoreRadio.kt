@@ -551,14 +551,23 @@ class MeshCoreRadio(private val link: MeshCoreLink) : MeshRadio {
      * and we note how well we heard it. Returns the tag the answer on [traceReplies] carries. The answer isn't
      * added to the route list.
      */
-    suspend fun traceRepeater(idHex: String): Result<Int> = runCatching {
-        val id = MC.unhex(idHex)
-        val flags = MC.traceFlags(id.size) ?: error("A repeater id for a trace is 1, 2 or 4 bytes (2, 4 or 8 hex digits)")
+    suspend fun traceRepeater(idHex: String): Result<Int> = traceHops(listOf(idHex))
+
+    /**
+     * Sends a trace through [hops] (repeater ids in hex, all 1, 2 or all 4 bytes), in order. To hear it back, the last one has
+     * to be in direct range. Returns the tag its answer on [traceReplies] carries; the answer isn't added to the route list.
+     */
+    suspend fun traceHops(hops: List<String>): Result<Int> = runCatching {
+        val ids = hops.map { MC.unhex(it) }
+        val flags = MC.traceFlags(ids.firstOrNull()?.size ?: 0)?.takeIf { ids.all { i -> i.size == ids[0].size } }
+            ?: error("A repeater id for a trace is 1, 2 or 4 bytes (2, 4 or 8 hex digits)")
+        val path = ids.fold(ByteArray(0)) { a, b -> a + b }
+        require(path.size <= MC.MAX_PATH_SIZE) { "That path is too long" }
         val tag = (kotlin.random.Random.nextInt() and 0x7FFFFFFF).coerceAtLeast(1)
         synchronized(quietTraces) { if (quietTraces.size > 200) quietTraces.clear(); quietTraces.add(tag) }
-        val r = command(MC.tracePath(tag, id, flags))
+        val r = command(MC.tracePath(tag, path, flags))
         check(r[0].toInt() == MC.RESP_SENT || r[0].toInt() == MC.RESP_OK) { MC.errorText(r, "Trace") }
-        airtime(12 + id.size)
+        airtime(12 + path.size)
         tag
     }
 

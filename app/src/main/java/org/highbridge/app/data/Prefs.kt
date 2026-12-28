@@ -225,6 +225,10 @@ class Prefs(ctx: Context) {
     fun repeaterPassword(id: String): String? = sp.getString("rpw:$id", null)
     fun setRepeaterPassword(id: String, pw: String?) = save { if (pw == null) remove("rpw:$id") else putString("rpw:$id", pw) }
 
+    /** The Mesh check-up tools' own notes: earlier checks, saved plans, the mesh analyzer and watched repeaters. */
+    fun checkup(key: String): String? = sp.getString("ck:$key", null)
+    fun setCheckup(key: String, v: String?) = save { if (v == null) remove("ck:$key") else putString("ck:$key", v) }
+
     /** App update choices (GitHub builds). */
     val updateSettings = state(org.highbridge.app.update.AppUpdater.Settings.decode(sp.getString("updates", null)))
     fun setUpdateSettings(v: org.highbridge.app.update.AppUpdater.Settings) { updateSettings.value = v; save { putString("updates", v.encode()) } }

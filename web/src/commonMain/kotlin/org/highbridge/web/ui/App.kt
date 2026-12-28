@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsInputAntenna
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -73,6 +74,7 @@ enum class Screen(val label: String, val icon: ImageVector) {
     CHATS("Chats", Icons.Filled.Forum),
     NODES("Nodes", Icons.Filled.Hub),
     CHANNELS("Channels", Icons.Filled.Tag),
+    TOOLS("Tools", Icons.Filled.NetworkCheck),
     SETTINGS("Settings", Icons.Filled.Settings),
 }
 
@@ -135,6 +137,7 @@ fun App(hub: WebHub) {
                                     remoteAdmin = { p, id -> radioSettings = p to id; screen = Screen.RADIOS })
                             } ?: NodesScreen(hub, openConversation) { openNode = it }
                             Screen.CHANNELS -> ChannelsScreen(hub, openConversation)
+                            Screen.TOOLS -> ToolsScreen(hub)
                             Screen.SETTINGS -> SettingsScreen(hub)
                         }
                     }

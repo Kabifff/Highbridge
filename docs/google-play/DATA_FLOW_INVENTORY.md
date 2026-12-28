@@ -36,6 +36,8 @@ address could be verified from the repository.
 |---|---|---|---|
 | Map tiles | OSM (MAPNIK), OpenTopoMap, USGS (osmdroid tile sources) | Opening a map | IP address, tile coordinates for the area being viewed, User-Agent |
 | Elevation | `api.open-meteo.com/v1/elevation` | Line-of-sight / coverage prediction tool | Coordinates of the points on the path (may include the user's position), IP |
+| Ground heights | `s3.amazonaws.com/elevation-tiles-prod` | Site planner / horizon view | IP, map-tile numbers for the area planned (roughly 40 km around the chosen place) |
+| Mesh analyzer | User-entered CoreScope address | Opening Mesh health; every 30 minutes while repeaters are watched; after a message test | IP, public keys of repeaters looked up or watched, the content hash of test messages. No position, no message text |
 | Landmarks | `overpass-api.de` | AR view of landmarks | Bounding box around the user's position, IP |
 | Call sign lookup | `api.hamdb.org`, `callook.info` | Looking up a call sign | The call sign, IP |
 | Firmware and update checks | `api.github.com`, GitHub release downloads, `flasher.meshtastic.org`, MeshCore flasher | Firmware screen / release checks | IP, requested release |

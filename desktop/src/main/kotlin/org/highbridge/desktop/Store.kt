@@ -158,6 +158,8 @@ data class Settings(
     val drafts: Map<String, String> = emptyMap(),
     /** Repeater and room server passwords you asked Highbridge to remember, by contact. */
     val repeaterPasswords: Map<String, String> = emptyMap(),
+    /** The Mesh check-up tools' own notes: earlier checks, saved plans, the mesh analyzer and watched repeaters. */
+    val checkup: Map<String, String> = emptyMap(),
     /** Fetch previews (title, picture) for web links in messages. Off unless turned on: the site sees this computer's address. */
     val linkPreviews: Boolean = false,
     /** Blocked senders, "PROTOCOL:id" (MeshCore channel senders as "MESHCORE:name:<name>"). */
@@ -196,7 +198,7 @@ data class Settings(
         .put("aprsGateway", aprsGateway).put("aprsGatewayRegs", aprsGatewayRegs).put("autoStationId", autoStationId)
         .put("pinRecord", pinRecord ?: JSONObject.NULL).put("duressRecord", duressRecord ?: JSONObject.NULL).put("language", language)
         .put("pinFailures", pinFailures).put("pinLockedUntil", pinLockedUntil)
-        .put("chat", chat.toJson()).put("drafts", JSONObject(drafts)).put("repeaterPasswords", JSONObject(repeaterPasswords))
+        .put("chat", chat.toJson()).put("drafts", JSONObject(drafts)).put("repeaterPasswords", JSONObject(repeaterPasswords)).put("checkup", JSONObject(checkup))
         .put("linkPreviews", linkPreviews).put("blocked", JSONArray(blocked.toList()))
         .put("bridgeRules", bridgeRules).put("bridgeRelay", bridgeRelay).put("reportPolicy", reportPolicy)
         .put("pinned", JSONArray(pinned)).put("leftChats", JSONObject(leftChats)).put("nicknames", JSONObject(nicknames))
@@ -237,7 +239,7 @@ data class Settings(
                 duressRecord = if (o.isNull("duressRecord")) null else o.optString("duressRecord").ifBlank { null },
                 pinFailures = o.optInt("pinFailures", 0), pinLockedUntil = o.optLong("pinLockedUntil", 0L),
                 language = o.optString("language", ""),
-                chat = org.highbridge.app.ui.ChatOptions.fromJson(o.optString("chat", "")), drafts = o.strMap("drafts"), repeaterPasswords = o.strMap("repeaterPasswords"),
+                chat = org.highbridge.app.ui.ChatOptions.fromJson(o.optString("chat", "")), drafts = o.strMap("drafts"), repeaterPasswords = o.strMap("repeaterPasswords"), checkup = o.strMap("checkup"),
                 linkPreviews = o.optBoolean("linkPreviews", false),
                 blocked = o.optJSONArray("blocked")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() } ?: emptySet(),
                 bridgeRules = o.optString("bridgeRules", ""), bridgeRelay = o.optBoolean("bridgeRelay", false),

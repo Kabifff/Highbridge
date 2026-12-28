@@ -126,7 +126,7 @@ fun App(hub: Hub, nav: Nav, onQuit: () -> Unit) {
                         Screen.CHANNELS -> ChannelsScreen(hub)
                         Screen.RADIOS -> nav.radioSettings?.let { (p, target) -> RadioSettingsScreen(hub, p, target) { nav.radioSettings = null } } ?: RadiosScreen(hub, nav)
                         Screen.FIRMWARE -> FirmwareScreen(hub)
-                        Screen.TOOLS -> ToolsScreen(hub)
+                        Screen.TOOLS -> ToolsScreen(hub) { nav.mapFocus = null; nav.screen = Screen.MAP }
                         Screen.BRIDGE -> BridgeScreen(hub)
                         Screen.SIMULATION -> SimulationScreen()
                         Screen.SETTINGS -> SettingsScreen(hub, onQuit)

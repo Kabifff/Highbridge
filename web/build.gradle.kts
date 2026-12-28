@@ -53,7 +53,8 @@ val sharedUi by tasks.registering(Sync::class) {
             "org/highbridge/app/ui/McSettingsPanel.kt", "org/highbridge/app/ui/McRemoteAdmin.kt", "org/highbridge/app/ui/PowerUi.kt",
             "org/highbridge/app/ui/LocalPrefs.kt", "org/highbridge/app/ui/MeshInsights.kt", "org/highbridge/app/ui/HistoryCharts.kt",
             "org/highbridge/app/ui/RadioScreenMirror.kt", "org/highbridge/app/ui/LockdownPanel.kt",
-            "org/highbridge/app/pro/PowerSaving.kt", "org/highbridge/app/pro/Battery.kt", "org/highbridge/app/pro/Geo.kt")
+            "org/highbridge/app/pro/PowerSaving.kt", "org/highbridge/app/pro/Battery.kt", "org/highbridge/app/pro/Geo.kt",
+            "org/highbridge/app/ui/MeshCheckUi.kt", "org/highbridge/app/pro/MeshCheck.kt", "org/highbridge/app/pro/LinkBudget.kt")
     }
     filter { it.replace(Regex("""(kotlinx\.coroutines\.)?Dispatchers\.(Default|IO)\b"""), "org.highbridge.web.compat.RadioThread.dispatcher") }
     into(layout.buildDirectory.dir("sharedUiSrc"))

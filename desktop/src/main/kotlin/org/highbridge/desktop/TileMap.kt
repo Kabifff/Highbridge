@@ -137,6 +137,9 @@ object Tiles {
 
 data class MapMarker(val key: String, val lat: Double, val lon: Double, val label: String, val color: Color, val highlight: Boolean = false)
 
+/** A line drawn under the markers, such as a link between two repeaters. */
+data class MapLine(val lat1: Double, val lon1: Double, val lat2: Double, val lon2: Double, val color: Color, val width: Float = 2f)
+
 object Mercator {
     fun x(lon: Double, world: Double) = (lon + 180.0) / 360.0 * world
     fun y(lat: Double, world: Double): Double {
@@ -157,6 +160,7 @@ fun TileMap(
     onSelect: (String?) -> Unit = {},
     /** How strongly the map tiles show (markers stay fully drawn). */
     tileAlpha: Float = 1f,
+    lines: List<MapLine> = emptyList(),
 ) {
     val density = LocalDensity.current.density
     val tile = 256.0 * density
@@ -231,6 +235,9 @@ fun TileMap(
                 if (img != null) drawImage(img, dstOffset = dst, dstSize = IntSize(px, px), alpha = tileAlpha.coerceIn(0.2f, 1f))
                 else drawRect(Color(0xFFDAD5C8), topLeft = Offset(dst.x.toFloat(), dst.y.toFloat()), size = androidx.compose.ui.geometry.Size(px - 1f, px - 1f))
             }
+            val w = world()
+            for (l in lines) drawLine(l.color, Offset((Mercator.x(l.lon1, w) - left).toFloat(), (Mercator.y(l.lat1, w) - top).toFloat()),
+                Offset((Mercator.x(l.lon2, w) - left).toFloat(), (Mercator.y(l.lat2, w) - top).toFloat()), l.width * density)
             for (m in markers) {
                 val p = screenOf(m)
                 if (p.x < -50 || p.y < -50 || p.x > size.width + 50 || p.y > size.height + 50) continue

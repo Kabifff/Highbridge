@@ -342,6 +342,11 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         composable("help") { org.highbridge.app.ui.screens.HowToHelpScreen() }
                         composable("privacy") { org.highbridge.app.ui.PrivacyScreen() }
                         composable("bugreport") { org.highbridge.app.ui.screens.BugReportScreen() }
+                        org.highbridge.app.ui.CheckTool.entries.forEach { t -> composable(t.route) { org.highbridge.app.ui.screens.MeshCheckScreen(t) } }
+                        composable("siteplan?at={at}") { b -> org.highbridge.app.ui.screens.SitePlanScreen(b.arguments?.getString("at")?.let(Uri::decode)) }
+                        composable("siteplan") { org.highbridge.app.ui.screens.SitePlanScreen(null) }
+                        composable("horizon") { org.highbridge.app.ui.screens.HorizonScreen() }
+                        composable("meshhealth") { org.highbridge.app.ui.screens.MeshHealthScreen() }
                         composable("callsign") { org.highbridge.app.ui.screens.CallsignScreen() }
                         composable("callsign/{c}") { b -> org.highbridge.app.ui.screens.CallsignScreen(Uri.decode(b.arguments?.getString("c") ?: "")) }
                     }

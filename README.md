@@ -267,6 +267,9 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
   - Mesh band check: see how busy each part of the LoRa band is and find a quieter frequency
   - A dongle on another computer works too, through rtl_tcp
 - **This phone's radios** (Android). Wi-Fi channel crowding, a Bluetooth signal finder, cell towers with band and strength, and GPS satellites with a sign of possible interference.
+- **Mesh check-up.** Not getting through? Pick the problem and Highbridge runs the right tests on your MeshCore radio: settings against your area's preset, a station score, who's in range, pings, path traces, a message followed across the mesh, a repeater's health, live traffic, and finding a radio by its signal.
+- **Site planner and horizon.** Score a place for a repeater over real terrain, find a better spot or a relay, compare two, and save it as a PDF. See the skyline and the repeaters above it, through the camera if you like.
+- **Mesh health.** With your area's CoreScope analyzer, see which repeaters are online on the map, and get an alert when one you watch goes quiet.
 - **Packet log and noise floor.** Watch every packet your MeshCore radio hears (type, route, repeaters, signal) and chart its noise floor live.
 - **Mesh at a glance.** A histogram of how many hops away the nodes you hear are, and a US Air Quality Index estimate on nodes with particle sensors.
 - **Every sensor.** A node's page shows the newest value of every sensor it reports: air quality, light, wind, rain, soil and water, lightning, power channels and more, from Meshtastic telemetry and MeshCore Cayenne LPP.
@@ -354,6 +357,7 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **The radio's screen** live in Radio settings › Screen (Meshtastic 2.8.3 and later), worked with the on-screen buttons or the arrow keys, Enter and Esc; typing goes to radios with a keyboard
 - **Mesh beacons** your radio hears, with one click to join their channel or move the radio to their mesh
 - **Pure black (OLED)** option in Settings › Look, an **Unread** filter in Chats, reasons shown under a message a radio refused, dew point in readings, and MGRS and UTM grids on node details and in Tools
+- **Mesh check-up**: the MeshCore tests (radio check, station score, who's in range, ping, path trace, message test, repeater check and more), under Tools
 - **Chats** for every channel and private chat, with delivery checkmarks, word suggestions and a byte counter
 - **Nodes** list with signal, battery, hops and distance, and a **map** (OpenStreetMap) of every node that shares its position
 - **Bridge** Meshtastic and MeshCore (or either with Reticulum): any channels you pair up, private ones included, and private messages that start with @Name
@@ -362,6 +366,7 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **WhisperOS**: radios running WhisperOS connect like MeshCore companions over USB or Bluetooth and show as WhisperOS; MeshCore releases aren't offered as updates for them
 - **Firmware**: download Meshtastic, MeshCore or the nRF52 bootloader from GitHub and install it over USB (ESP32 boards directly, nRF52 boards through their bootloader drive), or without a cable: ESP32 over Wi-Fi or Bluetooth (Meshtastic's OTA loader) and nRF52 over Bluetooth (Nordic DFU). Each project and file comes with a plain-language note on what it's for, and the best match for your radio is marked
 - **Radio settings**: LoRa region, preset, hops and power, device role, position, power, Wi-Fi, screen, Bluetooth, MQTT (with this computer as the radio's internet), telemetry and the other modules, licensed (ham) mode, .cfg profile export and import, restart and reset. Every MeshCore companion setting: the radio's name, frequency, bandwidth, spreading factor, coding rate and power, client repeat, position and adverts, auto-add rules, telemetry sharing, delivery receipts, path hash size, region, Bluetooth PIN, clock and time zone, Wi-Fi, listen-before-talk and other tuning, statistics, identity export and import, restart, shut down and factory reset, plus settings backup and the radio's command line. Highbridge reconnects by itself after the radio restarts
+- **Mesh check-up, site planner, horizon view and mesh health**: the same tools as on Android, under Tools
 - **Node details**: signal, battery, telemetry graphs, grid square, distance and bearing, traceroute, favorites and ignore, remote admin, MeshCore paths, repeater login, status and remote commands with history charts, and finding contacts from adverts or links
 - **Chats**: replies, emoji reactions (understood by other MeshCore apps), photos over LoRa (WebP), search, resend, quick replies, CSV export, one-click check-in and SOS, repeats heard for MeshCore channel messages, optional link previews with pictures and GIFs, places from messages on the map, and blocking
 - **Map**: street, topographic, USGS topo, satellite, hybrid and terrain maps, and shared map pins (Meshtastic waypoints)

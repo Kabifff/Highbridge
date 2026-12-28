@@ -82,6 +82,8 @@ privacy policies.
 |---|---|---|
 | Maps | OpenStreetMap, OpenTopoMap, USGS tile servers | Map tiles for the area you view |
 | Line of sight / coverage prediction | Open-Meteo | Coordinates of the path being checked |
+| Site planner and horizon view | AWS Terrain Tiles | Map-tile numbers for the area around the place you plan |
+| Mesh health, repeater alerts and message test (off until you enter an address) | A mesh analyzer you choose | The repeaters you look up or watch, and the ids of test messages. Not your position or message text |
 | AR landmarks | Overpass API (OpenStreetMap) | The area around you |
 | Call sign lookup | HamDB, Callook.info | The call sign looked up |
 | Firmware and release checks | GitHub, Meshtastic and MeshCore web flashers | The release requested |

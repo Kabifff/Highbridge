@@ -303,8 +303,8 @@ fun PrivacyScreen() {
                     "Over the radio" to "What you send, your name and node ID, and your position when you share it, go out on the air. Anyone in range on the same channel can receive it; public channels are readable by all.",
                     "To your radio and watch" to "Highbridge sends messages, settings and (if you allow it) your position to the radio you connect by Bluetooth, USB or Wi-Fi, and chats to your own paired Wear OS watch.",
                     "To St. Paul Mesh" to "Only when you choose: coverage samples if you turn on coverage sharing, bug reports you send (with an email address only if you type one), and crash reports you agree to send. Sent over HTTPS to stpaulmesh.com.",
-                    "To other internet services" to "Only for features you use: map tiles (OpenStreetMap, OpenTopoMap, USGS), elevation (Open-Meteo), landmarks (Overpass), call sign lookups, APRS-IS, link previews and radio firmware downloads. Each sees your internet address.",
-                    "To places you choose" to "Webhooks, IFTTT, your own coverage endpoint and MQTT servers you set up receive exactly what those settings describe.",
+                    "To other internet services" to "Only for features you use: map tiles (OpenStreetMap, OpenTopoMap, USGS), elevation (Open-Meteo, AWS Terrain Tiles), landmarks (Overpass), call sign lookups, APRS-IS, link previews and radio firmware downloads. Each sees your internet address.",
+                    "To places you choose" to "Webhooks, IFTTT, your own coverage endpoint and MQTT servers you set up receive exactly what those settings describe. A mesh analyzer you set up sees which repeaters you look up or watch and the ids of messages you test.",
                 ).forEach { (h, b) -> Text(tr(h), fontWeight = FontWeight.Bold); Text(tr(b), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text(tr("Highbridge has no accounts, ads, analytics or tracking."), fontSize = 13.sp)
                 TextButton(onClick = { openUrl(ctx, Terms.PRIVACY_URL) }) { Text(tr("Read the full privacy policy")) }

@@ -59,6 +59,8 @@ data class Settings(
     val favorites: Set<String> = emptySet(),
     /** MeshCore repeater and room server passwords you chose to remember, by contact id. */
     val repeaterPasswords: Map<String, String> = emptyMap(),
+    /** The Mesh check-up tools' own notes, such as earlier checks. */
+    val checkup: Map<String, String> = emptyMap(),
     /** The MeshCore region preset last chosen, for the settings and backups. */
     val mcRegion: String = "",
     /** Switch a connected radio to its longest battery life plan when its battery drops to [radioGuardPct]. */
@@ -70,7 +72,7 @@ data class Settings(
     fun toJson(): JSONObject = JSONObject().put("name", name).put("theme", theme).put("reports", reports).put("oled", oled)
         .put("lastRead", JSONObject(lastRead)).put("channelTitles", JSONObject(channelTitles))
         .put("nicknames", JSONObject(nicknames)).put("favorites", JSONArray(favorites.sorted()))
-        .put("repeaterPasswords", JSONObject(repeaterPasswords)).put("mcRegion", mcRegion)
+        .put("repeaterPasswords", JSONObject(repeaterPasswords)).put("checkup", JSONObject(checkup)).put("mcRegion", mcRegion)
         .put("radioGuard", radioGuard).put("radioGuardPct", radioGuardPct).put("leftChats", JSONObject(leftChats))
     companion object {
         private fun JSONObject.strings(key: String): Map<String, String> = optJSONObject(key)?.let { r -> r.keySet().associateWith { r.optString(it) } } ?: emptyMap()
@@ -82,6 +84,7 @@ data class Settings(
             nicknames = o.strings("nicknames"),
             favorites = o.optJSONArray("favorites")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() } ?: emptySet(),
             repeaterPasswords = o.strings("repeaterPasswords"),
+            checkup = o.strings("checkup"),
             mcRegion = o.optString("mcRegion"),
             radioGuard = o.optBoolean("radioGuard", false),
             radioGuardPct = o.optInt("radioGuardPct", 25).coerceIn(5, 80),
