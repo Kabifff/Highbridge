@@ -27,6 +27,10 @@ class HighbridgeApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (!pendingWipe.resume(::eraseStoredData)) {
+            android.os.Process.killProcess(android.os.Process.myPid())
+            return
+        }
         instance = this
         // First, so even a crash while starting up is saved for a report.
         AndroidReports.install(this)
@@ -53,18 +57,29 @@ class HighbridgeApp : Application() {
         org.highbridge.app.ui.CrashReports.sendSoon(10_000)
     }
 
-    /** Duress PIN: erase messages, nodes, keys, settings and media, then close the app. It reopens looking new. */
+    private val pendingWipe by lazy { PendingWipe(File(noBackupFilesDir, "wipe-pending")) }
+
+    private fun eraseStoredData(): Boolean {
+        val database = getDatabasePath(AppDatabase.NAME)
+        runCatching { deleteDatabase(AppDatabase.NAME) }
+        var ok = listOf("", "-wal", "-shm", "-journal").none { File(database.path + it).exists() }
+        for (name in listOf("highbridge", "sdr", "bridge", "reports")) {
+            val cleared = runCatching {
+                getSharedPreferences(name, MODE_PRIVATE).edit().clear().commit()
+            }.getOrDefault(false)
+            if (!cleared) ok = false
+        }
+        return pendingWipe.eraseFiles(filesDir, cacheDir) && ok
+    }
+
+    /** Repeat on cold start before any writers can recreate data. */
     fun wipeEverything() {
+        val marked = pendingWipe.request()
         runCatching { db.close() }
-        deleteDatabase(AppDatabase.NAME)
-        prefs.wipe()
-        org.highbridge.app.sdr.Sdr.wipe()
-        // Everything the app wrote: media, Reticulum identity, node history, map tiles, exported chats, reports.
-        // Except the full edition's unpacked Python runtime, which holds nothing of yours and may not be unpacked again.
-        listOf(filesDir, cacheDir).forEach { dir -> dir.listFiles()?.filter { it.name != "chaquopy" }?.forEach { it.deleteRecursively() } }
-        getSharedPreferences("bridge", MODE_PRIVATE).edit().clear().commit()
-        getSharedPreferences("reports", MODE_PRIVATE).edit().clear().commit()
-        org.highbridge.app.ui.ActivityLog.clear()
+        runCatching { org.highbridge.app.sdr.Sdr.wipe() }
+        runCatching { org.highbridge.app.ui.ActivityLog.clear() }
+        val erased = runCatching { eraseStoredData() }.getOrDefault(false)
+        if (!marked && !erased) pendingWipe.request()
         android.os.Process.killProcess(android.os.Process.myPid())
     }
 
