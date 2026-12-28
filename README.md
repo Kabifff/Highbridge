@@ -230,6 +230,7 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
 - **Private channels**
   - Random 256-bit (Meshtastic), 128-bit (MeshCore) or 512-bit (Reticulum group) keys
   - Shared face to face with a QR code
+  - Join a MeshCore channel that already exists by typing its name and secret key
 - **MeshCore messages that other apps understand.** Emoji reactions use the text form other MeshCore apps read and send, in channels, private chats and room servers. Under a channel message you sent, "Heard 3 repeats" lists each repeater that passed it on and how strong it was; a received message shows the different routes it reached you by.
 - **Link previews, pictures and places.** Turn on link previews to see a web link's title and picture, and pictures and moving GIFs from picture links (secure links only, never devices on your own network). Coordinates (like "44.9537, -93.0900" or "44.95°N 93.09°W"), geo: links and map links in messages show how far away the place is and open it on the map.
 - **Chats your way.** Pin chats to the top, show only unread chats, channels or private chats, mark a chat unread again, press and hold a chat to delete it or leave it (a channel comes off your radio; you can keep its messages or delete only the messages), slide a message to the right to reply (Android), give nodes your own names (only on your device), show the full date and time on every message, and have channel messages deleted after a day, a week, a month or a year. Direct messages and pinned chats are always kept.

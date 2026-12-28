@@ -65,6 +65,10 @@ fun ChannelsScreen(importUri: String?) {
     // A Meshtastic channel link (meshtastic.org/e/#…) can carry several channels: add them, or replace yours with them.
     var pendingSet by remember { mutableStateOf<Pair<List<EncryptedChannel>, Boolean>?>(null) }
     var pasted by remember { mutableStateOf("") }
+    var joinName by remember { mutableStateOf("") }
+    var joinSecret by remember { mutableStateOf("") }
+    var joinError by remember { mutableStateOf<String?>(null) }
+    var joining by remember { mutableStateOf(false) }
     fun openLink(text: String): Boolean {
         val t = text.trim()
         if (org.highbridge.protocol.meshtastic.MeshtasticChannelLink.isLink(t)) {
@@ -133,6 +137,22 @@ fun ChannelsScreen(importUri: String?) {
                 org.highbridge.app.ui.HbFoldCard(tr("Join with a link"), tr("Paste a channel link from the Meshtastic app (meshtastic.org/e/…), the MeshCore app (meshcore://channel/…) or Highbridge."), key = "channels:link") {
                     OutlinedTextField(pasted, { pasted = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("https://meshtastic.org/e/#…") })
                     Button(enabled = pasted.isNotBlank(), onClick = { if (openLink(pasted)) pasted = "" else ctx.toast(tr("That channel link isn't valid"), long = true) }) { Text(tr("Join")) }
+                }
+                org.highbridge.app.ui.HbFoldCard(tr("Join by name and key"), tr("For a MeshCore channel that already exists: type its name and secret key."), key = "channels:key") {
+                    MeshCoreKeyFields(joinName, { joinName = it; joinError = null }, joinSecret, { joinSecret = it; joinError = null }, tr("Name (or #hashtag)"), joinError)
+                    Text(tr("A name starting with # is a hashtag channel: anyone who knows the name can join, so leave the secret empty."),
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(enabled = !joining && joinName.isNotBlank(), onClick = {
+                        runCatching { EncryptedChannel.meshCoreByName(joinName, joinSecret) }.onFailure { joinError = it.message }.onSuccess { c ->
+                            joining = true
+                            scope.launch {
+                                app.radios.applyChannel(c)
+                                    .onSuccess { joinName = ""; joinSecret = ""; ctx.toast(tr("%s is on your radio, slot %d").format(it.name, it.slotIndex)) }
+                                    .onFailure { ctx.toast(it.message, long = true) }
+                                joining = false
+                            }
+                        }
+                    }) { Text(tr("Join")) }
                 }
             }
         }

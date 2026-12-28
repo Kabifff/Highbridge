@@ -93,6 +93,21 @@ async function run(engine, launch) {
     // The first node's own page (a click on its name).
     if (name === 'nodes') { await page.mouse.click(450, 253); await wait(page, 1200); await page.screenshot({ path: `${out}/${engine}-6-node-page.png` }); }
   }
+  // Join a private MeshCore channel that already exists, by its name and secret: it goes in the first free slot.
+  if (engine !== 'firefox') {
+    const secret = '00112233445566778899aabbccddeeff';
+    await page.mouse.click(...nav.channels); await wait(page, 1200);
+    await page.mouse.click(500, 601); await wait(page, 800); // open "Join by name and key"
+    await page.mouse.move(700, 600); await page.mouse.wheel(0, 3000); await wait(page, 800);
+    await page.mouse.click(460, 575); await wait(page, 400); await page.keyboard.type('Block Club', { delay: 60 });
+    await page.mouse.click(890, 575); await wait(page, 400); await page.keyboard.type(secret, { delay: 60 });
+    await page.screenshot({ path: `${out}/${engine}-6-join.png` });
+    await page.mouse.click(293, 652);
+    check(`${engine}: private channel joined by name and secret`, await until(page, s => { const c = window.__fake.mc.channels[1]; return !!c && c.name === 'Block Club' && c.secret.map(b => b.toString(16).padStart(2, '0')).join('') === s; }, 10000, secret),
+      JSON.stringify(await page.evaluate(() => window.__fake.mc.channels)));
+    await wait(page, 1500);
+    await page.screenshot({ path: `${out}/${engine}-6-joined.png` });
+  }
   // WhisperOS over Bluetooth replaces the USB MeshCore radio (one radio per protocol) and is labelled as WhisperOS.
   if (engine !== 'firefox') {
     await page.mouse.click(...nav.radios); await wait(page, 800);
