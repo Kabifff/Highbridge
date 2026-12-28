@@ -1,15 +1,15 @@
-# Builds the Android app (lite and full) and the watch app, and runs the app's unit tests, on every pull request.
-# Pull requests merge on their own only once this passes (see merge-and-release.yml), so a change that breaks the
-# phone app can't reach main and the next release.
+# Android validation for pull requests and the isolated bridge fix branch.
 name: Android
 on:
+  push:
+    branches:
+      - fix/bridge-review-findings
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer commit on the same pull request replaces an older build that hasn't finished.
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
