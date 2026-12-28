@@ -3,6 +3,7 @@
 package org.highbridge.app
 
 import android.app.Application
+import kotlinx.coroutines.launch
 import org.highbridge.app.data.AppDatabase
 import org.highbridge.app.data.Prefs
 import org.highbridge.app.location.LocationScheduler
@@ -18,6 +19,11 @@ class HighbridgeApp : Application() {
     lateinit var location: LocationScheduler; private set
     lateinit var power: PowerProfileManager; private set
     lateinit var updater: org.highbridge.app.update.AndroidUpdater; private set
+
+    /** Ground heights for the site planner and horizon view, kept for use offline. */
+    val terrain by lazy { org.highbridge.app.pro.Terrain(File(filesDir, "terrain"), "Highbridge/${BuildConfig.VERSION_NAME} (Android)") }
+    /** What the mesh analyzer says, and the repeaters being watched. */
+    val meshHealth by lazy { org.highbridge.app.ui.MeshHealth(File(filesDir, "mesh-health.json"), "Highbridge/${BuildConfig.VERSION_NAME} (Android)", prefs::checkup, prefs::setCheckup) }
 
     override fun onCreate() {
         super.onCreate()
@@ -41,6 +47,8 @@ class HighbridgeApp : Application() {
             osmdroidBasePath = File(filesDir, "osmdroid")
             osmdroidTileCache = File(cacheDir, "tiles")
         }
+        // Watched repeaters are checked in the background only while there are some.
+        kotlinx.coroutines.MainScope().launch { meshHealth.watched.collect { org.highbridge.app.radio.RepeaterWatchJob.sync(this@HighbridgeApp, it.isNotEmpty()) } }
         // Reports saved last time go now if the person chose "Send automatically" (otherwise the app asks).
         org.highbridge.app.ui.CrashReports.sendSoon(10_000)
     }

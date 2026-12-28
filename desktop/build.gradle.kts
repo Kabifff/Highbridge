@@ -42,7 +42,8 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/flasher/EspRomFlasher.kt", "org/highbridge/app/flasher/Uf2.kt",
             "org/highbridge/app/flasher/UpdateChecker.kt", "org/highbridge/app/flasher/FirmwareGuide.kt", "org/highbridge/app/flasher/FirmwareZip.kt",
             "org/highbridge/app/pro/LinkBudget.kt", "org/highbridge/app/pro/Weather.kt", "org/highbridge/app/pro/SecurityTools.kt",
-            "org/highbridge/app/pro/FieldTools.kt", "org/highbridge/app/pro/LineOfSight.kt", "org/highbridge/app/pro/Automations.kt",
+            "org/highbridge/app/pro/FieldTools.kt", "org/highbridge/app/pro/MeshCheck.kt", "org/highbridge/app/pro/Terrain.kt", "org/highbridge/app/pro/SitePlan.kt", "org/highbridge/app/pro/SimplePdf.kt", "org/highbridge/app/pro/MeshObservers.kt",
+            "org/highbridge/app/pro/LineOfSight.kt", "org/highbridge/app/pro/Automations.kt",
             "org/highbridge/app/aprs/CallsignLookup.kt", "org/highbridge/app/aprs/AprsGateway.kt",
             "org/highbridge/app/ui/I18n.kt", "org/highbridge/app/flasher/Esp32OtaWifi.kt",
             "org/highbridge/app/ui/McSettingsPanel.kt", "org/highbridge/app/ui/I18nMeshCore.kt",
@@ -58,7 +59,8 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/ui/MessageFormat.kt", "org/highbridge/app/ui/I18nParity2.kt", "org/highbridge/app/ui/I18nFr.kt", "org/highbridge/app/ui/I18nDe.kt",
             "org/highbridge/app/ui/LockdownPanel.kt", "org/highbridge/app/ui/I18nFirmware.kt",
             "org/highbridge/app/ui/RadioScreenMirror.kt", "org/highbridge/app/ui/BeaconInvites.kt", "org/highbridge/app/ui/I18nV20.kt", "org/highbridge/app/ui/I18nWardrive.kt",
-            "org/highbridge/app/ui/Collapsible.kt", "org/highbridge/app/ui/MeshInsights.kt", "org/highbridge/app/ui/I18nStreamline.kt", "org/highbridge/app/ui/I18nChatMenu.kt", "org/highbridge/app/ui/I18nPolicy.kt", "org/highbridge/app/ui/I18nSdr.kt")
+            "org/highbridge/app/ui/Collapsible.kt", "org/highbridge/app/ui/MeshInsights.kt", "org/highbridge/app/ui/I18nStreamline.kt", "org/highbridge/app/ui/I18nChatMenu.kt", "org/highbridge/app/ui/I18nPolicy.kt", "org/highbridge/app/ui/I18nSdr.kt",
+            "org/highbridge/app/ui/MeshCheckUi.kt", "org/highbridge/app/ui/SitePlanUi.kt", "org/highbridge/app/ui/I18nCheck.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }

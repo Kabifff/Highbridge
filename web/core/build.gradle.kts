@@ -34,7 +34,7 @@ val sharedSources by tasks.registering(Sync::class) {
     }
     from("../../protocol-meshcore/src/main/java") {
         include("org/highbridge/protocol/meshcore/MeshCoreProtocol.kt", "org/highbridge/protocol/meshcore/MeshCoreRadio.kt",
-            "org/highbridge/protocol/meshcore/MeshReactions.kt")
+            "org/highbridge/protocol/meshcore/MeshReactions.kt", "org/highbridge/protocol/meshcore/MeshProbe.kt")
     }
     from("../../desktop/src/main/kotlin") {
         include("org/highbridge/desktop/ChannelLinks.kt")

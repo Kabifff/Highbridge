@@ -186,6 +186,13 @@ object MC {
     /** The 1-byte channel hash MeshCore puts on group packets: first byte of SHA-256 of the 16-byte secret. */
     fun channelHash(secret: ByteArray): Int = java.security.MessageDigest.getInstance("SHA-256").digest(secret)[0].toInt() and 0xFF
 
+    /**
+     * The id MeshCore analyzers file a packet under: the first 8 bytes of SHA-256 over the payload type and the payload, in
+     * hex. The route it took isn't part of it, so every copy of a packet has the same one. (Not for trace packets.)
+     */
+    fun contentHash(payloadType: Int, payload: ByteArray): String =
+        hex(java.security.MessageDigest.getInstance("SHA-256").digest(byteArrayOf(payloadType.toByte()) + payload), 8)
+
     const val TXT_PLAIN = 0; const val TXT_CLI_DATA = 1; const val TXT_SIGNED_PLAIN = 2
     const val PUB_KEY_SIZE = 32; const val MAX_PATH_SIZE = 64; const val MAX_TEXT_LEN = 160
     const val APP_PROTOCOL_VER = 3

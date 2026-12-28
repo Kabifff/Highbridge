@@ -9,6 +9,8 @@ for what each one receives.
 | stpaulmesh.com `/api/highbridge/bug` | HTTPS 443 | Developer | Only on user send (or auto, if chosen) | Bug and crash reports |
 | tile.openstreetmap.org and other osmdroid tile servers (OpenTopoMap, USGS) | HTTPS | Third parties | When a map is opened | Maps |
 | api.open-meteo.com | HTTPS | Third party | On use | Line of sight / coverage prediction |
+| s3.amazonaws.com `/elevation-tiles-prod` | HTTPS | Third party (AWS Open Data) | On use | Site planner, horizon view |
+| User-entered mesh analyzer (CoreScope) | HTTPS (HTTP only for LAN addresses) | User's choice | Off until an address is entered | Mesh health, repeater alerts, message test |
 | overpass-api.de | HTTPS | Third party | On use | AR landmarks |
 | api.hamdb.org, callook.info | HTTPS | Third parties | On use | Call sign lookup |
 | api.github.com, github.com, objects.githubusercontent.com | HTTPS | GitHub | On use | Firmware releases and release checks (no app self-update in the Play build) |

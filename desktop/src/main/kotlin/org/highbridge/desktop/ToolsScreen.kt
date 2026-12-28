@@ -38,6 +38,8 @@ import kotlin.math.sin
 
 /** The desktop tools, grouped the same way as the phone's Field tools. */
 internal val DESKTOP_TOOL_GROUPS = listOf(
+    "Mesh check-up" to org.highbridge.app.ui.CheckTool.entries.map { it.title },
+    "Plan and watch" to listOf("Site planner", "Horizon view", "Mesh health"),
     "Safety and messages" to listOf("Automations"),
     "Maps and navigation" to listOf("GPX tracks", "Geofences", "Weather"),
     "Coverage and signal" to listOf("Range", "Line of sight", "Airtime", "RF lab"),
@@ -46,9 +48,10 @@ internal val DESKTOP_TOOL_GROUPS = listOf(
 )
 
 @Composable
-fun ToolsScreen(hub: Hub) {
+fun ToolsScreen(hub: Hub, showMap: () -> Unit = {}) {
     // One menu down the side, in groups, instead of a row of fourteen tabs.
-    var tool by remember { mutableStateOf(DESKTOP_TOOL_GROUPS.first().second.first()) }
+    var tool by remember { mutableStateOf(DesktopCheckup.wanted ?: DESKTOP_TOOL_GROUPS.first().second.first()) }
+    LaunchedEffect(tool) { DesktopCheckup.wanted = tool }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Tools", "Automations, coverage planning, a map of your mesh, and a few radio extras.")
         Row(Modifier.fillMaxSize()) {
@@ -65,6 +68,7 @@ fun ToolsScreen(hub: Hub) {
             Box(Modifier.weight(1f)) {
                 ScrollPage {
                     when (tool) {
+                        in DesktopCheckup.TOOLS -> CheckupTool(hub, tool, showMap) { tool = it }
                         "Automations" -> AutomationsTool(hub)
                         "Range" -> RangeTool()
                         "Line of sight" -> LineOfSightTool(hub)

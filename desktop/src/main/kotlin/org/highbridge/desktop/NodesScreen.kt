@@ -214,8 +214,19 @@ fun MapScreen(hub: Hub, nav: Nav) {
     val pinned by org.highbridge.app.ui.MapFocus.point.collectAsState()
     var heard by remember { mutableStateOf("ALL") }
     var kind by remember { mutableStateOf("ALL") }
-    val markers = remember(positions, nodes, selected, settings.homeLat, settings.homeLon, waypoints, pinned, heard, kind) {
+    val healthOn by hub.meshHealth.onMap.collectAsState()
+    val healthMesh by hub.meshHealth.mesh.collectAsState()
+    val health = if (healthOn) healthMesh else null
+    val healthLines = remember(health) {
+        val at = health?.nodes?.filter { it.lat != null && it.lon != null }?.associateBy { it.keyHex }.orEmpty()
+        health?.edges.orEmpty().mapNotNull { e -> val a = at[e.a] ?: return@mapNotNull null; val b = at[e.b] ?: return@mapNotNull null
+            MapLine(a.lat!!, a.lon!!, b.lat!!, b.lon!!, androidx.compose.ui.graphics.Color(0x990B5A7C), if (e.count > 100) 3f else 1.5f) }
+    }
+    val markers = remember(positions, nodes, selected, settings.homeLat, settings.homeLon, waypoints, pinned, heard, kind, health) {
         buildList {
+            val now = System.currentTimeMillis()
+            health?.nodes?.forEach { n -> if (n.lat != null && n.lon != null) add(MapMarker("health:${n.keyHex}", n.lat, n.lon, n.name,
+                org.highbridge.app.ui.MeshHealth.color(org.highbridge.app.pro.MeshObservers.state(n.lastHeardMs, now)), selected == "health:${n.keyHex}")) }
             pinned?.let { p -> add(MapMarker("msg-pin", p.lat, p.lon, "📍 " + p.label.ifBlank { "Place" }, androidx.compose.ui.graphics.Color(0xFFB0413E), selected == "msg-pin")) }
             positions.forEach { (key, pos) ->
                 val p = runCatching { ProtocolType.valueOf(key.substringBefore(':')) }.getOrNull() ?: return@forEach
@@ -234,9 +245,10 @@ fun MapScreen(hub: Hub, nav: Nav) {
             TileMap(markers, focus?.lat ?: settings.mapLat, focus?.lon ?: settings.mapLon, if (focus != null) maxOf(settings.mapZoom, 13) else settings.mapZoom,
                 Modifier.fillMaxSize(),
                 onMove = { lat, lon, z -> hub.store.updateSettings { it.copy(mapLat = lat, mapLon = lon, mapZoom = z) } },
-                onSelect = { selected = it }, tileAlpha = settings.mapOpacity)
+                onSelect = { selected = it }, tileAlpha = settings.mapOpacity, lines = healthLines)
         }
         Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (healthOn) InputChip(selected = true, onClick = { hub.meshHealth.onMap.value = false }, label = { Text("Mesh health ✕") })
             Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
                 if (localMap == null) Picker("Map", TileStyles.ALL.map { it.key to it.label }, settings.mapStyle) { k -> hub.store.updateSettings { it.copy(mapStyle = k) } }
                 else Text("Offline: " + localMap!!.label, Modifier.padding(12.dp))

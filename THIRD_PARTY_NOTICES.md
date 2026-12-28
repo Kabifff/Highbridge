@@ -111,6 +111,10 @@ The topographic style uses OpenTopoMap (CC-BY-SA).
 USGS topo, imagery, shaded relief and hydrography tiles come from The National Map (U.S. Geological Survey), public domain.
 AR landmarks come from OpenStreetMap through the Overpass API (ODbL).
 Line-of-sight ground heights come from the Open-Meteo elevation API (CC BY 4.0), based on the Copernicus DEM.
+Site planner and horizon ground heights come from Terrain Tiles on AWS (Mapzen, a Linux Foundation project), which combine open data including
+ETOPO1 (NOAA), GMTED2010, SRTM and 3DEP (U.S. Geological Survey), EU-DEM (produced using Copernicus data and information funded by the
+European Union), ArcticDEM (Polar Geospatial Center), Geoscience Australia, Natural Resources Canada (Open Government Licence - Canada),
+LINZ New Zealand (CC BY), Kartverket Norway (CC BY 4.0), the UK Environment Agency (Open Government Licence), data.gv.at Austria and INEGI Mexico.
 Call sign lookups use callook.info (FCC data) and HamDB.
 
 ### Optional desktop Reticulum service

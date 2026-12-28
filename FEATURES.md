@@ -213,6 +213,26 @@ Works with an RTL-SDR, HackRF or Airspy on the phone's USB port. It only receive
 | Other receivers (Airspy HF+, SDRplay) | ✗ | Each needs its own driver behind the same interface (`sdr/…/SdrSource.kt`) |
 | This phone's own radios | ✓ | Wi-Fi networks and crowding, Bluetooth signal finder, cell towers, GPS satellites. Android doesn't give apps the raw signal |
 
+## Mesh check-up and planning
+
+Tests of a MeshCore radio and the mesh around it (Field tools › Mesh check-up; Tools on Windows, Mac, the web and iPhone), and planning over real terrain (Android, Windows and Mac). Pings and traces go only through the repeaters they name; only the message test floods.
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| What's wrong? | ✓ | Pick a problem ("Why didn't my message get through?", "Nobody hears me", "Is a repeater down, or is it me?") and the right tests run, with a plain answer; earlier checks are kept |
+| Radio check | ✓ | Frequency, bandwidth, spreading factor and coding rate against your area's preset, and one button to match it after a confirmation |
+| Station score | ✓ | Out of 100, from real answers in both directions, with the one change that would help most |
+| Who's in range | ✓ | MeshCore discovery on demand (firmware 1.10 or later) |
+| Ping, path trace, signal sweep | ✓ | Signal both ways to one repeater, on every hop of a path out and back, or to every repeater within a radius |
+| Message test | ✓ | Which repeaters pass a message on and by what route; with a mesh analyzer, which stations heard it and how far away |
+| Repeater check | ✓ | Battery, noise, airtime, queue and traffic explained; neighbours gained and lost, and settings advice, with the admin password. Read only |
+| Live traffic | ✓ | Packet types, how busy the channel is, and which repeaters carry your messages |
+| Find by signal | ✓ | Warmer or colder as you move; a beep and a direction rose on Android |
+| Site planner | ✓ | Scores a place by reach, separate sites and directions; finds a better spot nearby or a spot for a relay, compares two places, saves plans and exports PDF. An estimate from ground heights: buildings and trees aren't in it |
+| Horizon view | ✓ | The skyline out to 40 km and the repeaters above it, over the camera on Android |
+| Mesh health | ✓ | Which repeaters are online, their links, who hears them and two weeks of history, also on the map; needs the address of a CoreScope analyzer |
+| Alerts for watched repeaters | ✓ | One when a repeater goes quiet (6 to 48 hours) and one when it's back. Checked every half hour: on Android in the background, on Windows and Mac while Highbridge runs |
+
 ## Still to come
 
 | Feature | Highbridge | Notes |
