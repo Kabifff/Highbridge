@@ -17,9 +17,9 @@ RepoType: git
 Repo: https://github.com/Kabifff/Highbridge.git
 
 Builds:
-  - versionName: 0.24.0
-    versionCode: 47
-    commit: v0.24.0
+  - versionName: 0.25.0
+    versionCode: 48
+    commit: v0.25.0
     subdir: app
     gradle:
       - lite
@@ -41,5 +41,5 @@ Builds:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 0.24.0
-CurrentVersionCode: 47
+CurrentVersion: 0.25.0
+CurrentVersionCode: 48
