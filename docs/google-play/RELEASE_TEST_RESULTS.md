@@ -96,3 +96,17 @@ Also fixed: the desktop build was missing `I18nPolicy.kt` in its shared-source l
 | `./gradlew -p web :core:wasmJsNodeTest` | NOT RUN here (the container's proxy blocks the Yarn download), so CI has to check it |
 
 Dependabot alert #53 (Kotlin Gradle plugin, patched in 2.4.20) stays open until the main build moves to Kotlin 2.4.
+
+## Kotlin 2.4.21 (Dependabot, CVE-2026-53914)
+
+- The main build moves from Kotlin 2.2.21 to 2.4.21, the version `web/` uses, and KSP from 2.2.21-2.0.5 to 2.3.16. This covers the Kotlin Gradle plugin advisory left open above.
+- `android { kotlinOptions { … } }` is replaced by `kotlin { compilerOptions { … } }` in every Android module. The JVM target is still 17.
+- In the resolved runtime classpaths of the phone (Lite and Full), watch and desktop apps, only the Kotlin standard library changes (2.2.21 → 2.4.21).
+
+| Command | Result |
+|---|---|
+| `./gradlew :app:testLiteDebugUnitTest :app:assembleLiteDebug :app:assembleFullDebug :wear:assembleDebug :desktop:test :desktop:createDistributable` | PASS |
+| `./gradlew :app:testFullDebugUnitTest` | PASS on a second run. `LinkTest.mqttSessionEndsWithItsRadio` failed once in the first: MQTT stops just before the radio's state changes, and the test can look in between |
+| `./gradlew assembleLiteRelease assembleFullRelease` | PASS |
+| `./gradlew -Phb.play=true bundleLiteRelease :wear:bundleRelease` | PASS |
+| `./gradlew :app:lintFullDebug` | FAIL: lint itself crashes (`findFirCompiledSymbol`), and does the same on Kotlin 2.2.21 |

@@ -72,7 +72,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources { excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/INDEX.LIST", "META-INF/DEPENDENCIES") } }
     // Room schema files let the migration test rebuild old database versions.
@@ -93,6 +92,8 @@ android {
         unitTests.all { it.systemProperty("hb.shots", if (project.hasProperty("hb.shots")) "on" else "off"); it.maxHeapSize = "2g" }
     }
 }
+
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 // Every build variant writes the same Room schema folder. Run one schema writer at a time, so no
