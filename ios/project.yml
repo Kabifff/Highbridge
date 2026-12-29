@@ -9,8 +9,8 @@ options:
 settings:
   base:
     # The same version as the Android, Windows, Mac and web apps (CONTRIBUTING.md, "A new version").
-    MARKETING_VERSION: "0.24.0"
-    CURRENT_PROJECT_VERSION: "47"
+    MARKETING_VERSION: "0.25.0"
+    CURRENT_PROJECT_VERSION: "48"
 targets:
   Highbridge:
     type: application
