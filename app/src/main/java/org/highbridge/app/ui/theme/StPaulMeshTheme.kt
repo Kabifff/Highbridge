@@ -8,6 +8,15 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.geometry.Offset
 
 /** Atomic Saint Paul and West Seventh After Dark. */
 object StPaulMeshPalette {
@@ -184,5 +193,31 @@ fun protocolColor(p: org.highbridge.core.protocol.ProtocolType): Color {
         org.highbridge.core.protocol.ProtocolType.MESHCORE -> if (dark) StPaulMeshPalette.MeshCoreDark else StPaulMeshPalette.MeshCore
         org.highbridge.core.protocol.ProtocolType.RETICULUM -> if (dark) StPaulMeshPalette.ReticulumDark else StPaulMeshPalette.Reticulum
         org.highbridge.core.protocol.ProtocolType.APRS -> if (dark) StPaulMeshPalette.AprsDark else StPaulMeshPalette.Aprs
+    }
+}
+
+// Cache a small repeating layer of ink flecks instead of generating noise on every frame.
+@Composable
+fun Modifier.printGrain(): Modifier {
+    if (LocalHbOled.current) return this
+    val night = LocalHbDark.current
+    return drawWithCache {
+        val tile = ImageBitmap(192, 192)
+        val canvas = androidx.compose.ui.graphics.Canvas(tile)
+        val random = kotlin.random.Random(7)
+        for (ink in listOf(Color(0xFF502B16), Color(0xFFFFECC2))) {
+            val paint = Paint().apply {
+                color = ink.copy(alpha = if (night) .075f else .105f)
+                strokeWidth = 1.35f
+            }
+            canvas.drawPoints(PointMode.Points, List(3100) {
+                Offset(random.nextFloat() * tile.width, random.nextFloat() * tile.height)
+            }, paint)
+        }
+        val brush = ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush)
+        }
     }
 }

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.app
 
+import org.highbridge.app.ui.theme.printGrain
 import org.highbridge.app.ui.hapticTaps
 import org.highbridge.app.ui.tr
 
@@ -52,8 +53,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -278,12 +287,39 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
             val route = back?.destination?.route
             androidx.compose.runtime.CompositionLocalProvider(org.highbridge.app.ui.LocalOpenDrawer provides
                 (if (onboarded && route != "welcome") ({ scope.launch { drawer.open() } }) else null)) {
-            Scaffold(containerColor = MaterialTheme.colorScheme.background, bottomBar = {
-                if (onboarded && tabs.any { it.route == route }) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            Scaffold(modifier = Modifier.printGrain(), containerColor = MaterialTheme.colorScheme.background, bottomBar = {
+                if (onboarded && tabs.any { it.route == route }) NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp,
+                    modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                ) {
+                    val colors = MaterialTheme.colorScheme
+                    val night = org.highbridge.app.ui.isDarkUi
+                    val trim = if (night) colors.primary else colors.secondary
                     tabs.forEach { t ->
-                        NavigationBarItem(selected = route == t.route, onClick = { nav.navigate(t.route) { popUpTo("chats"); launchSingleTop = true } },
-                            icon = { Icon(t.icon, null) }, label = { Text(tr(t.label)) },
-                            colors = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.onSecondary, indicatorColor = MaterialTheme.colorScheme.secondary))
+                        val active = route == t.route
+                        val ink = if (active) colors.onSecondary else colors.onBackground
+                        Column(Modifier.weight(1f).padding(horizontal = 3.dp).drawBehind {
+                            val step = size.width / 12
+                            repeat(11) { i ->
+                                val x = step * (i + 1)
+                                val h = when {
+                                    active && i == 5 -> 7.dp
+                                    i % 5 == 0 -> 5.dp
+                                    else -> 2.dp
+                                }
+                                drawLine(if (active && i == 5) colors.secondary else trim, Offset(x, size.height),
+                                    Offset(x, size.height - h.toPx()), 1.dp.toPx())
+                            }
+                        }.padding(bottom = 9.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (active) colors.secondary else Color.Transparent)
+                            .selectable(active, role = Role.Tab, onClick = {
+                                nav.navigate(t.route) { popUpTo("chats"); launchSingleTop = true }
+                            }).padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(t.icon, null, tint = ink)
+                            Text(tr(t.label), color = ink, style = MaterialTheme.typography.titleMedium,
+                                fontSize = MaterialTheme.typography.labelLarge.fontSize, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }) { pad ->

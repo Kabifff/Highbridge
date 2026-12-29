@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.web.ui
 
+import org.highbridge.app.ui.theme.printGrain
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -104,13 +105,15 @@ fun App(hub: WebHub) {
         BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             val wide = maxWidth >= 840.dp
             Scaffold(
+                modifier = Modifier.printGrain(),
                 containerColor = MaterialTheme.colorScheme.background,
                 topBar = { TopBar(hub) },
                 bottomBar = {
                     if (!wide) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                         Screen.entries.forEach { s ->
-                            NavigationBarItem(selected = screen == s, onClick = { go(s) },
-                                icon = { NavIcon(s, if (s == Screen.CHATS) unread else 0) }, label = { Text(s.label) })
+                            NavigationBarItem(colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                indicatorColor = MaterialTheme.colorScheme.secondary, selectedIconColor = MaterialTheme.colorScheme.onSecondary), selected = screen == s, onClick = { go(s) },
+                                icon = { NavIcon(s, if (s == Screen.CHATS) unread else 0) }, label = { Text(s.label, fontFamily = DisplayFont, fontStyle = FontStyle.Italic) })
                         }
                     }
                 },
@@ -121,7 +124,8 @@ fun App(hub: WebHub) {
                         NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                             Spacer(Modifier.height(8.dp))
                             Screen.entries.forEach { s ->
-                                NavigationRailItem(selected = screen == s, onClick = { go(s) },
+                                NavigationRailItem(colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                                indicatorColor = MaterialTheme.colorScheme.secondary, selectedIconColor = MaterialTheme.colorScheme.onSecondary), selected = screen == s, onClick = { go(s) },
                                     icon = { NavIcon(s, if (s == Screen.CHATS) unread else 0) }, label = { Text(s.label) })
                             }
                         }

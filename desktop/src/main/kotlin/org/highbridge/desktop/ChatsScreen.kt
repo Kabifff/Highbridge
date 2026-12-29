@@ -91,6 +91,17 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(300.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
             ScreenTitle("Chats")
+            val night = org.highbridge.app.ui.theme.LocalHbDark.current
+            val print = remember {
+                val bytes = requireNotNull(Hub::class.java.getResourceAsStream("/west_seventh.png")).use { it.readBytes() }
+                org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
+            }
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(108.dp)) {
+                val half = print.height / 2
+                drawImage(print, srcOffset = androidx.compose.ui.unit.IntOffset(0, if (night) 1 else half + 1),
+                    srcSize = androidx.compose.ui.unit.IntSize(print.width, half - 2),
+                    dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
+            }
             StatusButtons(hub)
             if (convs.isEmpty()) {
                 Text("No chats yet. Connect a radio on the Radios screen and its channels show up here.",

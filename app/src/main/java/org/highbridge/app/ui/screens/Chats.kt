@@ -34,6 +34,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.Hub
@@ -63,7 +65,7 @@ import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Badge
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -166,14 +168,20 @@ fun ChatsScreen(openDrawer: () -> Unit) {
             " · ${radios.size} radio${if (radios.size == 1) "" else "s"} connected", skyline = true, actions = {
             IconButton(onClick = { nav.navigate("search") }) { Icon(Icons.Filled.Search, "Search messages") }
         })
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (radios.isEmpty()) TextButton(onClick = { nav.navigate("connect") }) { Text(tr("Connect a radio")) }
-            radios.values.forEach { r ->
-                val dev by r.deviceInfo.collectAsState()
-                Row(Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surface).padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Dot(protocolColor(r.protocol)); Text("${r.protocol.shortTag} · ${dev?.substringAfter("· ")?.take(14) ?: "connected"}", fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (radios.isEmpty()) TextButton(onClick = { nav.navigate("connect") }) { Text(tr("Connect a radio")) }
+                radios.values.forEach { r ->
+                    val dev by r.deviceInfo.collectAsState()
+                    Row(Modifier.border(1.dp, if (org.highbridge.app.ui.isDarkUi) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surface).padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Dot(protocolColor(r.protocol)); Text("${r.protocol.shortTag} · ${dev?.substringAfter("· ")?.take(14) ?: "connected"}", fontSize = 12.sp)
+                    }
                 }
+            }
+            if (radios.isNotEmpty()) SmallFloatingActionButton(onClick = { newChat = true },
+                containerColor = if (org.highbridge.app.ui.isDarkUi) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary) {
+                Icon(Icons.Filled.Add, "New chat")
             }
         }
         if (bridge != null) {
@@ -197,7 +205,11 @@ fun ChatsScreen(openDrawer: () -> Unit) {
         if (convs.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(listOf("ALL" to tr("All"), "UNREAD" to (tr("Unread") + if (unreadTotal > 0) " ($unreadTotal)" else ""), "CHANNELS" to tr("Channels"), "DIRECT" to tr("Direct"))) { (k, label) ->
-                androidx.compose.material3.FilterChip(filter == k, { app.prefs.setChatFilter(k) }, { Text(label) })
+                androidx.compose.material3.FilterChip(filter == k, { app.prefs.setChatFilter(k) }, { Text(label, fontWeight = FontWeight.Bold) },
+                    shape = RoundedCornerShape(5.dp),
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondary))
             }
         }
         Box(Modifier.weight(1f)) {
@@ -226,8 +238,6 @@ fun ChatsScreen(openDrawer: () -> Unit) {
                 if (dms.isNotEmpty()) item { SectionLabel(tr("Direct messages")) }
                 items(dms) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames, rememberedTitles), c.lastText, c.lastTime, c.unread, false, false, listScope) { togglePin(c.conversation) } }
             }
-            if (radios.isNotEmpty()) FloatingActionButton(onClick = { newChat = true }, Modifier.align(Alignment.BottomEnd).padding(20.dp),
-                containerColor = if (org.highbridge.app.ui.isDarkUi) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary) { Icon(Icons.Filled.Add, "New chat") }
         }
     }
     if (newChat) NewChatDialog(onDismiss = { newChat = false })

@@ -4,6 +4,12 @@ package org.highbridge.app.ui
 
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,13 +73,13 @@ fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = nu
             // The side menu, in the same place on every screen.
             LocalOpenDrawer.current?.let { open -> IconButton(onClick = open) { Icon(androidx.compose.material.icons.Icons.Filled.Menu, "Menu") } }
         }
-        if (skyline) {
+        if (skyline && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 520) {
             if (onBack == null) Text("WEST SEVENTH  •  SAINT PAUL, MN", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp),
                 color = if (isDarkUi) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
                 fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-            Skyline(Modifier.fillMaxWidth().height(if (onBack == null) 76.dp else 44.dp))
+            Skyline(Modifier.fillMaxWidth().height(if (onBack == null) 114.dp else 64.dp))
         }
-        Box(Modifier.fillMaxWidth().height(3.dp).background(StPaulMeshPalette.Gold))
+        if (!skyline) Box(Modifier.fillMaxWidth().height(2.dp).background(StPaulMeshPalette.Gold))
     }
 }
 
@@ -81,37 +87,15 @@ fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = nu
 @Composable
 fun Skyline(modifier: Modifier = Modifier) {
     val dark = isDarkUi
-    Canvas(modifier.clip(androidx.compose.ui.graphics.RectangleShape).background(if (dark) Color(0xFF163438) else Color(0xFF9CC6BC))) {
-        val w = size.width; val h = size.height; val sx = w / 390f; val sy = h / 34f
-        fun p(x: Float, y: Float) = Offset(x * sx, y * sy)
-        val bluff = if (dark) Color(0xFF354F3B) else Color(0xFF607744)
-        val ink = Color(0xFFFFE8BD)
-        val sun = p(195f, 18f)
-        val radius = minOf(19 * sx, 8 * sy)
-        drawCircle(StPaulMeshPalette.Gold, radius, sun)
-        for (scale in listOf(1.35f, 1.7f, 2.05f)) {
-            val r = radius * scale
-            drawArc(if (dark) ink else Color(0xFF235557), 226f, 88f, false,
-                sun - Offset(r, r), Size(2 * r, 2 * r), style = Stroke(1.dp.toPx()))
-        }
-        drawRect(if (dark) Color(0xFF24474A) else Color(0xFF689A91), p(0f, 20f), Size(w, 10 * sy))
-        drawPath(Path().apply { moveTo(0f, h); lineTo(0f, 20 * sy); quadraticTo(30 * sx, 16 * sy, 70 * sx, 19 * sy); lineTo(96 * sx, 24 * sy); lineTo(100 * sx, h); close() }, bluff)
-        drawPath(Path().apply { moveTo(w, h); lineTo(w, 18 * sy); quadraticTo(360 * sx, 14 * sy, 320 * sx, 19 * sy); lineTo(292 * sx, 24 * sy); lineTo(288 * sx, h); close() }, bluff)
-        drawRect(if (dark) StPaulMeshPalette.MeshCore.copy(alpha = .5f) else StPaulMeshPalette.River, p(0f, 30f), Size(w, 4 * sy))
-        drawRect(ink, p(18f, 10f), Size(14 * sx, 10 * sy))
-        drawArc(ink, 180f, 180f, true, p(18f, 4f), Size(14 * sx, 13 * sy))
-        drawRect(Color(0xFFAC4934), p(42f, 6f), Size(9 * sx, 14 * sy))
-        drawRect(StPaulMeshPalette.NightAmber, p(45f, 9f), Size(3 * sx, 3 * sy))
-        drawRect(ink, p(96f, 20f), Size(198 * sx, 3 * sy))
-        drawPath(Path().apply { moveTo(130 * sx, 31 * sy); quadraticTo(195 * sx, 11 * sy, 260 * sx, 31 * sy) }, ink, style = Stroke(2.5f * sx))
-        for (dx in listOf(-60f, -48f, -36f, -24f, 24f, 36f, 48f, 60f)) {
-            val bottom = 21f + 10f * dx * dx / (65f * 65f)
-            if (bottom > 23f) drawLine(ink, p(195f + dx, 23f), p(195f + dx, bottom), 1.5f * sx)
-        }
-        drawLine(ink, p(25f, 2f), p(25f, 5f), 1.4f * sx)
-        for (x in listOf(42f, 46f, 49f)) drawRect(Color(0xFFAC4934), p(x, 4f), Size(2 * sx, 3 * sy))
-        for (i in 0..2) drawLine(StPaulMeshPalette.Gold, p(181f + i * 4, 31f + i),
-            p(209f - i * 4, 31f + i), .6.dp.toPx())
+    val art = ImageBitmap.imageResource(org.highbridge.app.R.drawable.west_seventh)
+    val frame = RoundedCornerShape(12.dp)
+    val edge = if (dark) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+    Canvas(modifier.padding(horizontal = 5.dp).clip(frame).border(1.dp, edge, frame)) {
+        // The two matching prints share one sheet, night above day.
+        val half = art.height / 2
+        drawImage(art, srcOffset = IntOffset(0, if (dark) 1 else half + 1),
+            srcSize = IntSize(art.width, half - 2),
+            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
     }
 }
 
@@ -133,7 +117,24 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, inset: Boolean = t
             .padding(horizontal = if (night) 0.dp else 8.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
             color = if (night) scheme.primary else scheme.onSecondary)
-        Box(Modifier.weight(1f).height(1.dp).background(if (night) scheme.primary else scheme.secondary))
+        val ink = if (night) scheme.primary else scheme.secondary
+        Box(Modifier.weight(1f).height(1.dp).background(ink))
+        Canvas(Modifier.size(20.dp)) {
+            if (night) {
+                repeat(5) { i ->
+                    val x = size.width * i / 5
+                    val h = size.height * (i + 1) / 12
+                    drawLine(ink, Offset(x, center.y - h), Offset(x, center.y + h), 1.dp.toPx())
+                }
+            } else {
+                repeat(8) { i ->
+                    val a = i * Math.PI / 4
+                    val end = center + Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * (size.width * .42f)
+                    drawLine(scheme.primary, center, end, 1.dp.toPx())
+                    drawCircle(ink, 1.3.dp.toPx(), end)
+                }
+            }
+        }
     }
 }
 

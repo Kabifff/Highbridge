@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.desktop
 
+import org.highbridge.app.ui.theme.printGrain
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -111,7 +112,7 @@ fun App(hub: Hub, nav: Nav, onQuit: () -> Unit) {
     val accent = runCatching { Accent.valueOf(settings.accent) }.getOrDefault(Accent.COMO)
     // A new language redraws everything: every label goes through tr() as it's drawn.
     key(settings.language) { StPaulMeshTheme(darkTheme = dark, accent = accent, oled = settings.oled) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.fillMaxSize().printGrain(), color = MaterialTheme.colorScheme.background) {
             val locked by hub.locked.collectAsState()
             if (locked) { LockScreen(hub); return@Surface }
             org.highbridge.app.ui.CrashReportPrompt(asking = settings.reportPolicy == org.highbridge.app.ui.CrashReports.Policy.ASK.key)
@@ -162,6 +163,8 @@ private fun SideRail(hub: Hub, nav: Nav) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Screen.entries.forEach { s ->
                 NavigationRailItem(
+                    colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                                indicatorColor = MaterialTheme.colorScheme.secondary, selectedIconColor = MaterialTheme.colorScheme.onSecondary),
                     selected = nav.screen == s, onClick = { nav.screen = s },
                     icon = {
                         if (s == Screen.CHATS && unread > 0) BadgedBox(badge = { Badge { Text(if (unread > 99) "99+" else "$unread") } }) { Icon(s.icon, s.title) }
