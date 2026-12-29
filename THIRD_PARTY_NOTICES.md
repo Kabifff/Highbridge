@@ -34,7 +34,7 @@ The Codec2 files are unmodified copies from https://github.com/drowe67/codec2. T
 | Component | Version | License | Copyright |
 |---|---|---|---|
 | AndroidX and Jetpack Compose (activity, core, lifecycle, navigation, room, documentfile, compose ui/material3/icons) | Compose BOM 2024.12.01, Room 2.6.1 | Apache-2.0 | The Android Open Source Project |
-| Kotlin standard library, kotlinx.coroutines | 2.1.0, 1.9.0 | Apache-2.0 | JetBrains s.r.o. and Kotlin contributors |
+| Kotlin standard library, kotlinx.coroutines | 2.4.21, 1.9.0 | Apache-2.0 | JetBrains s.r.o. and Kotlin contributors |
 | Wire runtime, Okio | 6.4.7, 3.17.0 | Apache-2.0 | Square, Inc. / Block, Inc. |
 | osmdroid | 6.1.20 | Apache-2.0 | osmdroid contributors |
 | ZXing core | 3.5.3 | Apache-2.0 (see NOTICE) | ZXing authors |
@@ -57,7 +57,7 @@ above included), plus these parts:
 |---|---|---|---|
 | Compose Multiplatform for desktop, with Skiko | 1.7.3 | Apache-2.0 | JetBrains s.r.o. and the Android Open Source Project |
 | Skia, inside Skiko | — | BSD-3-Clause | Google LLC |
-| Kotlin standard library, kotlinx.coroutines | 2.1.0, 1.9.0 | Apache-2.0 | JetBrains s.r.o. and Kotlin contributors |
+| Kotlin standard library, kotlinx.coroutines | 2.4.21, 1.9.0 | Apache-2.0 | JetBrains s.r.o. and Kotlin contributors |
 | Wire runtime, Okio | 6.4.7, 3.17.0 | Apache-2.0 | Square, Inc. / Block, Inc. |
 | jSerialComm | 2.11.0 | Apache-2.0 (it is also offered under LGPL-3.0) | Fazecast, Inc. |
 | JSON-java (org.json) | 20261213 | Public domain | Sean Leary |
