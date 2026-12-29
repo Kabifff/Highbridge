@@ -48,7 +48,7 @@ private fun readValue(c: JsAny): Promise<JsAny?> = js("c.readValue()")
 private fun writeValue(c: JsAny, data: JsAny): Promise<JsAny?> =
     js("(c.properties && c.properties.write && c.writeValueWithResponse) ? c.writeValueWithResponse(data) : (c.writeValueWithoutResponse ? c.writeValueWithoutResponse(data) : c.writeValue(data))")
 
-/** Bluetooth radios through Web Bluetooth: Chrome, Edge, Opera and other Chromium browsers (not Firefox or Safari). */
+/** Bluetooth radios through Web Bluetooth: provided by the browser or a site-authorized extension. */
 object WebBluetooth {
     val isSupported: Boolean get() = bleSupported()
 

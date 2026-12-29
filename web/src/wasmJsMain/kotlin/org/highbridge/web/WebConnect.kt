@@ -31,10 +31,9 @@ object BrowserTexts {
     }
 
     fun noBluetooth(): String = when {
-        Browser.isIOS -> "iPhones and iPads can't connect to Bluetooth radios from a web page. Use the Highbridge app, or a computer with Chrome or Edge."
-        Browser.isFirefox -> "Firefox doesn't let web pages use Bluetooth. Connect the radio with a USB cable, or open this page in Chrome or Edge."
-        Browser.isSafari -> "Safari doesn't let web pages use Bluetooth. Open this page in Chrome or Edge."
         !Browser.isSecure -> "Bluetooth radios only work on a secure (https) page."
+        Browser.isSafari || Browser.isIOS -> "In Safari, enable a Web Bluetooth extension for this site and try again, or use the Highbridge app."
+        Browser.isFirefox -> "Firefox doesn't let web pages use Bluetooth. Connect the radio with a USB cable, or open this page in Chrome or Edge."
         Browser.userAgent.contains("Linux") && !Browser.isAndroid ->
             "On Linux, Chrome keeps Bluetooth for web pages switched off. Turn on chrome://flags/#enable-experimental-web-platform-features and restart Chrome, or connect by USB."
         else -> "This browser can't connect to Bluetooth radios. Use Chrome, Edge or Opera."

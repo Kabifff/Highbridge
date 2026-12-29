@@ -57,9 +57,12 @@ actual fun ConnectSection(hub: WebHub, enabled: Boolean) {
                 hub.connectUsb().onFailure { hub.toast(it.message ?: "Couldn't connect") }
             }
         }
+        // An extension may expose requestDevice after composition. connectBluetooth rechecks on tap.
+        val supported = Browser.bluetooth
+        val retry = !supported && Browser.isSecure && (Browser.isSafari || Browser.isIOS)
         ConnectCard(Icons.Filled.Bluetooth, "Bluetooth",
-            "Pair with a radio nearby. Works in Chrome, Edge and Opera on Windows, macOS, ChromeOS and Android.",
-            if (Browser.bluetooth) null else BrowserTexts.noBluetooth(), "Connect by Bluetooth", enabled = enabled) {
+            if (retry) BrowserTexts.noBluetooth() else "Choose a nearby Meshtastic, MeshCore or WhisperOS radio in the Bluetooth picker.",
+            if (supported || retry) null else BrowserTexts.noBluetooth(), "Connect by Bluetooth", enabled = enabled) {
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 hub.connectBluetooth().onFailure { hub.toast(it.message ?: "Couldn't connect") }
             }

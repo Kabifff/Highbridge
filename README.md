@@ -404,7 +404,7 @@ The web version runs the same Meshtastic and MeshCore code as the other apps, co
 | Chrome, Edge, Opera, Brave, Vivaldi (Windows, macOS, ChromeOS) | ✓ | ✓ |
 | Chrome on Linux | ✓ | With `chrome://flags/#enable-experimental-web-platform-features` turned on |
 | Chrome on Android | | ✓ |
-| Safari, and every browser on iPhone and iPad | ✗ | ✗ (use the apps) |
+| Safari (including iPhone and iPad) | ✗ | Requires a [Web Bluetooth extension](web/README.md#safari-bluetooth-test) (experimental) |
 
 - **Connect** a Meshtastic radio and a MeshCore companion at the same time. On USB it works out which firmware is on the port, as the desktop app does. WhisperOS radios connect like MeshCore companions and show as WhisperOS
 - **Chats** for every channel and private chat, with delivery checkmarks and a byte counter; **Nodes** heard by each radio, each with its own page (your name for it, favorites, telemetry, traceroute, neighbors, MeshCore repeater admin); **Radio settings**: every Meshtastic and MeshCore setting, the same panels as the apps, plus Meshtastic remote admin and power plans; **Channels**: join from a meshtastic.org/e/, meshcore:// or Highbridge link, by name (MeshCore #hashtag channels too) or make a private channel with a random key, and copy any channel's link

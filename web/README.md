@@ -41,11 +41,25 @@ simulator (`./gradlew -p web :core:iosSimulatorArm64Test` on a Mac).
 ## Browsers
 
 USB uses the Web Serial API (Firefox 151+ on a computer, Chrome, Edge, Opera and other Chromium browsers). Bluetooth uses
-Web Bluetooth (Chromium browsers on Windows, macOS, ChromeOS and Android; on Linux behind a Chrome flag). Safari and iOS
-have neither. Both APIs need a secure (https) page, and a click to open the browser's device picker. The site must allow
+Web Bluetooth (Chromium browsers on Windows, macOS, ChromeOS and Android; on Linux behind a Chrome flag). Safari needs an extension for Bluetooth. Both APIs need a secure (https) page, and a click to open the browser's device picker. The site must allow
 them in its `Permissions-Policy` header and allow WebAssembly (`'wasm-unsafe-eval'`) in its `Content-Security-Policy`.
 The screens are drawn with WebGL 2, so the browser's hardware acceleration has to be on.
 
 Wi-Fi uses the WebSocket API of Meshtastic firmware 2.8.3 and later (`wss://radio/api/v1/ws`). A secure page may only open
 secure sockets, so the radio's own certificate must be accepted once (open `https://` and the radio's address in a new
 tab), and the site's `Content-Security-Policy` must allow it with `connect-src 'self' wss:` (or a narrower list of hosts).
+
+### Safari Bluetooth test
+
+Open Highbridge over HTTPS in Safari. Enable a Web Bluetooth extension such as beacio for this site.
+Highbridge checks for `navigator.bluetooth.requestDevice` when you tap **Connect by Bluetooth**.
+Reload if the extension needs a fresh page. Safari compatibility still needs verification on hardware.
+
+1. Put a Meshtastic radio in range, open the picker and select it. Confirm its name and configuration load.
+2. Send a channel message and verify it arrives on another radio. Reply from that radio and verify
+   the reply appears without refreshing. For a GATT trace, check writes to ToRadio, FromNum
+   notifications and FromRadio reads.
+3. Disconnect, reconnect to the same radio and repeat both directions. Check for duplicate messages.
+
+Keep firmware updates in the foreground with the screen awake. Background connectivity does not
+guarantee OTA or DFU completion.

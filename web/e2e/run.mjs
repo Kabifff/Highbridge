@@ -34,15 +34,27 @@ async function until(page, fn, ms = 15000, arg) {
 
 async function run(engine, launch) {
   const browser = await launch();
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  // ONLY=late-ble simulates an extension becoming available after the first render.
+  const lateBle = engine === 'late-ble';
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 },
+    ...(lateBle ? { userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Version/18.2 Mobile/15E148 Safari/604.1' } : {}) });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.text().startsWith('Highbridge:')) console.log('   [' + engine + '] ' + m.text()); });
-  await page.addInitScript({ path: 'fake-radios.js' });
+  if (lateBle) await page.addInitScript(() => Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: undefined }));
+  else await page.addInitScript({ path: 'fake-radios.js' });
   await page.goto(url);
   check(`${engine}: app loads`, await until(page, () => !document.getElementById('loading'), 30000));
   await wait(page, 1500);
   await page.screenshot({ path: `${out}/${engine}-1-radios.png` });
+  if (lateBle) {
+    await page.evaluate(await readFile('fake-radios.js', 'utf8'));
+    await page.evaluate(() => { window.__fake.ble = 'meshtastic'; });
+    await page.mouse.click(790, 295);
+    check('Bluetooth available after first render', await until(page, () => window.__fake.log.some(l => l.startsWith('mt want_config'))));
+    check('no page errors', !errors.length, errors.join(' | '));
+    return browser.close();
+  }
 
   // USB: MeshCore companion in Chromium, Meshtastic in Firefox (both kinds are tried across the two runs).
   const usbKind = engine === 'firefox' ? 'meshtastic' : 'meshcore';
@@ -124,6 +136,7 @@ async function run(engine, launch) {
 const chromeArgs = { executablePath: process.env.CHROME_PATH || undefined, args: ['--enable-unsafe-swiftshader'] };
 const firefoxPrefs = { firefoxUserPrefs: { 'webgl.force-enabled': true }, headless: process.env.HEADED !== '1' };
 try {
+  if (process.env.ONLY === 'late-ble') await run('late-ble', () => chromium.launch(chromeArgs));
   if (!process.env.ONLY || process.env.ONLY === 'chromium') await run('chromium', () => chromium.launch(chromeArgs));
   if (!process.env.ONLY || process.env.ONLY === 'firefox') await run('firefox', () => firefox.launch(firefoxPrefs));
 } finally { server.close(); }
