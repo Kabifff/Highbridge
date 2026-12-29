@@ -53,6 +53,12 @@ fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = nu
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            if (skyline && onBack == null) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(org.highbridge.app.R.drawable.ic_launcher_foreground),
+                    null, Modifier.padding(end = 10.dp).size(42.dp).clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF315E40)))
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                 if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -61,7 +67,12 @@ fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = nu
             // The side menu, in the same place on every screen.
             LocalOpenDrawer.current?.let { open -> IconButton(onClick = open) { Icon(androidx.compose.material.icons.Icons.Filled.Menu, "Menu") } }
         }
-        if (skyline) Skyline(Modifier.fillMaxWidth().height(34.dp))
+        if (skyline) {
+            if (onBack == null) Text("WEST SEVENTH  •  SAINT PAUL, MN", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp),
+                color = if (isDarkUi) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+                fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+            Skyline(Modifier.fillMaxWidth().height(if (onBack == null) 76.dp else 44.dp))
+        }
         Box(Modifier.fillMaxWidth().height(3.dp).background(StPaulMeshPalette.Gold))
     }
 }
@@ -70,21 +81,37 @@ fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = nu
 @Composable
 fun Skyline(modifier: Modifier = Modifier) {
     val dark = isDarkUi
-    Canvas(modifier.background(org.highbridge.app.ui.theme.hbCanvasBackground)) {
+    Canvas(modifier.clip(androidx.compose.ui.graphics.RectangleShape).background(if (dark) Color(0xFF163438) else Color(0xFF9CC6BC))) {
         val w = size.width; val h = size.height; val sx = w / 390f; val sy = h / 34f
         fun p(x: Float, y: Float) = Offset(x * sx, y * sy)
-        val bluff = if (dark) StPaulMeshPalette.NightCard else StPaulMeshPalette.GreenSoft
-        val ink = if (dark) StPaulMeshPalette.NightLine else Color(0xFFA9B79F)
+        val bluff = if (dark) Color(0xFF354F3B) else Color(0xFF607744)
+        val ink = Color(0xFFFFE8BD)
+        val sun = p(195f, 18f)
+        val radius = minOf(19 * sx, 8 * sy)
+        drawCircle(StPaulMeshPalette.Gold, radius, sun)
+        for (scale in listOf(1.35f, 1.7f, 2.05f)) {
+            val r = radius * scale
+            drawArc(if (dark) ink else Color(0xFF235557), 226f, 88f, false,
+                sun - Offset(r, r), Size(2 * r, 2 * r), style = Stroke(1.dp.toPx()))
+        }
+        drawRect(if (dark) Color(0xFF24474A) else Color(0xFF689A91), p(0f, 20f), Size(w, 10 * sy))
         drawPath(Path().apply { moveTo(0f, h); lineTo(0f, 20 * sy); quadraticTo(30 * sx, 16 * sy, 70 * sx, 19 * sy); lineTo(96 * sx, 24 * sy); lineTo(100 * sx, h); close() }, bluff)
         drawPath(Path().apply { moveTo(w, h); lineTo(w, 18 * sy); quadraticTo(360 * sx, 14 * sy, 320 * sx, 19 * sy); lineTo(292 * sx, 24 * sy); lineTo(288 * sx, h); close() }, bluff)
         drawRect(if (dark) StPaulMeshPalette.MeshCore.copy(alpha = .5f) else StPaulMeshPalette.River, p(0f, 30f), Size(w, 4 * sy))
-        drawRect(if (dark) StPaulMeshPalette.NightLine else StPaulMeshPalette.Stone, p(18f, 10f), Size(14 * sx, 10 * sy))
-        drawArc(if (dark) StPaulMeshPalette.NightLine else StPaulMeshPalette.Stone, 180f, 180f, true, p(18f, 4f), Size(14 * sx, 13 * sy))
-        drawRect(if (dark) Color(0xFF4A2A24) else StPaulMeshPalette.BrickLight, p(42f, 6f), Size(9 * sx, 14 * sy))
-        if (dark) drawRect(StPaulMeshPalette.NightAmber, p(45f, 9f), Size(3 * sx, 3 * sy))
+        drawRect(ink, p(18f, 10f), Size(14 * sx, 10 * sy))
+        drawArc(ink, 180f, 180f, true, p(18f, 4f), Size(14 * sx, 13 * sy))
+        drawRect(Color(0xFFAC4934), p(42f, 6f), Size(9 * sx, 14 * sy))
+        drawRect(StPaulMeshPalette.NightAmber, p(45f, 9f), Size(3 * sx, 3 * sy))
         drawRect(ink, p(96f, 20f), Size(198 * sx, 3 * sy))
-        drawPath(Path().apply { moveTo(130 * sx, 31 * sy); quadraticTo(195 * sx, 2 * sy, 260 * sx, 31 * sy) }, ink, style = Stroke(2.5f * sx))
-        drawCircle(StPaulMeshPalette.Gold, 3 * sx, p(195f, 16f))
+        drawPath(Path().apply { moveTo(130 * sx, 31 * sy); quadraticTo(195 * sx, 11 * sy, 260 * sx, 31 * sy) }, ink, style = Stroke(2.5f * sx))
+        for (dx in listOf(-60f, -48f, -36f, -24f, 24f, 36f, 48f, 60f)) {
+            val bottom = 21f + 10f * dx * dx / (65f * 65f)
+            if (bottom > 23f) drawLine(ink, p(195f + dx, 23f), p(195f + dx, bottom), 1.5f * sx)
+        }
+        drawLine(ink, p(25f, 2f), p(25f, 5f), 1.4f * sx)
+        for (x in listOf(42f, 46f, 49f)) drawRect(Color(0xFFAC4934), p(x, 4f), Size(2 * sx, 3 * sy))
+        for (i in 0..2) drawLine(StPaulMeshPalette.Gold, p(181f + i * 4, 31f + i),
+            p(209f - i * 4, 31f + i), .6.dp.toPx())
     }
 }
 
@@ -98,8 +125,16 @@ fun ProtocolBadge(p: ProtocolType) {
 /** A small capitalised heading. [inset] lines it up with a screen's edge padding; off, it lines up with the cards beside it. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, inset: Boolean = true) {
-    Text(text.uppercase(), modifier.padding(horizontal = if (inset) 20.dp else 4.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val scheme = MaterialTheme.colorScheme
+    val night = isDarkUi
+    Row(modifier.fillMaxWidth().padding(horizontal = if (inset) 20.dp else 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text.uppercase(), Modifier.background(if (night) Color.Transparent else scheme.secondary, RoundedCornerShape(3.dp))
+            .padding(horizontal = if (night) 0.dp else 8.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
+            color = if (night) scheme.primary else scheme.onSecondary)
+        Box(Modifier.weight(1f).height(1.dp).background(if (night) scheme.primary else scheme.secondary))
+    }
 }
 
 @Composable

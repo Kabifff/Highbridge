@@ -293,12 +293,12 @@ fun SettingsScreen() {
             val oled by p.oledBlack.collectAsState()
             val accentLabel = tr(runCatching { org.highbridge.app.ui.theme.Accent.valueOf(accent) }.getOrDefault(org.highbridge.app.ui.theme.Accent.COMO).label)
             // "Light" stays in English: its translation is the vibration strength of the same name.
-            val themeLabel = when (dark) { "LIGHT" -> "Light"; "DARK" -> tr("Fort Road at night"); else -> tr("Match phone") }
+            val themeLabel = when (dark) { "LIGHT" -> "Atomic Saint Paul"; "DARK" -> tr("West Seventh After Dark"); else -> tr("Match phone") }
             card(tr("Appearance"), "theme dark light night accent color colour oled black amoled",
                 listOfNotNull(themeLabel, if (oled) tr("Pure black (OLED)") else null, accentLabel).joinToString(" · ")) {
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("SYSTEM" to "Match phone", "LIGHT" to "Light", "DARK" to "Fort Road at night").forEach { (k, l) -> FilterChip(dark == k, { p.setDarkMode(k) }, { Text(if (k == "LIGHT") l else tr(l)) }) }
+                    listOf("SYSTEM" to "Match phone", "LIGHT" to "Atomic Saint Paul", "DARK" to "West Seventh After Dark").forEach { (k, l) -> FilterChip(dark == k, { p.setDarkMode(k) }, { Text(if (k == "LIGHT") l else tr(l)) }) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

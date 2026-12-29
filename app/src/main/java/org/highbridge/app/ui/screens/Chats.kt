@@ -35,6 +35,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
@@ -166,7 +170,7 @@ fun ChatsScreen(openDrawer: () -> Unit) {
             if (radios.isEmpty()) TextButton(onClick = { nav.navigate("connect") }) { Text(tr("Connect a radio")) }
             radios.values.forEach { r ->
                 val dev by r.deviceInfo.collectAsState()
-                Row(Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surface).padding(horizontal = 10.dp, vertical = 6.dp),
+                Row(Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surface).padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Dot(protocolColor(r.protocol)); Text("${r.protocol.shortTag} · ${dev?.substringAfter("· ")?.take(14) ?: "connected"}", fontSize = 12.sp)
                 }
@@ -223,7 +227,7 @@ fun ChatsScreen(openDrawer: () -> Unit) {
                 items(dms) { c -> ConversationRow(c.conversation, conversationTitle(c.conversation, names, channelNames, rememberedTitles), c.lastText, c.lastTime, c.unread, false, false, listScope) { togglePin(c.conversation) } }
             }
             if (radios.isNotEmpty()) FloatingActionButton(onClick = { newChat = true }, Modifier.align(Alignment.BottomEnd).padding(20.dp),
-                containerColor = MaterialTheme.colorScheme.primary) { Icon(Icons.Filled.Add, "New chat") }
+                containerColor = if (org.highbridge.app.ui.isDarkUi) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary) { Icon(Icons.Filled.Add, "New chat") }
         }
     }
     if (newChat) NewChatDialog(onDismiss = { newChat = false })
@@ -281,11 +285,19 @@ private fun ConversationRow(conv: String, title: String, preview: String, time: 
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(if (isChannel) RoundedCornerShape(12.dp) else CircleShape).background(if (isChannel) protocolColor(proto) else MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center) {
-            Text(title.split(' ').mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), fontFamily = DisplayFont,
-                fontWeight = FontWeight.Bold, color = if (isChannel) StPaulMeshPalette.Cream else protocolColor(proto))
+            if (isChannel) {
+                val symbol = when (proto.name) {
+                    "MESHTASTIC" -> Icons.Filled.CellTower
+                    "MESHCORE" -> Icons.Filled.Hub
+                    "APRS" -> Icons.Filled.Radio
+                    else -> Icons.Filled.Sensors
+                }
+                Icon(symbol, null, tint = MaterialTheme.colorScheme.background)
+            } else Text(title.split(' ').mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), fontFamily = DisplayFont,
+                fontWeight = FontWeight.Bold, color = protocolColor(proto))
         }
         Column(Modifier.weight(1f)) {
-            Row { Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (time > 0) timeAgo(time) else "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Row { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (time > 0) timeAgo(time) else "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ProtocolBadge(proto)
                 Text(preview, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

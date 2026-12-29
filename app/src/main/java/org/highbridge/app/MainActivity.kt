@@ -283,7 +283,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                     tabs.forEach { t ->
                         NavigationBarItem(selected = route == t.route, onClick = { nav.navigate(t.route) { popUpTo("chats"); launchSingleTop = true } },
                             icon = { Icon(t.icon, null) }, label = { Text(tr(t.label)) },
-                            colors = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.primary, indicatorColor = MaterialTheme.colorScheme.primaryContainer))
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.onSecondary, indicatorColor = MaterialTheme.colorScheme.secondary))
                     }
                 }
             }) { pad ->

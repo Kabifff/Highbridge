@@ -155,12 +155,12 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
             }
 
             GroupHeading("Look and language")
-            SectionCard("Look", summary = listOf(tr(when (s.theme) { "light" -> "Light"; "dark" -> "Dark"; else -> if (Install.isMacOS) "Match macOS" else "Match Windows" }),
+            SectionCard("Look", summary = listOf(tr(when (s.theme) { "light" -> "Atomic Saint Paul"; "dark" -> "West Seventh After Dark"; else -> if (Install.isMacOS) "Match macOS" else "Match Windows" }),
                 tr(runCatching { Accent.valueOf(s.accent).label }.getOrDefault("Como green")),
                 *(if (s.oled) arrayOf(tr("Pure black (OLED)")) else emptyArray()),
                 when (s.language) { "en" -> "English"; "es" -> "Español"; "fr" -> "Français"; "de" -> "Deutsch"; "nb" -> "Norsk (bokmål)"; else -> tr(if (Install.isMacOS) "Same as macOS" else "Same as Windows") }).joinToString(" · ")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Picker("Theme", listOf("system" to (if (Install.isMacOS) "Match macOS" else "Match Windows"), "light" to "Light", "dark" to "Dark"), s.theme) { v -> set { it.copy(theme = v) } }
+                    Picker("Theme", listOf("system" to (if (Install.isMacOS) "Match macOS" else "Match Windows"), "light" to "Atomic Saint Paul", "dark" to "West Seventh After Dark"), s.theme) { v -> set { it.copy(theme = v) } }
                     Picker("Color", Accent.entries.map { it.name to it.label }, s.accent) { v -> set { it.copy(accent = v) } }
                     Picker("Language", listOf("" to (if (Install.isMacOS) "Same as macOS" else "Same as Windows"), "en" to "English", "es" to "Español", "fr" to "Français", "de" to "Deutsch", "nb" to "Norsk (bokmål)"), s.language) { v ->
                         applyLanguage(v); set { it.copy(language = v) }

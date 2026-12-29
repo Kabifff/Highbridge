@@ -66,9 +66,10 @@ fun SettingsScreen(hub: WebHub) {
             }) { Text("Save and set on radios") }
         }
 
-        SectionCard("Look", when (settings.theme) { "light" -> "Light"; "dark" -> "Dark"; else -> "Like this computer" } + if (settings.oled) " · Pure black" else "") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("system" to "Like this computer", "light" to "Light", "dark" to "Dark").forEach { (k, label) ->
+        SectionCard("Look", when (settings.theme) { "light" -> "Atomic Saint Paul"; "dark" -> "West Seventh After Dark"; else -> "Like this computer" } + if (settings.oled) " · Pure black" else "") {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("system" to "Like this computer", "light" to "Atomic Saint Paul", "dark" to "West Seventh After Dark").forEach { (k, label) ->
                     FilterChip(selected = settings.theme == k, onClick = { hub.store.updateSettings { it.copy(theme = k) } }, label = { Text(label) })
                 }
             }
