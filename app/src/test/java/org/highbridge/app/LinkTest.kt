@@ -139,7 +139,10 @@ class LinkTest {
                 address = "127.0.0.1:${broker.server.localPort}", username = "u", password = "p"))).getOrThrow()
             withTimeout(10_000) { while (broker.logins == 0) delay(20) }
             link.connected.value = false
-            withTimeout(10_000) { while (broker.ended == 0) delay(20) }
+            // The broker can observe EOF before stop() returns and the radio publishes its error.
+            withTimeout(10_000) {
+                while (broker.ended == 0 || radio.connectionState.value !is ConnectionState.Error) delay(20)
+            }
             assertTrue(radio.connectionState.value is ConnectionState.Error)
             assertEquals("Off", radio.mqttProxy.status.value)
             radio.disconnect()
