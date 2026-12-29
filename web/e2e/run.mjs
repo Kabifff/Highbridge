@@ -39,6 +39,10 @@ async function run(engine, launch) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 },
     ...(lateBle ? { userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Version/18.2 Mobile/15E148 Safari/604.1' } : {}) });
   const errors = [];
+  let bridgeLoaded = false;
+  page.on('response', response => {
+    if (new URL(response.url()).pathname.endsWith('/west_seventh.png') && response.ok()) bridgeLoaded = true;
+  });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.text().startsWith('Highbridge:')) console.log('   [' + engine + '] ' + m.text()); });
   if (lateBle) await page.addInitScript(() => Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: undefined }));
@@ -78,8 +82,9 @@ async function run(engine, launch) {
   await page.mouse.click(...nav.chats);
   await wait(page, 1200);
   await page.screenshot({ path: `${out}/${engine}-4-chats.png` });
-  // The first chat, under the row of filter chips (All, Unread, Channels, Direct).
-  await page.mouse.click(250, 140);
+  check(`${engine}: High Bridge artwork loaded`, bridgeLoaded);
+  // The 340px list includes a 109px panorama and 8px of vertical padding above the filters.
+  await page.mouse.click(250, 257);
   await wait(page, 1200);
   await page.mouse.click(700, 728);
   await wait(page, 400);

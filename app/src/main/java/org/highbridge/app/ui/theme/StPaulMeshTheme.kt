@@ -8,82 +8,90 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.geometry.Offset
 
-/**
- * Colors taken straight from stpaulmesh.com's stylesheet (light and dark modes).
- * The old palette (navy #1D3557, forest #1B4332) didn't match the site.
- */
+/** Atomic Saint Paul and West Seventh After Dark. */
 object StPaulMeshPalette {
-    // Light (site :root)
-    val Cream = Color(0xFFFDF6EC)      // --bg
-    val Ink = Color(0xFF243320)        // --fg
-    val Moss = Color(0xFF5A6650)       // --muted
-    val Card = Color(0xFFFFFBF3)       // --card
-    val Line = Color(0xFFE8DCC3)       // --line
-    val Green = Color(0xFF2D6A2E)      // --accent
-    val Bronze = Color(0xFF98600F)     // --accent2
-    val Gold = Color(0xFFF0A030)       // --gold (rules, highlights, focus)
+    // Atomic Saint Paul
+    val Cream = Color(0xFFF9E9CB)      // --bg
+    val Ink = Color(0xFF183833)        // --fg
+    val Moss = Color(0xFF515947)       // --muted
+    val Card = Color(0xFFFFF2D9)       // --card
+    val Line = Color(0xFFB79772)       // --line
+    val Green = Color(0xFF176660)      // --accent
+    val Bronze = Color(0xFFA13F28)     // --accent2
+    val Gold = Color(0xFFF5AF42)       // --gold (rules, highlights, focus)
     val Wave = Color(0xFF4A8F4A)       // --wave (signal graphics)
 
-    // Dark (site prefers-color-scheme: dark)
-    val NightBg = Color(0xFF111912)
-    val NightFg = Color(0xFFF1EAD8)
-    val NightMuted = Color(0xFFA9B79F)
-    val NightCard = Color(0xFF1A251B)
-    val NightLine = Color(0xFF2D3B2E)
-    val NightGreen = Color(0xFF86C986)
-    val NightAmber = Color(0xFFF0B048)
+    // West Seventh After Dark
+    val NightBg = Color(0xFF101E1C)
+    val NightFg = Color(0xFFF9EED3)
+    val NightMuted = Color(0xFFBDD1B8)
+    val NightCard = Color(0xFF182C29)
+    val NightLine = Color(0xFF557469)
+    val NightGreen = Color(0xFFACE2AC)
+    val NightAmber = Color(0xFFFFB749)
     val NightWave = Color(0xFF6FB36F)
 
     // One color per protocol, chosen to sit inside the site palette and stay apart for color-blind users.
-    val Meshtastic = Color(0xFF2D6A2E)   // site green
+    val Meshtastic = Color(0xFF35662F)   // site green
     val MeshCore = Color(0xFF2B6F8C)     // river blue (Mississippi)
     val Aprs = Color(0xFF7A4E9B)         // lilac purple (APRS, ham radio)
     val AprsDark = Color(0xFFC3A3DD)
-    val Reticulum = Color(0xFF98600F)    // bronze
-    val MeshtasticDark = Color(0xFF86C986)
+    val Reticulum = Color(0xFF925516)    // bronze
+    val MeshtasticDark = Color(0xFFACE2AC)
     val MeshCoreDark = Color(0xFF7CC3E0)
-    val ReticulumDark = Color(0xFFF0B048)
+    val ReticulumDark = Color(0xFFFFB749)
     val Danger = Color(0xFFB3261E)       // site .warn border (SOS, wipe)
 
     // West 7th accents used in illustrations (Highbridge design canvas).
     val SchmidtBrick = Color(0xFF8E3B2B)
     val BrickLight = Color(0xFFC48B7E)
     val River = Color(0xFFBCD9E4)
-    val Parchment = Color(0xFFF4EAD8)
+    val Parchment = Color(0xFFF2DDBA)
     val Stone = Color(0xFFC9BFA8)
-    val GreenSoft = Color(0xFFDCEBD5)
+    val GreenSoft = Color(0xFFC0E1D3)
 }
 
 private val Light = lightColorScheme(
     primary = StPaulMeshPalette.Green, onPrimary = StPaulMeshPalette.Cream,
-    primaryContainer = Color(0xFFDCEBD5), onPrimaryContainer = StPaulMeshPalette.Ink,
-    secondaryContainer = Color(0xFFDCEBD5), onSecondaryContainer = StPaulMeshPalette.Ink,
+    primaryContainer = Color(0xFFC0E1D3), onPrimaryContainer = StPaulMeshPalette.Ink,
+    secondaryContainer = Color(0xFFF7C8AE), onSecondaryContainer = StPaulMeshPalette.Ink,
     secondary = StPaulMeshPalette.Bronze, onSecondary = Color.White,
-    tertiary = StPaulMeshPalette.Gold, onTertiary = StPaulMeshPalette.Ink,
+    tertiary = Color(0xFF805100), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFDA91), onTertiaryContainer = StPaulMeshPalette.Ink,
     background = StPaulMeshPalette.Cream, onBackground = StPaulMeshPalette.Ink,
     surface = StPaulMeshPalette.Card, onSurface = StPaulMeshPalette.Ink,
-    surfaceVariant = Color(0xFFF4EAD8), onSurfaceVariant = StPaulMeshPalette.Moss,
+    surfaceVariant = Color(0xFFF2DDBA), onSurfaceVariant = StPaulMeshPalette.Moss,
     outline = StPaulMeshPalette.Line, outlineVariant = StPaulMeshPalette.Line, error = StPaulMeshPalette.Danger,
     // Warm paper tones for cards and panels, so nothing falls back to Material's default lavender.
-    surfaceContainerLowest = Color(0xFFFFFDF8), surfaceContainerLow = Color(0xFFFAF2E5), surfaceContainer = Color(0xFFF6EDDD),
-    surfaceContainerHigh = Color(0xFFF2E8D6), surfaceContainerHighest = Color(0xFFEDE2CD),
-    surfaceBright = StPaulMeshPalette.Card, surfaceDim = Color(0xFFE9DFCB),
+    surfaceContainerLowest = Color(0xFFFFFDF8), surfaceContainerLow = Color(0xFFFAEBCE), surfaceContainer = Color(0xFFF6E4C4),
+    surfaceContainerHigh = Color(0xFFEFDBB7), surfaceContainerHighest = Color(0xFFEAD2AA),
+    surfaceBright = StPaulMeshPalette.Card, surfaceDim = Color(0xFFE6CCA4),
 )
 
 private val Dark = darkColorScheme(
     primary = StPaulMeshPalette.NightGreen, onPrimary = StPaulMeshPalette.NightBg,
-    primaryContainer = Color(0xFF24402A), onPrimaryContainer = StPaulMeshPalette.NightFg,
-    secondaryContainer = Color(0xFF24402A), onSecondaryContainer = StPaulMeshPalette.NightFg,
+    primaryContainer = Color(0xFF234940), onPrimaryContainer = StPaulMeshPalette.NightFg,
+    secondaryContainer = Color(0xFF59432A), onSecondaryContainer = StPaulMeshPalette.NightFg,
     secondary = StPaulMeshPalette.NightAmber, onSecondary = StPaulMeshPalette.NightBg,
-    tertiary = StPaulMeshPalette.Gold, onTertiary = StPaulMeshPalette.NightBg,
+    tertiaryContainer = Color(0xFF603429), onTertiaryContainer = StPaulMeshPalette.NightFg,
+    tertiary = Color(0xFFFFA38A), onTertiary = StPaulMeshPalette.NightBg,
     background = StPaulMeshPalette.NightBg, onBackground = StPaulMeshPalette.NightFg,
     surface = StPaulMeshPalette.NightCard, onSurface = StPaulMeshPalette.NightFg,
-    surfaceVariant = Color(0xFF223024), onSurfaceVariant = StPaulMeshPalette.NightMuted,
+    surfaceVariant = Color(0xFF263D36), onSurfaceVariant = StPaulMeshPalette.NightMuted,
     outline = StPaulMeshPalette.NightLine, outlineVariant = StPaulMeshPalette.NightLine, error = Color(0xFFF2B8B5),
-    surfaceContainerLowest = Color(0xFF0C130D), surfaceContainerLow = Color(0xFF162018), surfaceContainer = Color(0xFF1A251B),
-    surfaceContainerHigh = Color(0xFF202C21), surfaceContainerHighest = Color(0xFF273528),
-    surfaceBright = Color(0xFF2C3A2D), surfaceDim = StPaulMeshPalette.NightBg,
+    surfaceContainerLowest = Color(0xFF0A1514), surfaceContainerLow = Color(0xFF142421), surfaceContainer = Color(0xFF182C29),
+    surfaceContainerHigh = Color(0xFF203731), surfaceContainerHighest = Color(0xFF2A433B),
+    surfaceBright = Color(0xFF304D44), surfaceDim = StPaulMeshPalette.NightBg,
 )
 
 /**
@@ -113,6 +121,7 @@ private val HbTypography = androidx.compose.material3.Typography().let { t ->
     t.copy(
         displaySmall = t.displaySmall.merge(serif), headlineLarge = t.headlineLarge.merge(serif),
         headlineMedium = t.headlineMedium.merge(serif), headlineSmall = t.headlineSmall.merge(serif), titleLarge = t.titleLarge.merge(serif),
+        titleMedium = t.titleMedium.merge(serif),
     )
 }
 
@@ -122,7 +131,6 @@ private val HbTypography = androidx.compose.material3.Typography().let { t ->
  */
 @Composable
 fun StPaulMeshTheme(darkTheme: Boolean = isSystemInDarkTheme(), accent: Accent = Accent.COMO, oled: Boolean = false, content: @Composable () -> Unit) {
-    // Dynamic (wallpaper) color is deliberately off so the app always looks like stpaulmesh.com; the accent is the user's pick.
     val black = darkTheme && oled
     val base = hbColorScheme(darkTheme, oled)
     val scheme = if (accent == Accent.COMO) base else base.copy(
@@ -152,9 +160,9 @@ val hbCanvasBackground: Color @Composable get() = when {
     else -> StPaulMeshPalette.Parchment
 }
 
-/** Twelve accent colours, named for Saint Paul. Como green is the stpaulmesh.com default. */
+/** Twelve accent colours, named for Saint Paul. Como is the default accent. */
 enum class Accent(val label: String, val light: Color, val lightContainer: Color, val dark: Color, val darkContainer: Color) {
-    COMO("Como green", Color(0xFF2D6A2E), Color(0xFFDCEBD5), Color(0xFF86C986), Color(0xFF24402A)),
+    COMO("Como teal", Color(0xFF176660), Color(0xFFC0E1D3), Color(0xFFACE2AC), Color(0xFF234940)),
     MISSISSIPPI("Mississippi blue", Color(0xFF2B6F8C), Color(0xFFD5E8F0), Color(0xFF7CC3E0), Color(0xFF173A49)),
     CATHEDRAL("Cathedral copper", Color(0xFF8A5A2B), Color(0xFFF1E1CF), Color(0xFFE0B07E), Color(0xFF43301B)),
     SUMMIT("Summit slate", Color(0xFF4A5A6A), Color(0xFFDDE3EA), Color(0xFFAEC0D2), Color(0xFF28323C)),
@@ -185,5 +193,31 @@ fun protocolColor(p: org.highbridge.core.protocol.ProtocolType): Color {
         org.highbridge.core.protocol.ProtocolType.MESHCORE -> if (dark) StPaulMeshPalette.MeshCoreDark else StPaulMeshPalette.MeshCore
         org.highbridge.core.protocol.ProtocolType.RETICULUM -> if (dark) StPaulMeshPalette.ReticulumDark else StPaulMeshPalette.Reticulum
         org.highbridge.core.protocol.ProtocolType.APRS -> if (dark) StPaulMeshPalette.AprsDark else StPaulMeshPalette.Aprs
+    }
+}
+
+// Cache a small repeating layer of ink flecks instead of generating noise on every frame.
+@Composable
+fun Modifier.printGrain(): Modifier {
+    if (LocalHbOled.current) return this
+    val night = LocalHbDark.current
+    return drawWithCache {
+        val tile = ImageBitmap(192, 192)
+        val canvas = androidx.compose.ui.graphics.Canvas(tile)
+        val random = kotlin.random.Random(7)
+        for (ink in listOf(Color(0xFF502B16), Color(0xFFFFECC2))) {
+            val paint = Paint().apply {
+                color = ink.copy(alpha = if (night) .075f else .105f)
+                strokeWidth = 1.35f
+            }
+            canvas.drawPoints(PointMode.Points, List(3100) {
+                Offset(random.nextFloat() * tile.width, random.nextFloat() * tile.height)
+            }, paint)
+        }
+        val brush = ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush)
+        }
     }
 }

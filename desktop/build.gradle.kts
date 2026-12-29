@@ -142,6 +142,7 @@ val versionFile by tasks.registering {
     doLast { out.get().asFile.apply { parentFile.mkdirs(); writeText(appVersion) } }
 }
 tasks.processResources {
+    from(rootProject.file("app/src/main/res/drawable-nodpi/west_seventh.png"))
     from(versionFile)
     from(rootProject.file("LICENSE")) { rename { "LICENSE.txt" } }
     from(rootProject.file("app/src/main/assets/licenses/THIRD_PARTY_NOTICES.md"))

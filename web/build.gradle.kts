@@ -120,6 +120,7 @@ kotlin {
                 implementation(compose.foundation)
                 implementation(compose.material3)
                 implementation(compose.ui)
+                implementation(compose.components.resources)
                 implementation(compose.materialIconsExtended)
             }
         }
@@ -143,4 +144,15 @@ kotlin {
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
     providers.environmentVariable("IOS_SIMULATOR").orNull?.let { device.set(it) }
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
+
+// Package the same two prints that Android and desktop ship, including in the iOS bundle.
+val bridgeResources by tasks.registering(Sync::class) {
+    from("../app/src/main/res/drawable-nodpi/west_seventh.png") { into("drawable") }
+    into(layout.buildDirectory.dir("bridgeResources"))
+}
+
+compose.resources {
+    packageOfResClass = "org.highbridge.web.resources"
+    customDirectory(sourceSetName = "commonMain", directoryProvider = layout.dir(bridgeResources.map { it.destinationDir }))
 }

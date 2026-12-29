@@ -4,6 +4,12 @@ package org.highbridge.app.ui
 
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +59,12 @@ fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = nu
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            if (skyline && onBack == null) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(org.highbridge.app.R.drawable.ic_launcher_foreground),
+                    null, Modifier.padding(end = 10.dp).size(42.dp).clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF315E40)))
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                 if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -61,8 +73,13 @@ fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = nu
             // The side menu, in the same place on every screen.
             LocalOpenDrawer.current?.let { open -> IconButton(onClick = open) { Icon(androidx.compose.material.icons.Icons.Filled.Menu, "Menu") } }
         }
-        if (skyline) Skyline(Modifier.fillMaxWidth().height(34.dp))
-        Box(Modifier.fillMaxWidth().height(3.dp).background(StPaulMeshPalette.Gold))
+        if (skyline && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 520) {
+            if (onBack == null) Text("WEST SEVENTH  •  SAINT PAUL, MN", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp),
+                color = if (isDarkUi) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+                fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+            Skyline(Modifier.fillMaxWidth().height(if (onBack == null) 114.dp else 64.dp))
+        }
+        if (!skyline) Box(Modifier.fillMaxWidth().height(2.dp).background(StPaulMeshPalette.Gold))
     }
 }
 
@@ -70,21 +87,15 @@ fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = nu
 @Composable
 fun Skyline(modifier: Modifier = Modifier) {
     val dark = isDarkUi
-    Canvas(modifier.background(org.highbridge.app.ui.theme.hbCanvasBackground)) {
-        val w = size.width; val h = size.height; val sx = w / 390f; val sy = h / 34f
-        fun p(x: Float, y: Float) = Offset(x * sx, y * sy)
-        val bluff = if (dark) StPaulMeshPalette.NightCard else StPaulMeshPalette.GreenSoft
-        val ink = if (dark) StPaulMeshPalette.NightLine else Color(0xFFA9B79F)
-        drawPath(Path().apply { moveTo(0f, h); lineTo(0f, 20 * sy); quadraticTo(30 * sx, 16 * sy, 70 * sx, 19 * sy); lineTo(96 * sx, 24 * sy); lineTo(100 * sx, h); close() }, bluff)
-        drawPath(Path().apply { moveTo(w, h); lineTo(w, 18 * sy); quadraticTo(360 * sx, 14 * sy, 320 * sx, 19 * sy); lineTo(292 * sx, 24 * sy); lineTo(288 * sx, h); close() }, bluff)
-        drawRect(if (dark) StPaulMeshPalette.MeshCore.copy(alpha = .5f) else StPaulMeshPalette.River, p(0f, 30f), Size(w, 4 * sy))
-        drawRect(if (dark) StPaulMeshPalette.NightLine else StPaulMeshPalette.Stone, p(18f, 10f), Size(14 * sx, 10 * sy))
-        drawArc(if (dark) StPaulMeshPalette.NightLine else StPaulMeshPalette.Stone, 180f, 180f, true, p(18f, 4f), Size(14 * sx, 13 * sy))
-        drawRect(if (dark) Color(0xFF4A2A24) else StPaulMeshPalette.BrickLight, p(42f, 6f), Size(9 * sx, 14 * sy))
-        if (dark) drawRect(StPaulMeshPalette.NightAmber, p(45f, 9f), Size(3 * sx, 3 * sy))
-        drawRect(ink, p(96f, 20f), Size(198 * sx, 3 * sy))
-        drawPath(Path().apply { moveTo(130 * sx, 31 * sy); quadraticTo(195 * sx, 2 * sy, 260 * sx, 31 * sy) }, ink, style = Stroke(2.5f * sx))
-        drawCircle(StPaulMeshPalette.Gold, 3 * sx, p(195f, 16f))
+    val art = ImageBitmap.imageResource(org.highbridge.app.R.drawable.west_seventh)
+    val frame = RoundedCornerShape(12.dp)
+    val edge = if (dark) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+    Canvas(modifier.padding(horizontal = 5.dp).clip(frame).border(1.dp, edge, frame)) {
+        // The two matching prints share one sheet, night above day.
+        val half = art.height / 2
+        drawImage(art, srcOffset = IntOffset(0, if (dark) 1 else half + 1),
+            srcSize = IntSize(art.width, half - 2),
+            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
     }
 }
 
@@ -98,8 +109,33 @@ fun ProtocolBadge(p: ProtocolType) {
 /** A small capitalised heading. [inset] lines it up with a screen's edge padding; off, it lines up with the cards beside it. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, inset: Boolean = true) {
-    Text(text.uppercase(), modifier.padding(horizontal = if (inset) 20.dp else 4.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val scheme = MaterialTheme.colorScheme
+    val night = isDarkUi
+    Row(modifier.fillMaxWidth().padding(horizontal = if (inset) 20.dp else 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text.uppercase(), Modifier.background(if (night) Color.Transparent else scheme.secondary, RoundedCornerShape(3.dp))
+            .padding(horizontal = if (night) 0.dp else 8.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
+            color = if (night) scheme.primary else scheme.onSecondary)
+        val ink = if (night) scheme.primary else scheme.secondary
+        Box(Modifier.weight(1f).height(1.dp).background(ink))
+        Canvas(Modifier.size(20.dp)) {
+            if (night) {
+                repeat(5) { i ->
+                    val x = size.width * i / 5
+                    val h = size.height * (i + 1) / 12
+                    drawLine(ink, Offset(x, center.y - h), Offset(x, center.y + h), 1.dp.toPx())
+                }
+            } else {
+                repeat(8) { i ->
+                    val a = i * Math.PI / 4
+                    val end = center + Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * (size.width * .42f)
+                    drawLine(scheme.primary, center, end, 1.dp.toPx())
+                    drawCircle(ink, 1.3.dp.toPx(), end)
+                }
+            }
+        }
+    }
 }
 
 @Composable
