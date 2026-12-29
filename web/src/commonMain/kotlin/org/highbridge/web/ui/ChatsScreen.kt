@@ -2,6 +2,15 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.web.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import org.highbridge.app.ui.theme.LocalHbDark
+import org.highbridge.web.resources.Res
+import org.highbridge.web.resources.west_seventh
+import org.jetbrains.compose.resources.imageResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -84,14 +93,43 @@ fun ChatsScreen(hub: WebHub, open: String?, onOpen: (String?) -> Unit, wide: Boo
 
     if (wide) {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(340.dp).fillMaxHeight()) { ChatList(hub, list, open, onOpen) }
+            Box(Modifier.width(340.dp).fillMaxHeight()) { BridgePanel { ChatList(hub, list, open, onOpen) } }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (open != null) Thread(hub, open, null) else EmptyHint("Pick a chat on the left.")
             }
         }
     } else {
-        if (open != null) Thread(hub, open) { onOpen(null) } else ChatList(hub, list, null, onOpen)
+        BridgePanel(compact = open != null) {
+            if (open != null) Thread(hub, open) { onOpen(null) } else ChatList(hub, list, null, onOpen)
+        }
+    }
+}
+
+// In split view the list owns the panorama. Keep all the space for messages on short screens.
+@Composable
+private fun BridgePanel(compact: Boolean = false, content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val showPrint = maxHeight >= 360.dp
+        val height = minOf(maxWidth * .32f, if (compact) 64.dp else 114.dp)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (showPrint) {
+                val art = imageResource(Res.drawable.west_seventh)
+                val night = LocalHbDark.current
+                val edge = if (night) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                val frame = RoundedCornerShape(12.dp)
+                Canvas(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp)
+                    .height(height).clip(frame).border(1.dp, edge, frame)) {
+                    // The browser initially supplies a placeholder while the sheet loads.
+                    val half = art.height / 2
+                    if (half > 2) drawImage(art,
+                        srcOffset = IntOffset(0, if (night) 1 else half + 1),
+                        srcSize = IntSize(art.width, half - 2),
+                        dstSize = IntSize(size.width.toInt(), size.height.toInt()))
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+        }
     }
 }
 
