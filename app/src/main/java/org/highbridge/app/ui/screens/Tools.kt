@@ -124,6 +124,10 @@ val FIELD_TOOL_GROUPS: List<org.highbridge.app.ui.MenuGroup> get() {
         org.highbridge.app.ui.MenuGroup("coverage", "Coverage and signal", "How far your radios reach, and how much airtime you use", listOf(
             e("wardrive", "Wardriving", "Map where Meshtastic and MeshCore reach, live on stpaulmesh.com", "coverage map drive"),
             e("rangetest", "Range test", "Ping, log signal by location, see a heatmap", "heatmap ping"),
+            e("simulation", "Mesh simulation", "Try a virtual bridge, packet loss and moving nodes without a radio", "virtual lab offline simulator"),
+            e("monitor", "Receive monitor", "Chart signal strength and export public packet metadata", "packet capture jsonl rssi"),
+            e("diagnostics", "Node diagnostics", "Freeze a snapshot, filter weak nodes and export CSV", "battery signal health report"),
+            e("rflab", "RF calculators", "Antenna lengths, EIRP, SWR, path loss, Fresnel clearance and battery life", "power watts dbm coax horizon runtime"),
             e("predict", "Coverage prediction", "How far an antenna should reach, from height, power and gain", "antenna link budget"),
             e("los", "Line of sight", "Hills and the earth's curve between you and a node", "terrain fresnel"),
             e("airtime", "Airtime meter", "How much of the legal duty cycle you've used", "duty cycle"),
@@ -139,6 +143,8 @@ val FIELD_TOOL_GROUPS: List<org.highbridge.app.ui.MenuGroup> get() {
             e("phoneradios", "This phone's radios", "Wi-Fi, Bluetooth, cell towers and GPS satellites around you", "wifi bluetooth cell tower gps satellite signal finder"),
         )),
         org.highbridge.app.ui.MenuGroup("ham", "Ham radio", "APRS, call signs and Morse code", listOf(
+            e("hamref", "Ham reference", "Grid distance and bearing, phonetic alphabet and Q codes", "maidenhead navigation rst"),
+            e("qsolog", "Contact logbook", "Log radio contacts locally and export ADIF", "qso ham logs callsign"),
             e("aprs", "APRS", "Ham radio positions and messages: internet, TNC, beacons and a mesh gateway", "aprs-is tnc kiss"),
             e("callsign", "Call sign lookup", "Who holds a ham radio call sign, with grid square and license class", "fcc license qrz"),
             e("morse", "Morse code", "Translate, play as sound, light or vibration, and key Morse", "cw"),

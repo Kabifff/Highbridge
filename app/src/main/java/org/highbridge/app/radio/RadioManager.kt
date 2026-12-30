@@ -212,6 +212,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     /** The last packets the MeshCore radio heard on air, newest first, while the packet log is switched on. */
     private val _packetLog = MutableStateFlow<List<RadioEvent.RxLog>>(emptyList())
     val packetLog: StateFlow<List<RadioEvent.RxLog>> = _packetLog
+    val receiveMonitor = org.highbridge.app.pro.field.PacketMonitor()
     @Volatile var packetLogOn = false
     fun clearPacketLog() { _packetLog.value = emptyList() }
 
@@ -538,6 +539,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         // Blocked and ignored senders first, so nothing of theirs is stored, shown, notified, reassembled as a photo or voice
         // note, passed through the APRS gateway, fed to automations or mirrored to the watch.
         if (isBlocked(p.protocol.name, p.fromNodeId) || dao.node("${p.protocol.name}:${p.fromNodeId}")?.ignored == true) return
+        receiveMonitor.observe(p)
         media.onPacket(p)
         // APRS gateway: direct messages to this node from Meshtastic or MeshCore.
         if (prefs.aprsGateway.value && p.toNodeId != null && p.protocol != ProtocolType.APRS && p.protocol != ProtocolType.RETICULUM) {
@@ -560,6 +562,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     private suspend fun onEvent(e: RadioEvent) {
+        if (e is RadioEvent.RxLog) receiveMonitor.observe(e)
         if (e is RadioEvent.Ack && e.protocol == ProtocolType.APRS) gatewayPending.remove(e.packetId)?.let { key ->
             val proto = runCatching { ProtocolType.valueOf(key.substringBefore(':')) }.getOrNull()
             if (proto != null) radio(proto)?.sendText(0, if (e.delivered) "APRS: delivered ✓" else "APRS: not acknowledged (${e.reason ?: "no reply"})", key.substringAfter(':'))

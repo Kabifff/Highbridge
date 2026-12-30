@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
-package org.highbridge.desktop
+package org.highbridge.app.pro.field
 
 import kotlin.math.*
 import java.util.Locale
@@ -95,6 +95,9 @@ object QsoExport {
     }
 }
 class LocalQsoLog(private val file: File) {
+    fun append(item: Qso): List<Qso> = synchronized(LocalQsoLog::class.java) {
+        (load() + item).also { save(it) }
+    }
     fun load(): List<Qso> {
         if (!file.exists()) return emptyList()
         val a = JSONArray(file.readText())
@@ -110,7 +113,7 @@ class LocalQsoLog(private val file: File) {
         file.absoluteFile.parentFile.mkdirs()
         val temp = Files.createTempFile(file.absoluteFile.parentFile.toPath(),"qso-",".tmp")
         try {
-            Files.writeString(temp,a.toString())
+            Files.write(temp, a.toString().toByteArray(Charsets.UTF_8))
             Files.move(temp,file.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
         } finally { Files.deleteIfExists(temp) }
     }

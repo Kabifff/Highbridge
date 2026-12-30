@@ -1,0 +1,1 @@
+Android Field tools now include the offline mesh simulator, RF calculators, grid bearings and phonetics, a contact logbook with ADIF export, node diagnostics with CSV export, and an opt-in receive monitor with signal charts and JSONL export. Use Ctrl+B, Ctrl+I and Ctrl+Enter with a keyboard. Both West Seventh themes and High Bridge panoramas remain available.

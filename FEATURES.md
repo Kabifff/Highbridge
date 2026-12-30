@@ -1,6 +1,6 @@
 # Highbridge features
 
-Highbridge feature availability as of version 0.25.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
+Highbridge feature availability as of version 0.26.0 (December 2026). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README. Highbridge for the web (stpaulmesh.com/highbridge/web) covers connecting by USB or Bluetooth, chats, nodes and channels in the browser; see the README for what each browser supports.
 
@@ -77,6 +77,12 @@ There is also a Windows app with most of these features (everything that doesn't
 | Link previews, pictures and GIFs from links | ✓ | Off until you turn it on; secure links only, never your own network's devices |
 | Places in messages | ✓ | Coordinates, geo: and map links show the distance and open on the map |
 | Block contacts and channel senders | ✓ | On every network; unblock in Settings |
+| Mesh simulation | ✓ | Six fictional nodes, bridge direction, private and public messages, packet loss, movement and battery drain. No radios required. |
+| RF calculators | ✓ | Antenna dimensions, SWR, power, feedline loss, EIRP, path loss, Fresnel clearance, horizon and battery estimates |
+| Ham reference and contact logbook | ✓ | Maidenhead bearings and distances, phonetics, Q codes, local contacts and ADIF export |
+| Node diagnostics | ✓ | Freeze a snapshot, filter by name, battery or signal and export CSV. Coordinates are opt-in. |
+| Receive monitor | ✓ | Live signal chart and metadata export in JSONL. Start capture explicitly and stop it before exporting. |
+| Hardware keyboard in Android chats | ✓ | Ctrl+B and Ctrl+I format text. Ctrl+Enter sends. Enter keeps its usual newline behavior. |
 | Live packet log | ✓ | Type, route, repeaters, signal and size; Windows and Mac show type and route in the packet monitor |
 | Noise floor chart | ✓ | Live, every 3 seconds |
 | Repeater, room server and sensor history charts | ✓ | Battery, noise floor, signal, traffic and sensors, from saved status and telemetry answers; copy as CSV |

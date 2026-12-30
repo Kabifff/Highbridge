@@ -5,6 +5,7 @@ package org.highbridge.app.ui.screens
 import org.highbridge.app.ui.tr
 
 import org.highbridge.app.ui.toast
+import androidx.compose.ui.input.key.*
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -424,6 +425,15 @@ fun ChatScreen(conversation: String) {
     }
 
     val maxBytes = radio?.maxPayloadBytes ?: 200
+    fun sendDraft() {
+        if (radio == null || recording || text.isBlank()) return
+        termsGate {
+            val t = text.trim(); text = ""
+            predictor?.learn(t, 2.0); learned++
+            val rt = replyTo?.packetId; replyTo = null
+            scope.launch { app.radios.sendText(conversation, t, replyTo = rt).onFailure { ctx.toast(it.message, long = true) } }
+        }
+    }
     val left = maxBytes - text.toByteArray().size
     val stateLabel = when (val s = radio?.connectionState?.collectAsState()?.value) {
         is ConnectionState.Connected -> "${target.protocol.shortTag} · ${if (target.toNodeId == null) "channel ${target.channel}" else "direct message"}"
@@ -539,7 +549,20 @@ fun ChatScreen(conversation: String) {
                         }
                     }
                 }
-                OutlinedTextField(field, { v -> if (v.text.toByteArray().size <= maxBytes) { field = v; text = v.text } }, Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(composerFocus),
+                OutlinedTextField(field, { v -> if (v.text.toByteArray().size <= maxBytes) { field = v; text = v.text } }, Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(composerFocus)
+                    .onPreviewKeyEvent { e ->
+                        if (e.type != KeyEventType.KeyDown || recording) return@onPreviewKeyEvent false
+                        val command = e.isCtrlPressed || e.isMetaPressed
+                        if (command && (e.key == Key.B || e.key == Key.I)) {
+                            val style = if (e.key == Key.B) org.highbridge.app.ui.MessageFormat.Style.BOLD else org.highbridge.app.ui.MessageFormat.Style.ITALIC
+                            val v = org.highbridge.app.ui.MessageFormat.toggle(field, style)
+                            if (v.text.toByteArray().size <= maxBytes) { field = v; text = v.text }
+                            true
+                        } else if (command && e.key == Key.Enter && !e.isShiftPressed && radio != null && text.isNotBlank()) {
+                            if (e.nativeKeyEvent.repeatCount == 0) sendDraft()
+                            true
+                        } else false
+                    },
                     placeholder = { Text(if (recording && live) tr("Live — talking… tap stop to end") else if (recording) tr("Recording… tap stop to send") else "Message $title") }, enabled = !recording, maxLines = 4)
                 Text("$left bytes left", Modifier.align(Alignment.End), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -574,12 +597,7 @@ fun ChatScreen(conversation: String) {
                     tr(when { recording && live -> "Stop live talk"; recording -> "Stop and send"; live -> "Tap to start live talk"; else -> "Tap to record a voice message" })) }
             } else {
                 IconButton(onClick = {
-                    termsGate {
-                        val t = text.trim(); text = ""
-                        predictor?.learn(t, 2.0); learned++
-                        val rt = replyTo?.packetId; replyTo = null
-                        scope.launch { app.radios.sendText(conversation, t, replyTo = rt).onFailure { ctx.toast(it.message, long = true) } }
-                    }
+                    sendDraft()
                 }, enabled = radio != null) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
             }
         }

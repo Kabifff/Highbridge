@@ -347,6 +347,12 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         composable("tracks") { TracksScreen() }
                         composable("rangetest") { RangeTestScreen() }
                         composable("airtime") { AirtimeScreen() }
+                        composable("simulation") { org.highbridge.app.ui.screens.SimulationScreen() }
+                        composable("monitor") { org.highbridge.app.ui.screens.PacketMonitorTool() }
+                        composable("diagnostics") { org.highbridge.app.ui.screens.NodeDiagnostics() }
+                        composable("rflab") { org.highbridge.app.ui.screens.RfLab() }
+                        composable("hamref") { org.highbridge.app.ui.screens.HamReferenceTools() }
+                        composable("qsolog") { org.highbridge.app.ui.screens.QsoLogTool() }
                         composable("packetlog") { org.highbridge.app.ui.screens.PacketLogScreen() }
                         composable("sdr?tab={t}") { org.highbridge.app.ui.screens.SdrScreen(it.arguments?.getString("t")) }
                         composable("sdr") { org.highbridge.app.ui.screens.SdrScreen(null) }

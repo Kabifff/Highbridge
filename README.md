@@ -385,6 +385,8 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 
 </details>
 
+On Android, open **Field tools** to try the desktop mesh simulator, monitor received packets, export node diagnostics, calculate antenna dimensions or log amateur radio contacts. The simulator uses fictional nodes and sends nothing over the air. The logbook stays on the device unless you export it.
+
 Voice notes and some field tools are Android-only for now. Desktop includes experimental Reticulum through a separately launched local service (see [desktop/RETICULUM.md](desktop/RETICULUM.md)), simulation, raster MBTiles offline maps and geofence alerts.
 
 ## Highbridge for the web
