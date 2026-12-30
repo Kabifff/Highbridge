@@ -57,7 +57,8 @@ class StreamlineTest {
         val routes = FIELD_TOOL_GROUPS.flatMap { g -> g.entries.map { it.route } }
         assertEquals(routes.toSet().size, routes.size)
         assertTrue(routes.containsAll(listOf("wardrive", "search", "aprs", "callsign", "ar", "rangefinder", "los", "automations", "ringtones", "predict",
-            "discover", "checkin", "topology", "geofences", "weather", "morse", "rangetest", "tracks", "atak", "airtime", "packetlog")))
+            "discover", "checkin", "topology", "geofences", "weather", "morse", "rangetest", "tracks", "atak", "airtime", "packetlog",
+            "simulation", "monitor", "diagnostics", "rflab", "hamref", "qsolog")))
         assertTrue(FIELD_TOOL_GROUPS.all { it.entries.isNotEmpty() || it.key == "links" })
     }
 

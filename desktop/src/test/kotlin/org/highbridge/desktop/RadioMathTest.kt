@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.highbridge.desktop
 
+import org.highbridge.app.pro.field.*
+
 import kotlin.test.*
 import java.time.Instant
 import java.nio.file.Files

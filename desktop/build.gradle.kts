@@ -14,7 +14,7 @@ plugins {
     id("com.squareup.wire")
 }
 
-val appVersion = "0.25.0"
+val appVersion = "0.26.0"
 
 // The plain-Kotlin parts of the Android app's radio code, shared as-is (no Android APIs in these files).
 val sharedSources by tasks.registering(Sync::class) {
@@ -36,7 +36,7 @@ val sharedSources by tasks.registering(Sync::class) {
     from("../feature-bridge/src/main/java") { include("org/highbridge/feature/bridge/BridgeEngine.kt") }
     from("../core-media/src/main/java") { include("org/highbridge/core/media/MediaFraming.kt", "org/highbridge/core/media/MediaTransfer.kt") }
     from("../app/src/main/java") {
-        include("org/highbridge/app/aprs/Aprs.kt", "org/highbridge/app/aprs/AprsRadio.kt",
+        include("org/highbridge/app/pro/field/*.kt", "org/highbridge/app/aprs/Aprs.kt", "org/highbridge/app/aprs/AprsRadio.kt",
             "org/highbridge/app/data/NotifySettings.kt", "org/highbridge/app/ui/theme/StPaulMeshTheme.kt",
             "org/highbridge/app/pro/Geo.kt", "org/highbridge/app/pro/Predict.kt",
             "org/highbridge/app/flasher/EspRomFlasher.kt", "org/highbridge/app/flasher/Uf2.kt",
