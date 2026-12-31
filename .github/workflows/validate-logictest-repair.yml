@@ -1,0 +1,24 @@
+name: Validate LogicTest repair patch
+on:
+  pull_request:
+    branches: [fix/bridge-review-findings]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply proposed repair to test workspace
+        run: |
+          git apply --check patches/logictest-repair.patch
+          git apply patches/logictest-repair.patch
+          git diff --check
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Run Android Lite unit tests
+        run: ./gradlew :app:testLiteDebugUnitTest --stacktrace
