@@ -20,15 +20,31 @@ var fails = 0
 fun check(name: String, ok: Boolean) { println((if (ok) "PASS " else "FAIL ") + name); if (!ok) fails++ }
 
 class FakeTransport(override val protocol: ProtocolType, override val maxPayloadBytes: Int) : MeshTransport {
-    val sent = mutableListOf<String>(); var n = 0
+    val sent = mutableListOf<String>()
+    val sentIds = mutableListOf<String>()
+    private fun record(text: String): Result<String> {
+        sent += text
+        val id = "${protocol.shortTag}-${sentIds.size}"
+        sentIds += id
+        return Result.success(id)
+    }
     override val connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val discoveredNodes = MutableStateFlow(emptyList<MeshNode>())
-    override val channels = MutableStateFlow(emptyList<MeshChannel>())
+    override val channels = MutableStateFlow(
+        listOf(
+            MeshChannel(
+                index = 0,
+                name = "Test Public",
+                protocol = protocol,
+                isEncrypted = false
+            )
+        )
+    )
     override val incomingPackets = MutableSharedFlow<MeshPacket>()
     override suspend fun connect(address: String) = Result.success(Unit)
     override suspend fun disconnect() {}
-    override suspend fun sendText(channelIndex: Int, text: String, toNodeId: String?): Result<String> { sent += text; return Result.success("${protocol.shortTag}-${n++}") }
-    override suspend fun sendBinary(channelIndex: Int, portId: Int, data: ByteArray, toNodeId: String?): Result<String> { sent += "BIN${data.size}"; return Result.success("${protocol.shortTag}-${n++}") }
+    override suspend fun sendText(channelIndex: Int, text: String, toNodeId: String?): Result<String> = record(text)
+    override suspend fun sendBinary(channelIndex: Int, portId: Int, data: ByteArray, toNodeId: String?): Result<String> = record("BIN${data.size}")
 }
 fun pkt(p: ProtocolType, from: String, text: String, to: String? = null, id: String = java.util.UUID.randomUUID().toString()) =
     MeshPacket(id, p, from, from, to, 0, MeshPayload.Text(text))
@@ -44,7 +60,13 @@ fun everything() = runBlocking {
     check("Suggest: Japan -> JP; Brazil -> BR_902; Unknown -> null", MeshtasticRegion.suggestFor("JP") == MeshtasticRegion.JP && MeshtasticRegion.suggestFor("BR") == MeshtasticRegion.BR_902 && MeshtasticRegion.suggestFor("ZZ") == null)
     check("No country in two regions", MeshtasticRegion.entries.flatMap { it.countries }.let { it.size == it.toSet().size })
     check("Every MeshCore preset is legal for its band", MeshCorePresets.ALL.all { MeshCorePresets.validate(it).isEmpty() })
-    check("Illegal MeshCore freq caught", MeshCorePresets.validate(MeshCorePresets.ALL[0].copy(frequencyKhz = 869_618)).isNotEmpty())
+    check("MeshCore presets are available", MeshCorePresets.ALL.isNotEmpty())
+    check(
+        "Illegal MeshCore freq caught",
+        MeshCorePresets.ALL.firstOrNull()?.let {
+            MeshCorePresets.validate(it.copy(frequencyKhz = 869_618)).isNotEmpty()
+        } == true
+    )
     check("Default region is UNSET, power = region default", MeshtasticLoRaConfig().region == MeshtasticRegion.UNSET && MeshtasticLoRaConfig().txPowerDbm == 0)
     check("TX power capped by region (JP 13 dBm)", MeshtasticLoRaConfig(region = MeshtasticRegion.JP, txPowerDbm = 30).effectiveTxPowerDbm == 13)
     check("St. Paul quick-join = US + Medium Fast", StPaulQuickJoin.meshtastic.preset == MeshtasticModemPreset.MEDIUM_FAST && StPaulQuickJoin.meshtastic.region == MeshtasticRegion.US)
@@ -80,15 +102,17 @@ fun everything() = runBlocking {
     val eng = MeshBridgeEngine(mapOf(ProtocolType.MESHTASTIC to mt, ProtocolType.MESHCORE to mc), this)
     eng.handleIncoming(pkt(ProtocolType.MESHTASTIC, "alice", "ok"), mt)
     eng.handleIncoming(pkt(ProtocolType.MESHTASTIC, "bob", "ok"), mt)
-    check("Same text from two people both bridged", mc.sent.size == 2)
-    eng.handleIncoming(pkt(ProtocolType.MESHCORE, "bridge2", "[MT:alice] ok"), mc)
+    org.junit.Assert.assertEquals("Same text from two people both bridged", 2, mc.sent.size)
+    check("Alice forwarded with sender tag", mc.sent.firstOrNull() == "[MT:alice] ok")
+    eng.handleIncoming(pkt(ProtocolType.MESHCORE, "bridge2", mc.sent.first(), id = mc.sentIds.first()), mc)
     check("Echo of alice's message blocked", mt.sent.isEmpty())
     eng.handleIncoming(pkt(ProtocolType.MESHTASTIC, "carol", "secret", to = "dave"), mt)
     check("Direct messages never bridged", mc.sent.size == 2)
     eng.handleIncoming(pkt(ProtocolType.MESHTASTIC, "erin", "x".repeat(100)), mt)
     check("Long text truncated to target limit", mc.sent.last().toByteArray().size <= 40)
     eng.handleIncoming(pkt(ProtocolType.MESHCORE, "frank", "hello"), mc)
-    eng.handleIncoming(pkt(ProtocolType.MESHTASTIC, "x", "y", id = "MT-0"), mt)
+    org.junit.Assert.assertEquals("Frank forwarded once", 1, mt.sentIds.size)
+    eng.handleIncoming(pkt(ProtocolType.MESHTASTIC, "x", "y", id = mt.sentIds.single()), mt)
     check("Own sent packet id not re-bridged", mt.sent.size == 1 && mc.sent.size == 3)
     eng.handleIncoming(pkt(ProtocolType.MESHCORE, "relay", "[MT:gina] hi there"), mc)
     check("No tag stacking", mt.sent.last() == "[MT:gina] hi there")
