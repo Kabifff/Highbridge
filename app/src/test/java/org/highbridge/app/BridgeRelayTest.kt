@@ -42,6 +42,19 @@ class BridgeRelayTest {
     private fun channelMsg(p: ProtocolType, ch: Int, from: String, text: String) = MeshPacket("$p-$ch-$text".hashCode().toString(), p, from, from, null, ch, MeshPayload.Text(text))
     private fun dm(p: ProtocolType, from: String, name: String, text: String) = MeshPacket("dm-${System.nanoTime()}", p, from, name, "me", 0, MeshPayload.Text(text))
 
+    @Test fun missingChannelMetadataBlocksForwarding() = runBlocking {
+        val (e, mt, mc) = rig()
+        mt.channels.value = emptyList()
+        e.handleIncoming(channelMsg(mt.protocol, 0, "Alice", "unknown source"), mt)
+        mt.channels.value = mtChannels
+        mc.channels.value = emptyList()
+        e.handleIncoming(channelMsg(mt.protocol, 0, "Alice", "unknown target"), mt)
+        assertTrue(mc.sent.isEmpty())
+        mc.channels.value = mcChannels
+        e.handleIncoming(channelMsg(mt.protocol, 0, "Alice", "public"), mt)
+        assertEquals("[MT:Alice] public", mc.sent.single().second)
+    }
+
     @Test fun aFailedMessageCanBeSentAgain() = runBlocking {
         val (e, mt, mc) = rig()
         val first = channelMsg(mt.protocol, 0, "Alice", "hello").copy(packetId = "1")

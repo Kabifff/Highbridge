@@ -23,7 +23,16 @@ class FakeTransport(override val protocol: ProtocolType, override val maxPayload
     val sent = mutableListOf<String>(); var n = 0
     override val connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val discoveredNodes = MutableStateFlow(emptyList<MeshNode>())
-    override val channels = MutableStateFlow(emptyList<MeshChannel>())
+    override val channels = MutableStateFlow(
+        listOf(
+            MeshChannel(
+                index = 0,
+                name = "Test Public",
+                protocol = protocol,
+                isEncrypted = false
+            )
+        )
+    )
     override val incomingPackets = MutableSharedFlow<MeshPacket>()
     override suspend fun connect(address: String) = Result.success(Unit)
     override suspend fun disconnect() {}
@@ -44,7 +53,13 @@ fun everything() = runBlocking {
     check("Suggest: Japan -> JP; Brazil -> BR_902; Unknown -> null", MeshtasticRegion.suggestFor("JP") == MeshtasticRegion.JP && MeshtasticRegion.suggestFor("BR") == MeshtasticRegion.BR_902 && MeshtasticRegion.suggestFor("ZZ") == null)
     check("No country in two regions", MeshtasticRegion.entries.flatMap { it.countries }.let { it.size == it.toSet().size })
     check("Every MeshCore preset is legal for its band", MeshCorePresets.ALL.all { MeshCorePresets.validate(it).isEmpty() })
-    check("Illegal MeshCore freq caught", MeshCorePresets.validate(MeshCorePresets.ALL[0].copy(frequencyKhz = 869_618)).isNotEmpty())
+    check("MeshCore presets are available", MeshCorePresets.ALL.isNotEmpty())
+    check(
+        "Illegal MeshCore freq caught",
+        MeshCorePresets.ALL.firstOrNull()?.let {
+            MeshCorePresets.validate(it.copy(frequencyKhz = 869_618)).isNotEmpty()
+        } == true
+    )
     check("Default region is UNSET, power = region default", MeshtasticLoRaConfig().region == MeshtasticRegion.UNSET && MeshtasticLoRaConfig().txPowerDbm == 0)
     check("TX power capped by region (JP 13 dBm)", MeshtasticLoRaConfig(region = MeshtasticRegion.JP, txPowerDbm = 30).effectiveTxPowerDbm == 13)
     check("St. Paul quick-join = US + Medium Fast", StPaulQuickJoin.meshtastic.preset == MeshtasticModemPreset.MEDIUM_FAST && StPaulQuickJoin.meshtastic.region == MeshtasticRegion.US)
