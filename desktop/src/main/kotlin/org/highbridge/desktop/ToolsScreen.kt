@@ -33,17 +33,21 @@ import org.highbridge.core.protocol.MeshCorePresets
 import org.highbridge.core.protocol.MeshtasticModemPreset
 import org.highbridge.core.protocol.ProtocolType
 import kotlin.math.PI
+import org.highbridge.app.ui.KitGroup
+import org.highbridge.app.ui.KitTool
 import kotlin.math.cos
 import kotlin.math.sin
+
+private fun kit(g: KitGroup) = KitTool.entries.filter { it.group == g }.map { it.title }
 
 /** The desktop tools, grouped the same way as the phone's Field tools. */
 internal val DESKTOP_TOOL_GROUPS = listOf(
     "Mesh check-up" to org.highbridge.app.ui.CheckTool.entries.map { it.title },
     "Plan and watch" to listOf("Site planner", "Horizon view", "Mesh health"),
-    "Safety and messages" to listOf("Automations"),
-    "Maps and navigation" to listOf("GPX tracks", "Geofences", "Weather"),
-    "Coverage and signal" to listOf("Range", "Line of sight", "Airtime", "RF lab"),
-    "Network insight" to listOf("Network map", "Diagnostics", "Packet monitor"),
+    "Safety and messages" to kit(KitGroup.SAFETY) + "Automations",
+    "Maps and navigation" to listOf("GPX tracks", "Geofences", "Weather") + kit(KitGroup.MAPS),
+    "Coverage and signal" to listOf("Range", "Line of sight", "Airtime", "RF lab") + kit(KitGroup.SIGNAL),
+    "Network insight" to listOf("Network map", "Diagnostics", "Packet monitor") + kit(KitGroup.NETWORK),
     "Ham radio" to listOf("Ham tools", "Morse code", "QSO log"),
 )
 
@@ -69,6 +73,7 @@ fun ToolsScreen(hub: Hub, showMap: () -> Unit = {}) {
                 ScrollPage {
                     when (tool) {
                         in DesktopCheckup.TOOLS -> CheckupTool(hub, tool, showMap) { tool = it }
+                        in KIT_TITLES -> KitToolCard(hub, tool)
                         "Automations" -> AutomationsTool(hub)
                         "Range" -> RangeTool()
                         "Line of sight" -> LineOfSightTool(hub)

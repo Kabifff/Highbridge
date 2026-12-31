@@ -65,6 +65,8 @@ fun FirmwareScreen(hub: Hub) {
 
     // 1. Where the firmware comes from
     var project by remember { mutableStateOf("Meshtastic") }
+    var sources by remember { mutableStateOf(UpdateChecker.customSources) }
+    var stale by remember { mutableStateOf(false) }
     var includePre by remember { mutableStateOf(false) }
     var releases by remember { mutableStateOf<List<UpdateChecker.Release>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -73,7 +75,7 @@ fun FirmwareScreen(hub: Hub) {
     var files by remember { mutableStateOf<List<UpdateChecker.Asset>?>(null) }
     var dl by remember { mutableStateOf(0f) }
     var tipsOpen by remember { mutableStateOf(true) }
-    val proto = when (project) { "Meshtastic" -> ProtocolType.MESHTASTIC; "MeshCore" -> ProtocolType.MESHCORE; else -> null }
+    val proto = when (UpdateChecker.kind(project)) { "Meshtastic" -> ProtocolType.MESHTASTIC; "MeshCore" -> ProtocolType.MESHCORE; else -> null }
     val infoRadio = proto?.let { radios[it] } ?: radios[ProtocolType.MESHTASTIC] ?: radios[ProtocolType.MESHCORE]
     val installed = infoRadio?.deviceInfo?.collectAsState()?.value
     var filter by remember(project, installed) { mutableStateOf(UpdateChecker.boardHint(installed)) }
@@ -83,6 +85,7 @@ fun FirmwareScreen(hub: Hub) {
     var entries by remember { mutableStateOf<List<String>>(emptyList()) }
     var image by remember { mutableStateOf<FirmwareImage?>(null) }
     var dfu by remember { mutableStateOf<WirelessUpdate.DfuPackage?>(null) }
+    var dfuFile by remember { mutableStateOf<File?>(null) }
     var offset by remember { mutableStateOf("0x10000") }
 
     // 3. The radio
@@ -97,9 +100,11 @@ fun FirmwareScreen(hub: Hub) {
         }
     }
 
+    val cable = remember { DesktopCable(hub) { port } }
+
     LaunchedEffect(project, includePre) {
         checkError = null; releases = emptyList(); openRelease = null; files = null; loading = true
-        runCatching { UpdateChecker.releases(project, includePre) }.onSuccess { releases = it }.onFailure { checkError = it.message ?: "No connection" }
+        runCatching { UpdateChecker.releases(project, includePre) }.onSuccess { releases = it; stale = UpdateChecker.fromCache }.onFailure { checkError = it.message ?: "No connection" }
         loading = false
     }
 
@@ -112,7 +117,7 @@ fun FirmwareScreen(hub: Hub) {
         source = f; image = null; entries = emptyList(); dfu = null
         if (f.name.endsWith(".zip", true) && WirelessUpdate.isDfuPackage(f)) {
             runCatching { WirelessUpdate.readDfuPackage(f) }
-                .onSuccess { dfu = it; say("${f.name} is a Bluetooth update package for nRF52 radios (${it.image.size / 1024} KB). Install it below.") }
+                .onSuccess { dfu = it; dfuFile = f; say("${f.name} is a Bluetooth update package for nRF52 radios (${it.image.size / 1024} KB). Install it below.") }
                 .onFailure { say("Error: ${it.message}") }
         } else if (f.name.endsWith(".zip", true)) {
             runCatching { FirmwareFiles.zipEntries(f) }
@@ -153,7 +158,8 @@ fun FirmwareScreen(hub: Hub) {
             // ---------- 1. Get firmware ----------
             SectionCard("1. Get firmware", "Straight from each project's releases on GitHub, or a file you already have.") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Picker("Project", PROJECTS.map { it to it }, project) { project = it }
+                    Picker("Project", (PROJECTS + sources).map { it to it }, project) { project = it }
+                    org.highbridge.app.ui.FirmwareSources({ hub.saveCheckup("fw-sources", it) }) { sources = UpdateChecker.customSources; if ('/' in project && project !in sources) project = "MeshCore" }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(includePre, { includePre = it }); Spacer(Modifier.width(6.dp)); Text("Include alpha and beta builds")
                     }
@@ -176,6 +182,7 @@ fun FirmwareScreen(hub: Hub) {
                 UpdateChecker.WEB_FLASHERS[project]?.let { LinkText("Or use the $project web flasher in your browser", it) }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 checkError?.let { Text("Couldn't check GitHub: $it", color = MaterialTheme.colorScheme.error) }
+                if (stale && releases.isNotEmpty()) Text("No connection to GitHub, so this is the list saved last time.", color = MaterialTheme.colorScheme.tertiary)
                 if (!loading && checkError == null && releases.isEmpty())
                     Text(if (includePre) "No releases found." else "No stable releases in the latest 40. Turn on alpha and beta builds to see newer ones.")
                 if (dl > 0f && dl < 1f) LinearProgressIndicator(progress = { dl }, Modifier.fillMaxWidth())
@@ -353,6 +360,7 @@ fun FirmwareScreen(hub: Hub) {
                         }) { Text("The drive is already showing") }
                     }
                 }
+                source?.takeIf { dfu != null && it.name.endsWith(".zip", true) }?.let { org.highbridge.app.ui.Nrf52CableInstall(cable, dfuFile ?: it, busy == null) }
                 busy?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall)
                     if (progress > 0f) LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -361,6 +369,8 @@ fun FirmwareScreen(hub: Hub) {
                     Column { log.takeLast(30).forEach { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) } }
                 }
             }
+
+            SectionCard("Back up, restore and erase") { org.highbridge.app.ui.RadioBackupCard(cable) }
 
             val espImage = image?.takeIf { !it.isUf2 && runCatching { org.highbridge.app.flasher.Esp32OtaCore.checkImage(it.name, it.bytes) }.isSuccess }
             if (espImage != null || dfu != null) WirelessCard(hub, espImage, dfu, busy, ::task, ::say) { progress = it }

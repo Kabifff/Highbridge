@@ -26,6 +26,9 @@ inside the app (Settings › Open-source licenses) and in `app/src/main/assets/l
 | libairspy, the USB requests and gain tables, rewritten in Kotlin | 1.0 | BSD-3-Clause (see `BSD-3-Clause-airspy.txt`) | Michael Ossmann; Jared Boone; Youssef Touil; Benjamin Vernoux; Ian Gilmour | `sdr/src/main/kotlin/org/highbridge/sdr/Airspy.kt` |
 | rtl_433, descriptions of sensor message formats | source after 25.12 | GPL-2.0-or-later | Benjamin Larsson and the rtl_433 contributors | `sdr/src/main/kotlin/org/highbridge/sdr/Sensors.kt` |
 | Unicode emoji list (names, versions and skin-tone forms, from `emoji-test.txt`) | Unicode 17.0 | Unicode-3.0 (see `Unicode-3.0.txt`) | Unicode, Inc. | `app/src/main/java/org/highbridge/app/ui/EmojiData.kt` (generated) |
+| esp-flasher-stub, the program loaded into an ESP32's memory to back up, erase or restore it | 1.3.0 | Apache-2.0 OR MIT, used under MIT (see `MIT-esp-flasher-stub.txt`) | Espressif Systems (Shanghai) CO LTD | `app/src/main/resources/esp-stubs` |
+| MeshKit, the ways of backing up, erasing and installing on radios, rewritten in Kotlin | commit ddc7a91 | GPL-3.0 | the MeshKit contributors | `app/src/main/java/org/highbridge/app/flasher` (`EspRomFlasher.kt`, `Nrf52Dfu.kt`) |
+| notoryx-core, the check-in, SOS and code word formats, rewritten in Kotlin | 2026 | MIT (see `MIT-notoryx-core.txt`) | zjs81 | `app/src/main/java/org/highbridge/app/kit` |
 
 The Codec2 files are unmodified copies from https://github.com/drowe67/codec2. The `codebook*.c` files were generated from Codec2's codebook data by its own `generate_codebook` tool. Highbridge links them into `libhighbridge_codec2.so` through `codec2_jni.c`, which is GPL-3.0-or-later. LGPL-2.1 §3 allows using this code under the GPL.
 

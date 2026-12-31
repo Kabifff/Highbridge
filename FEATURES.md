@@ -239,11 +239,33 @@ Tests of a MeshCore radio and the mesh around it (Field tools › Mesh check-up;
 | Mesh health | ✓ | Which repeaters are online, their links, who hears them and two weeks of history, also on the map; needs the address of a CoreScope analyzer |
 | Alerts for watched repeaters | ✓ | One when a repeater goes quiet (6 to 48 hours) and one when it's back. Checked every half hour: on Android in the background, on Windows and Mac while Highbridge runs |
 
+## Trips, field kit and radio backups
+
+On Android, Windows and Mac; not in the web version. The ideas come from [MeshKit](https://github.com/thebitstick/meshkit) and the NOTORYX apps, and check-ins and code words use the NOTORYX formats so those apps can read them.
+
+| Feature | Highbridge | Notes |
+|---|---|---|
+| Trip plan and check-ins | ✓ | Up to 6 people, reminders, overdue alerts, "Are you OK?" and a log kept on the device. Only an SOS you started is ever sent by itself |
+| Repeating SOS | ✓ | Every 5 minutes at first, then further apart, until someone answers or 24 hours pass. Only while Highbridge is open and a radio is connected |
+| Field reports | ✓ | SALUTE, 9-line and hazard, split into numbered messages that fit |
+| Code words | ✓ | A ten-letter word stands for 0 to 9, with words for certain days. Not encryption, and refused on a Meshtastic radio in ham mode |
+| Checklists, node notes and tags, read aloud | ✓ | Reading aloud uses the device's own voice |
+| Map files | ✓ | Opens KML, GeoJSON and GPX places; saves KML and GeoJSON. Lines and areas aren't brought in |
+| Network scan | ✓ | MeshCore: listens on each preset, sends nothing, and puts the radio's settings back, also after the app was closed midway |
+| Name and ID check | ✓ | Names that copy a favorite's, repeaters that share a 1- to 3-byte ID, and free IDs |
+| Battery watch | ✓ | Which nodes are low or falling, from a week of voltages |
+| Carry over name and location | ✓ | To new firmware or another radio. Channels, keys and messages don't carry over |
+| Back up, restore and erase ESP32 radios | ✓ | The whole flash over USB, checked by MD5. The copy holds private keys |
+| Back up and restore nRF52 radios | ✓ | The firmware only, from the bootloader's drive. Windows and Mac refuse a backup from another board when the drive shows its name; Android can't check |
+| nRF52 update packages over USB | ✓ | Through the bootloader's serial port |
+| Your own firmware sources | ✓ | MeshCore builds from GitHub repositories you add. Release lists are kept for 30 days for use without internet |
+| Erase an nRF52 radio's settings | ✗ | Needs a separate erase tool for each Bluetooth stack version |
+
 ## Still to come
 
 | Feature | Highbridge | Notes |
 |---|---|---|
-| Find meshes nearby before setup | ✗ | Needs radio firmware support: today a Meshtastic radio restarts on every preset change and only passes on packets it can decode |
+| Find Meshtastic meshes nearby before setup | ✗ | The network scan does this for MeshCore. Needs radio firmware support: today a Meshtastic radio restarts on every preset change and only passes on packets it can decode |
 | Connecting over the firmware's WebSocket phone API | ✗ | Meshtastic 2.8; waiting for the protocol to settle |
 | DMShell remote terminal | ✗ | A new Meshtastic module; waiting for its protocol to be published |
 | Message translation on the device | ✗ | F-Droid builds cannot include Google's on-device translator |

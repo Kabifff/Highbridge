@@ -23,6 +23,44 @@ object UpdateChecker {
         "nRF52 bootloader" to "oltaco/Adafruit_nRF52_Bootloader_OTAFIX",
     )
 
+    /** MeshCore builds from other people's GitHub repositories that you added, as "owner/name". */
+    @Volatile var customSources: List<String> = emptyList()
+    /** Every firmware source: the ones above, then your own. */
+    fun projects(): List<String> = PROJECTS.keys.toList() + customSources
+    /** Added sources are MeshCore builds, so file names and advice are MeshCore's. */
+    fun kind(project: String): String = if ('/' in project) "MeshCore" else project
+    private fun repo(project: String): String = PROJECTS[project] ?: project.takeIf { it in customSources } ?: error("Unknown project")
+
+    /** "owner/name" from what someone typed or pasted (a github.com address works too), or null. */
+    fun parseSource(typed: String): String? = typed.trim().removePrefix("https://").removePrefix("http://").removePrefix("www.").removePrefix("github.com/").removeSuffix("/")
+        .split('/').takeIf { it.size >= 2 }?.let { "${it[0]}/${it[1].removeSuffix(".git")}" }?.takeIf { Regex("[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}").matches(it) && !it.endsWith("/..") && !it.endsWith("/.") }
+    fun setSources(saved: String?) { customSources = saved.orEmpty().lines().mapNotNull { parseSource(it) }.distinct().take(20) }
+
+    /** Where release lists are kept, so they still open without internet. Null turns that off. */
+    @Volatile var cacheDir: File? = null
+    /** True when the last list came from the saved copy because GitHub couldn't be reached. */
+    @Volatile var fromCache = false; private set
+    private const val CACHE_LIFE_MS = 30 * 86_400_000L
+    private fun cacheFile(url: String): File? = cacheDir?.let { d ->
+        File(d, java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }.take(32) + ".json") }
+
+    /** Always asks [load] first. Its answer is saved, and used for up to 30 days after its last use when asking fails. */
+    internal fun cached(url: String, now: Long = System.currentTimeMillis(), load: (String) -> String): String {
+        val f = cacheFile(url)
+        val fresh = runCatching { load(url) }
+        fresh.onSuccess { text ->
+            fromCache = false
+            if (f != null) runCatching {
+                f.parentFile?.mkdirs(); f.writeText(text)
+                f.parentFile?.listFiles()?.filter { now - it.lastModified() > CACHE_LIFE_MS }?.forEach { it.delete() }
+            }
+            return text
+        }
+        val saved = f?.takeIf { it.isFile && now - it.lastModified() <= CACHE_LIFE_MS }?.let { runCatching { it.readText() }.getOrNull() } ?: throw fresh.exceptionOrNull()!!
+        fromCache = true; f.setLastModified(now)
+        return saved
+    }
+
     /** Sent with every request; GitHub asks for one. The Windows app sets its own. */
     var userAgent = "Highbridge-Android"
 
@@ -41,13 +79,13 @@ object UpdateChecker {
      */
     fun isUpdateFor(project: String, tag: String, deviceInfo: String?): Boolean {
         val info = deviceInfo ?: return false
-        if (project == "MeshCore" && isWhisperOS(info)) return false
+        if (kind(project) == "MeshCore" && isWhisperOS(info)) return false
         return isNewer(tag, info.substringAfter(' ').substringBefore(' '))
     }
 
     /** A warning for installing [project] over the firmware the radio runs now, or null when there's nothing to say. */
     fun replaceWarning(project: String, deviceInfo: String?): String? =
-        if (project == "MeshCore" && isWhisperOS(deviceInfo)) "This radio runs WhisperOS. Installing MeshCore replaces it, with its settings, contacts and channels." else null
+        if (kind(project) == "MeshCore" && isWhisperOS(deviceInfo)) "This radio runs WhisperOS. Installing MeshCore replaces it, with its settings, contacts and channels." else null
 
     /** Files a person might flash: firmware images, not checksums, manifests or debug symbols. */
     fun isFlashable(name: String): Boolean {
@@ -68,7 +106,9 @@ object UpdateChecker {
         }
     }
 
-    private fun get(url: String): String = withReleaseConnection(url, userAgent, "application/vnd.github+json") { c ->
+    private fun get(url: String): String = cached(url, load = ::fetch)
+
+    private fun fetch(url: String): String = withReleaseConnection(url, userAgent, "application/vnd.github+json") { c ->
         when (val code = c.responseCode) {
             200 -> c.inputStream.bufferedReader().use { it.readText() }
             403, 429 -> error("GitHub's hourly limit for checks from this network is used up. Try again in an hour, or use the web flasher.")
@@ -88,7 +128,7 @@ object UpdateChecker {
      * so we look through the last 40 and keep [count] of the kind asked for.
      */
     suspend fun releases(project: String, includePre: Boolean = false, count: Int = 6): List<Release> = withContext(Dispatchers.IO) {
-        val repo = PROJECTS[project] ?: error("Unknown project")
+        val repo = repo(project)
         val arr = JSONArray(get("https://api.github.com/repos/$repo/releases?per_page=40"))
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
@@ -99,7 +139,7 @@ object UpdateChecker {
 
     /** Every file attached to a release (Meshtastic attaches hundreds, more than the list call returns). */
     suspend fun allAssets(project: String, releaseId: Long): List<Asset> = withContext(Dispatchers.IO) {
-        val repo = PROJECTS[project] ?: error("Unknown project")
+        val repo = repo(project)
         buildList {
             for (page in 1..10) {
                 val a = JSONArray(get("https://api.github.com/repos/$repo/releases/$releaseId/assets?per_page=100&page=$page"))

@@ -16,7 +16,7 @@ object FirmwareGuide {
     data class FileInfo(val kind: String, val detail: String)
 
     /** One paragraph on what [project] is and who should choose it. */
-    fun about(project: String): String = when (project) {
+    fun about(project: String): String = if ('/' in project) tr("A MeshCore build you added. Highbridge doesn't check who made it, so only install firmware from people you trust.") else when (project) {
         "Meshtastic" -> tr("Meshtastic is the most widely used mesh firmware. Every radio relays messages for the others, and you chat from Highbridge or the Meshtastic app. Choose it to join a Meshtastic mesh.")
         "MeshCore" -> tr("MeshCore keeps the airwaves quieter: only repeaters and room servers relay, so messages reach further. The radio you carry runs companion firmware and pairs with Highbridge or the MeshCore app. Choose it to join a MeshCore mesh.")
         "RNode" -> tr("RNode turns the radio into a modem for Reticulum, which Highbridge can use alongside the other networks.")
@@ -25,7 +25,7 @@ object FirmwareGuide {
     }
 
     /** Short tips on which file in a release to download. */
-    fun tips(project: String): List<String> = when (project) {
+    fun tips(project: String): List<String> = when (UpdateChecker.kind(project)) {
         "Meshtastic" -> listOf(
             tr("Releases come as one zip per chip. ESP32-S3: Heltec V3 and V4, T-Beam Supreme, T-Deck, Station G2. nRF52840: RAK4631, T-Echo, Heltec T114, T1000-E. ESP32: the original T-Beam and Heltec V2."),
             tr("After the download, Highbridge opens the zip and lists the boards in it. Pick yours there."),
@@ -53,6 +53,7 @@ object FirmwareGuide {
 
     /** Which files in a release Highbridge can install. */
     fun installable(project: String, name: String): Boolean {
+        if ('/' in project) return installable("MeshCore", name)
         val n = name.lowercase()
         if (!UpdateChecker.isFlashable(name) || n.endsWith(".hex")) return false
         return when (project) {
@@ -76,6 +77,7 @@ object FirmwareGuide {
 
     /** What [name], a release file or a file inside a zip, is for. Null when there's nothing useful to say. */
     fun describe(project: String?, name: String): FileInfo? {
+        if (project != null && '/' in project) return describe("MeshCore", name)
         val n = name.lowercase().substringAfterLast('/')
         return when (project ?: guessProject(n)) {
             "Meshtastic" -> meshtastic(n)
@@ -164,7 +166,7 @@ object FirmwareGuide {
      */
     fun isBestMatch(project: String?, name: String, deviceInfo: String?): Boolean {
         val info = deviceInfo ?: return false
-        val proj = project ?: guessProject(name) ?: return false
+        val proj = (project ?: guessProject(name) ?: return false).let(UpdateChecker::kind)
         val n = name.lowercase().substringAfterLast('/')
         zipChip(n)?.let { return proj == "Meshtastic" && it == boardChip(info) }
         val board = UpdateChecker.boardHint(info)

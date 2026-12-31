@@ -86,9 +86,9 @@ fun UsbScreen() {
     Column(Modifier.fillMaxSize().imePadding()) {
         HbHeader(tr("USB-C & flashing"), tr("Terminal, firmware flashers and Bluetooth DFU"), onBack = { nav.popBackStack() })
         TabRow(tab, containerColor = MaterialTheme.colorScheme.background) {
-            listOf("Terminal", "Flash firmware", "Bluetooth DFU").forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
+            listOf("Terminal", "Flash firmware", "Bluetooth DFU", "Back up").forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
         }
-        when (tab) { 0 -> TerminalTab(); 1 -> FlashTab(); else -> DfuTab() }
+        when (tab) { 0 -> TerminalTab(); 1 -> FlashTab(); 2 -> DfuTab(); else -> BackupTab() }
     }
 }
 
@@ -195,12 +195,19 @@ private fun FlashTab() {
             if (downloaded.isNotEmpty()) {
                 Text(tr("Downloaded in Firmware updates"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 downloaded.forEach { f ->
-                    TextButton(onClick = { picked = f to f.parentFile?.name?.replace('_', ' ')?.takeIf { it in UpdateChecker.PROJECTS } }) { Text(f.name, fontSize = 12.sp) }
+                    TextButton(onClick = { picked = f to f.parentFile?.name?.replace('_', ' ')?.takeIf { it in UpdateChecker.projects() } }) { Text(f.name, fontSize = 12.sp) }
                 }
             }
             error?.let { Text(it, color = StPaulMeshPalette.Danger, fontSize = 12.sp) }
         }
         picked?.let { (f, project) -> FirmwareInstallCard(f, project, info, UpdateChecker.boardHint(info), onClose = { picked = null }) }
+    }
+}
+
+@Composable
+private fun BackupTab() {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        HbCard { Text(tr("Back up, restore and erase"), fontWeight = FontWeight.Bold); org.highbridge.app.ui.RadioBackupCard(rememberPhoneCable()) }
     }
 }
 
@@ -236,6 +243,8 @@ fun UpdatesScreen() {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var project by remember { mutableStateOf("Meshtastic") }
+    var sources by remember { mutableStateOf(UpdateChecker.projects()) }
+    var stale by remember { mutableStateOf(false) }
     var includePre by remember { mutableStateOf(false) }
     var releases by remember { mutableStateOf<List<UpdateChecker.Release>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -248,13 +257,13 @@ fun UpdatesScreen() {
     var tipsOpen by rememberSaveable { mutableStateOf(true) }
     val radios by app.radios.radios.collectAsState()
     // The radio running this project, for "newer than yours"; otherwise any mesh radio, for its board name.
-    val own = when (project) { "Meshtastic" -> radios[ProtocolType.MESHTASTIC]; "MeshCore" -> radios[ProtocolType.MESHCORE]; "RNode" -> radios[ProtocolType.RETICULUM]; else -> null }
+    val own = when (UpdateChecker.kind(project)) { "Meshtastic" -> radios[ProtocolType.MESHTASTIC]; "MeshCore" -> radios[ProtocolType.MESHCORE]; "RNode" -> radios[ProtocolType.RETICULUM]; else -> null }
     val ownInfo = own?.deviceInfo?.collectAsState()?.value
     val installed = (own ?: radios[ProtocolType.MESHTASTIC] ?: radios[ProtocolType.MESHCORE])?.deviceInfo?.collectAsState()?.value
     var filter by remember(project, installed) { mutableStateOf(UpdateChecker.boardHint(installed)) }
     LaunchedEffect(project, includePre) {
         error = null; releases = emptyList(); openRelease = null; files = null; loading = true
-        runCatching { UpdateChecker.releases(project, includePre) }.onSuccess { releases = it }.onFailure { error = it.message ?: "No connection" }
+        runCatching { UpdateChecker.releases(project, includePre) }.onSuccess { releases = it; stale = UpdateChecker.fromCache }.onFailure { error = it.message ?: "No connection" }
         loading = false
     }
     // Bring the install card into view as soon as a download finishes.
@@ -273,7 +282,8 @@ fun UpdatesScreen() {
     LazyColumn(Modifier.fillMaxSize(), state = listState) {
         item { HbHeader(tr("Firmware updates"), tr("From each project's GitHub releases"), onBack = { nav.popBackStack() }) }
         item {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { UpdateChecker.PROJECTS.keys.forEach { p -> FilterChip(project == p, { project = p }, { Text(p) }) } }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { sources.forEach { p -> FilterChip(project == p, { project = p }, { Text(p) }) }
+                org.highbridge.app.ui.FirmwareSources({ app.prefs.setCheckup("fw-sources", it) }) { sources = UpdateChecker.projects(); if (project !in sources) project = "MeshCore" } }
             HbCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text(FirmwareGuide.about(project), fontSize = 13.sp)
                 Row(Modifier.fillMaxWidth().clickable { tipsOpen = !tipsOpen }, verticalAlignment = Alignment.CenterVertically) {
@@ -292,6 +302,7 @@ fun UpdatesScreen() {
             UpdateChecker.WEB_FLASHERS[project]?.let { url -> TextButton(onClick = { openUrl(url) }, Modifier.padding(horizontal = 8.dp)) { Text("Open the $project web flasher") } }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
             error?.let { Text("Couldn't check: $it", Modifier.padding(16.dp), color = StPaulMeshPalette.Danger) }
+            if (stale && releases.isNotEmpty()) Text(tr("No connection to GitHub, so this is the list saved last time."), Modifier.padding(16.dp, 4.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.tertiary)
             if (!loading && error == null && releases.isEmpty())
                 Text(if (includePre) "No releases found." else "No stable releases in the latest 40. Turn on pre-releases to see newer builds.", Modifier.padding(16.dp))
         }

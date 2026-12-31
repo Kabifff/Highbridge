@@ -145,7 +145,7 @@ fun MeshCheckTool(tool: CheckTool, host: CheckHost) {
 private val Good = Color(0xFF2E7D32); private val Fair = Color(0xFFB26A00); private val Poor = Color(0xFFC62828)
 
 @Composable internal fun Note(text: String) = Text(text, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-@Composable private fun Verdict(text: String, color: Color = MaterialTheme.colorScheme.primary) = Text(text, fontWeight = FontWeight.SemiBold, color = color)
+@Composable internal fun Verdict(text: String, color: Color = MaterialTheme.colorScheme.primary) = Text(text, fontWeight = FontWeight.SemiBold, color = color)
 
 internal fun db(v: Float?): String = if (v == null) "?" else "%.1f dB".format(v)
 /** How much room a signal has above the weakest the radio can read at [sf]. */
@@ -195,7 +195,7 @@ internal fun RepeaterPicker(host: CheckHost, known: List<KnownRepeater>, picked:
 }
 
 /** Runs one test at a time, with a Stop button, and shows what went wrong if it fails. */
-private class Runner(private val scope: kotlinx.coroutines.CoroutineScope) {
+internal class Runner(private val scope: kotlinx.coroutines.CoroutineScope) {
     var job by mutableStateOf<Job?>(null); private set
     var error by mutableStateOf<String?>(null)
     val busy get() = job != null
@@ -206,10 +206,10 @@ private class Runner(private val scope: kotlinx.coroutines.CoroutineScope) {
     }
     fun stop() { job?.cancel(); job = null }
 }
-@Composable private fun rememberRunner(): Runner { val s = rememberCoroutineScope(); return remember { Runner(s) } }
+@Composable internal fun rememberRunner(): Runner { val s = rememberCoroutineScope(); return remember { Runner(s) } }
 
 @Composable
-private fun RunButton(r: Runner, label: String, busyLabel: String = tr("Listening…"), enabled: Boolean = true, onClick: () -> Unit) {
+internal fun RunButton(r: Runner, label: String, busyLabel: String = tr("Listening…"), enabled: Boolean = true, onClick: () -> Unit) {
     Line {
         Button(onClick = onClick, enabled = enabled && !r.busy) { Text(if (r.busy) busyLabel else label) }
         if (r.busy) OutlinedButton(onClick = { r.stop() }) { Text(tr("Stop")) }

@@ -161,6 +161,8 @@ fun TileMap(
     /** How strongly the map tiles show (markers stay fully drawn). */
     tileAlpha: Float = 1f,
     lines: List<MapLine> = emptyList(),
+    /** Distance circles around a spot, in metres. */
+    ringsAt: Pair<Double, Double>? = null, rings: List<Double> = emptyList(),
 ) {
     val density = LocalDensity.current.density
     val tile = 256.0 * density
@@ -238,6 +240,15 @@ fun TileMap(
             val w = world()
             for (l in lines) drawLine(l.color, Offset((Mercator.x(l.lon1, w) - left).toFloat(), (Mercator.y(l.lat1, w) - top).toFloat()),
                 Offset((Mercator.x(l.lon2, w) - left).toFloat(), (Mercator.y(l.lat2, w) - top).toFloat()), l.width * density)
+            ringsAt?.let { (la, lo) ->
+                val c = screenOf(MapMarker("", la, lo, "", Color.Unspecified, false)); val metresPerPx = 40_075_016.7 * kotlin.math.cos(Math.toRadians(la)) / w
+                for (d in rings) {
+                    val r = (d / metresPerPx).toFloat()
+                    drawCircle(Color(0xB30B5A7C), r, c, style = Stroke(1.5f * density))
+                    val t = measurer.measure(org.highbridge.app.kit.RangeRings.label(d), labelStyle)
+                    if (r > t.size.width) drawText(t, topLeft = Offset(c.x - t.size.width / 2f, c.y - r - t.size.height))
+                }
+            }
             for (m in markers) {
                 val p = screenOf(m)
                 if (p.x < -50 || p.y < -50 || p.x > size.width + 50 || p.y > size.height + 50) continue

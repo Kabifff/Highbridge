@@ -37,6 +37,8 @@ class HighbridgeApp : Application() {
         db = AppDatabase.build(this)
         prefs = Prefs(this)
         org.highbridge.app.ui.AppLanguage.apply(prefs)
+        org.highbridge.app.flasher.UpdateChecker.cacheDir = File(cacheDir, "releases")
+        org.highbridge.app.flasher.UpdateChecker.setSources(prefs.checkup("fw-sources"))
         radios = RadioManager(this, db.dao(), prefs)
         location = LocationScheduler(this, prefs, radios)
         // Upgrades from before 0.22.3 keep using location if they had already allowed it; new installs start with it off.

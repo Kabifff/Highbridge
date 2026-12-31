@@ -357,7 +357,8 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
                                 error = tr(if (ok) "Stopped trying to deliver it" else "It isn't being tried any more")
                             }) else null,
                             fullTime = opts.fullTimestamps,
-                            inside = { if (m.image == null) org.highbridge.app.ui.MessagePreviews(m.text, settings.linkPreviews,
+                            inside = { if (m.image == null) org.highbridge.app.ui.CodeWordLine(m.text) { settings.checkup[it] }
+                                if (m.image == null) org.highbridge.app.ui.MessagePreviews(m.text, settings.linkPreviews,
                                 settings.homeLat?.let { la -> settings.homeLon?.let { lo -> la to lo } }, java.util.Locale.getDefault().country !in setOf("US", "LR", "MM"),
                                 onShowOnMap = { la, lo -> onShowOnMap(la, lo, m.fromName.substringBefore(" · ")) },
                                 onOpen = { u -> runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(u)) } },

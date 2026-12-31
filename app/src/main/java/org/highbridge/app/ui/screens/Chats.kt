@@ -470,7 +470,8 @@ fun ChatScreen(conversation: String) {
                 org.highbridge.app.ui.SwipeToReply(!m.emoji, onReply = { replyTo = m; runCatching { composerFocus.requestFocus() } }) {
                 MessageBubble(m, progress, reactions[m.packetId].orEmpty(), m.replyTo?.let { byPacket[it] }, !m.outgoing && app.radios.mentionsMe(m.text),
                     if (m.outgoing) null else opts.routeNote(m.hops, m.pathBytes, org.highbridge.app.ui.RelayName.label(m.relay, mtNames)),
-                    inside = { if (m.mediaType == null) org.highbridge.app.ui.MessagePreviews(m.text, linkPreviews, here, metric,
+                    inside = { if (m.mediaType == null) org.highbridge.app.ui.CodeWordLine(m.text, app.prefs::checkup)
+                        if (m.mediaType == null) org.highbridge.app.ui.MessagePreviews(m.text, linkPreviews, here, metric,
                         onShowOnMap = { la, lo -> org.highbridge.app.ui.MapFocus.show(la, lo, m.fromName.substringBefore(" · ")); nav.navigate("map") },
                         onOpen = { u -> runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(u))) } },
                         image = { b, mod -> PreviewImage(b, mod) }) },

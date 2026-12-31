@@ -263,7 +263,6 @@ fun rememberPermissionAsk(key: String, perms: Array<String>, why: String, grante
 
 // ---------------------------------------------------------------- safety notes
 
-const val SOS_NOTE = "SOS goes out over your radios to whoever is in range. Delivery is not guaranteed: radios can be out of range, switched off or disconnected, and an SOS may never reach emergency services. Highbridge is not a replacement for calling your local emergency number. Radio messages can be public."
 const val RADIO_LAW_NOTE = "You are responsible for using your radio lawfully. Region presets and duty-cycle limits help but can't guarantee compliance everywhere. Amateur radio, including APRS, needs a licence."
 
 // ---------------------------------------------------------------- privacy and data

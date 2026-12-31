@@ -202,7 +202,7 @@ fun FirmwareInstallCard(file: File, project: String?, deviceInfo: String?, board
                 else -> Text(tr("Highbridge can't install this kind of file. Use the project's web flasher instead."), fontSize = 13.sp)
             }
         }
-        dfu?.let { pkg -> if (entries.isNotEmpty()) HorizontalDivider(); BleDfuInstall(pkg, st) }
+        dfu?.let { pkg -> if (entries.isNotEmpty()) HorizontalDivider(); BleDfuInstall(pkg, st); HorizontalDivider(); org.highbridge.app.ui.Nrf52CableInstall(rememberPhoneCable(), pkg, st.busy == null) }
 
         st.busy?.let {
             Text(it, fontSize = 12.sp)

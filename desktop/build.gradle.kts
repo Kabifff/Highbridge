@@ -60,7 +60,8 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/ui/LockdownPanel.kt", "org/highbridge/app/ui/I18nFirmware.kt",
             "org/highbridge/app/ui/RadioScreenMirror.kt", "org/highbridge/app/ui/BeaconInvites.kt", "org/highbridge/app/ui/I18nV20.kt", "org/highbridge/app/ui/I18nWardrive.kt",
             "org/highbridge/app/ui/Collapsible.kt", "org/highbridge/app/ui/MeshInsights.kt", "org/highbridge/app/ui/I18nStreamline.kt", "org/highbridge/app/ui/I18nChatMenu.kt", "org/highbridge/app/ui/I18nPolicy.kt", "org/highbridge/app/ui/I18nSdr.kt",
-            "org/highbridge/app/ui/MeshCheckUi.kt", "org/highbridge/app/ui/SitePlanUi.kt", "org/highbridge/app/ui/I18nCheck.kt")
+            "org/highbridge/app/ui/MeshCheckUi.kt", "org/highbridge/app/ui/SitePlanUi.kt", "org/highbridge/app/ui/I18nCheck.kt",
+            "org/highbridge/app/kit/*.kt", "org/highbridge/app/flasher/Nrf52Dfu.kt", "org/highbridge/app/ui/KitUi.kt", "org/highbridge/app/ui/BackupUi.kt", "org/highbridge/app/ui/I18nKit.kt")
     }
     into(layout.buildDirectory.dir("sharedSrc"))
 }
@@ -144,6 +145,7 @@ val versionFile by tasks.registering {
 tasks.processResources {
     from(rootProject.file("app/src/main/res/drawable-nodpi/west_seventh.png"))
     from(versionFile)
+    from(rootProject.file("app/src/main/resources/esp-stubs")) { into("esp-stubs") }
     from(rootProject.file("LICENSE")) { rename { "LICENSE.txt" } }
     from(rootProject.file("app/src/main/assets/licenses/THIRD_PARTY_NOTICES.md"))
     from(rootProject.file("app/src/main/assets/licenses/Apache-2.0.txt"))
