@@ -1,0 +1,1 @@
+Plan a trip with check-ins, overdue alerts and an SOS that repeats until someone answers. Back up, restore or erase a radio over USB, and install nRF52 updates through the cable. New field tools: reports, checklists, code words, map files, node notes and messages read aloud. Scan for other MeshCore networks, spot copied names and see which nodes' batteries run out first.
