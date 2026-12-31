@@ -86,6 +86,9 @@ object Uf2Drive {
         return listOfNotNull(drive.path.trimEnd('\\', '/'), model ?: board).joinToString(" · ")
     }
 
+    /** Just the board name, for naming a backup. */
+    fun board(drive: File): String = describe(drive).substringAfter(" · ", "nRF52")
+
     /** Opening a port at 1200 baud and dropping DTR asks Arduino-style boards to restart into the bootloader. */
     suspend fun touch1200(port: String) = withContext(Dispatchers.IO) {
         val p = SerialPort.getCommPort(port)

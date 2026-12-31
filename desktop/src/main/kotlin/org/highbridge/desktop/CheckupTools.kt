@@ -8,11 +8,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.highbridge.app.kit.MapFiles
 import org.highbridge.app.pro.Geo
 import org.highbridge.app.ui.CheckHost
 import org.highbridge.app.ui.CheckTool
 import org.highbridge.app.ui.HeardAt
 import org.highbridge.app.ui.HorizonTool
+import org.highbridge.app.ui.KitHost
+import org.highbridge.app.ui.KitNode
+import org.highbridge.app.ui.KitScreen
+import org.highbridge.app.ui.KitTool
 import org.highbridge.app.ui.MeshCheckTool
 import org.highbridge.app.ui.MeshHealthTool
 import org.highbridge.app.ui.NetworkDetail
@@ -59,4 +64,34 @@ internal fun CheckupTool(hub: Hub, tool: String, showMap: () -> Unit, open: (Str
         "Mesh health" -> MeshHealthTool(plan) { showMap() }
         else -> CheckTool.entries.firstOrNull { it.title == tool }?.let { MeshCheckTool(it, host) }
     }
+}
+
+internal val KIT_TITLES = KitTool.entries.map { it.title }.toSet()
+
+/** Trips, reports, checklists and the other field kit tools, shared with the phone app. */
+@Composable
+internal fun KitToolCard(hub: Hub, tool: String) {
+    val radios by hub.radios.collectAsState()
+    val settings by hub.store.settings.collectAsState()
+    val nodes by hub.nodes.collectAsState()
+    val positions by hub.positions.collectAsState()
+    val pins by hub.waypoints.collectAsState()
+    var said by remember(tool) { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    val mine = radios.mapNotNull { (p, r) -> r.myNodeId.value?.let { "${p.name}:$it" } }.toSet()
+    val list = remember(nodes, positions, settings.favorites, mine) { nodes.filterKeys { it !in mine && !it.contains(":name:") }.map { (k, n) ->
+        KitNode(k, n.longName.ifBlank { n.shortName.ifBlank { n.id } }, k in settings.favorites, positions[k]?.lat ?: n.latitude, positions[k]?.lon ?: n.longitude) } }
+    val host = KitHost(radios, list, hub.home(), null, hub.trip, load = { hub.store.settings.value.checkup[it] }, save = hub::saveCheckup,
+        notify = { t, ok -> said = t to ok }, send = { c, t -> hub.send(c, t) }, copy = { clip.setText(androidx.compose.ui.text.AnnotatedString(it)); said = tr("Copied") to true },
+        saveFile = { name, _, text -> saveFile(tr("Save as a file"), name)?.let { f -> said = runCatching { f.writeText(text) }.fold({ tr("Saved") to true }, { (it.message ?: tr("Didn't work")) to false }) } },
+        openFile = { got -> openFile(tr("Choose a file"), "*.kml;*.geojson;*.json;*.gpx")?.let { f ->
+            if (f.length() > 20_000_000) said = tr("That file is too big.") to false else runCatching { f.readText() }.onSuccess(got).onFailure { said = (it.message ?: tr("Didn't work")) to false } } },
+        places = pins.values.map { MapFiles.Place(it.name, it.description, it.lat, it.lon) },
+        addPlaces = { hub.addPlaces(it) },
+        batteryHistory = { k -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            hub.nodeHistory.samples((if (k.startsWith("MESHTASTIC:")) "mt_" else "") + k.substringAfter(':'), System.currentTimeMillis() - 14 * 86_400_000L)
+                .mapNotNull { s -> s.values[org.highbridge.protocol.meshcore.NodeHistory.BATTERY]?.let { s.timeMs to it } } } },
+        speak = Speaker::speak, section = { title, subtitle, content -> SectionCard(title, subtitle) { content() } })
+    said?.let { (t, ok) -> RawText(t, color = if (ok) androidx.compose.material3.MaterialTheme.colorScheme.primary else androidx.compose.material3.MaterialTheme.colorScheme.error) }
+    KitTool.entries.firstOrNull { it.title == tool }?.let { KitScreen(it, host) }
 }

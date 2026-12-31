@@ -100,6 +100,7 @@ import kotlin.math.sin
 /** Field tools, in groups that open like menus, with a search and the tools you used last on top. */
 val FIELD_TOOL_GROUPS: List<org.highbridge.app.ui.MenuGroup> get() {
     fun e(route: String, title: String, sub: String, keys: String = "") = org.highbridge.app.ui.MenuEntry(route, title, sub, keys)
+    fun kit(g: org.highbridge.app.ui.KitGroup) = org.highbridge.app.ui.KitTool.entries.filter { it.group == g }.map { e(it.route, it.title, it.subtitle, it.keywords) }
     return listOf(
         org.highbridge.app.ui.MenuGroup("checkup", "Mesh check-up", "Test your MeshCore radio, the repeaters around you and your messages",
             org.highbridge.app.ui.CheckTool.entries.map { e(it.route, it.title, it.subtitle, it.keywords + " meshcore") }),
@@ -113,14 +114,14 @@ val FIELD_TOOL_GROUPS: List<org.highbridge.app.ui.MenuGroup> get() {
             e("search", "Search messages", "Find any message on any network", "find"),
             e("automations", "Automations", "Scheduled messages, keyword replies and webhooks such as IFTTT", "schedule webhook ifttt auto reply"),
             e("ringtones", "Ringtones", "Tunes for your radio's buzzer and this phone's message alerts", "rtttl buzzer tune sound"),
-        )),
+        ) + kit(org.highbridge.app.ui.KitGroup.SAFETY)),
         org.highbridge.app.ui.MenuGroup("maps", "Maps and navigation", "Where you are, where you've been and what's around you", listOf(
             e("geofences", "Geofences", "Alerts when a node leaves an area or drifts off a trail", "fence area trail alert"),
             e("tracks", "GPX tracks", "Record where you went and export GPX 1.1", "gpx record trail"),
             e("ar", "AR view", "Point the camera to see nodes, pins and landmarks; drop a pin ahead", "camera augmented reality"),
             e("rangefinder", "Rangefinder", "How far away and how tall something is, using the camera and the phone's tilt", "distance height"),
             e("weather", "Barometer forecast", "Offline Zambretti forecast from pressure", "weather pressure"),
-        )),
+        ) + kit(org.highbridge.app.ui.KitGroup.MAPS)),
         org.highbridge.app.ui.MenuGroup("coverage", "Coverage and signal", "How far your radios reach, and how much airtime you use", listOf(
             e("wardrive", "Wardriving", "Map where Meshtastic and MeshCore reach, live on stpaulmesh.com", "coverage map drive"),
             e("rangetest", "Range test", "Ping, log signal by location, see a heatmap", "heatmap ping"),
@@ -131,12 +132,12 @@ val FIELD_TOOL_GROUPS: List<org.highbridge.app.ui.MenuGroup> get() {
             e("predict", "Coverage prediction", "How far an antenna should reach, from height, power and gain", "antenna link budget"),
             e("los", "Line of sight", "Hills and the earth's curve between you and a node", "terrain fresnel"),
             e("airtime", "Airtime meter", "How much of the legal duty cycle you've used", "duty cycle"),
-        )),
+        ) + kit(org.highbridge.app.ui.KitGroup.SIGNAL)),
         org.highbridge.app.ui.MenuGroup("network", "Network insight", "Who hears whom, and what your radio hears", listOf(
             e("topology", "Topology graph", "Who hears whom, by hops and signal, without GPS", "graph hops"),
             e("packetlog", "Packet log (MeshCore)", "Every packet your radio hears, live: type, route, repeaters and signal", "rx log sniffer"),
             e("discover", "Discover (MeshCore)", "Adverts heard nearby, with one tap to add them", "adverts contacts nearby"),
-        )),
+        ) + kit(org.highbridge.app.ui.KitGroup.NETWORK)),
         org.highbridge.app.ui.MenuGroup("sdr", "Radio waves", "Listen to the air with a USB receiver or this phone's own radios", listOf(
             e("sdr", "Software radio", "Listen, scan and see the band; aircraft, ships, sensors and weather alerts", "sdr rtl-sdr dongle hackrf portapack mayhem airspy spectrum waterfall fm am ssb scanner ads-b ais noaa receiver"),
             e("sdr?tab=MESH", "Mesh band check", "Find a quieter LoRa frequency, with a USB receiver", "lora busy frequency survey noise"),

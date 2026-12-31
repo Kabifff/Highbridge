@@ -142,7 +142,7 @@ private fun rememberHost(heading: Float? = null): CheckHost {
 }
 
 @Composable
-private fun CheckPage(title: String, subtitle: String, content: @Composable () -> Unit) {
+internal fun CheckPage(title: String, subtitle: String, content: @Composable () -> Unit) {
     val nav = LocalNav.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         HbHeader(tr(title), tr(subtitle), onBack = { nav.popBackStack() })

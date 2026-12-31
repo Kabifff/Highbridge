@@ -191,6 +191,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         scope.launch { prefs.region.collect { airtime.region = it } }
         scope.launch { stationIdLoop() }
         scope.launch { automationClock() }
+        scope.launch { while (true) { delay(20_000); try { trip.tick() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { org.highbridge.app.ui.CrashReports.problem("Trip and SOS", e) } } }
         scope.launch { pruneChannelsLoop() }
         scope.launch { prefs.chatOptions.collect { kotlinx.coroutines.delay(2_000); runCatching { pruneOnce() } } }
         // Keep the home-screen widget current.
@@ -201,6 +202,17 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     fun radio(p: ProtocolType) = _radios.value[p]
+
+    val speaker by lazy { Speaker(ctx) }
+    /** Trips, check-ins and a repeating SOS. */
+    val trip by lazy { org.highbridge.app.kit.TripKeeper(load = prefs::checkup, save = prefs::setCheckup,
+        // An SOS and its answers go out even past the airtime allowance; check-ins respect it.
+        send = { conv, text -> sendText(conv, text, urgent = org.highbridge.app.kit.SafetyText.isUrgent(text)).isSuccess },
+        sosChats = { _radios.value.keys.filter { it == ProtocolType.MESHTASTIC || it == ProtocolType.MESHCORE }.map { "${it.name}:ch:0" } },
+        ready = { conv -> _radios.value.keys.any { it.name == conv.substringBefore(':') } },
+        position = { myLocation.value?.let { sharedPosition(it.first, it.second) } }, battery = { org.highbridge.app.HighbridgeApp.instance.power.batteryPct.value },
+        notify = { t, x -> notify(t, x, t.hashCode(), NotifyKind.SOS) },
+        myNames = { listOf(prefs.displayName.value) + _radios.value.values.map { r -> (r as? MeshCoreRadio)?.selfInfo?.value?.name ?: r.discoveredNodes.value.firstOrNull { it.id == r.myNodeId.value }?.longName.orEmpty() } }) }
     @Volatile private var ignoredKeys: Set<String> = emptySet()
 
     /** Coverage recording for the stpaulmesh.com wardriving maps. */
@@ -425,6 +437,9 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         (radio as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.let { mc ->
             mc.batteryPollMs = pollFor(prefs.powerProfile.value); prefs.chatOptions.value.applyTo(mc)
             mc.history = nodeHistory
+            scope.launch { runCatching {
+                if (kotlinx.coroutines.withTimeoutOrNull(60_000) { mc.selfInfo.first { it != null } } != null) org.highbridge.app.kit.NetworkScan.finishLast(mc, prefs::checkup, prefs::setCheckup)
+            } }
             // Reactions from other apps name messages by a hash, so hand back recent messages for them to find.
             scope.launch { runCatching { mc.rememberForReactions(dao.recentMeshCoreTexts(1500).asReversed().map { m ->
                 val target = parse(m.conversation)
@@ -557,6 +572,10 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
                 repeats = if (p.protocol == ProtocolType.MESHCORE) synchronized(earlyRepeats) { earlyRepeats.remove(p.packetId) } else null))
         }
         if (!tp.emoji && !(foreground && conv == openConversation)) notifyMessage(conv, p.fromShortName, text)
+        if (!tp.emoji && (p.protocol == ProtocolType.MESHTASTIC || p.protocol == ProtocolType.MESHCORE)) {
+            val key = "${p.protocol.name}:${p.fromNodeId}"
+            trip.onMessage(conv, key, dao.node(key)?.longName?.ifBlank { null } ?: p.fromShortName, text)
+        }
         if (!tp.emoji) fireAutomations(Automations.matchMessage(automationRules(), conv, text, System.currentTimeMillis()),
             Automations.Event(p.fromShortName, text, p.protocol.shortTag, conv))
     }
@@ -970,10 +989,10 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     }
 
     /** [replyTo] = packet id being answered; [emoji] = send [text] (one emoji) as a reaction to [replyTo]. */
-    suspend fun sendText(conversation: String, text: String, replyTo: String? = null, emoji: Boolean = false): Result<String> {
+    suspend fun sendText(conversation: String, text: String, replyTo: String? = null, emoji: Boolean = false, urgent: Boolean = false): Result<String> {
         val t = parse(conversation)
         val radio = radio(t.protocol) ?: return Result.failure(IllegalStateException("Connect a ${t.protocol.shortTag} radio first"))
-        airtimeHold()?.let { return Result.failure(it) }
+        if (!urgent) airtimeHold()?.let { return Result.failure(it) }
         val row = dao.insertMessage(MessageEntity(packetId = "pending-${System.nanoTime()}", protocol = t.protocol.name, conversation = conversation,
             fromId = radio.myNodeId.value ?: "me", fromName = "You", text = text, timeMs = System.currentTimeMillis(), outgoing = true, status = 0,
             replyTo = replyTo, emoji = emoji))
@@ -1227,8 +1246,9 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         val settings = prefs.notifySettings.value
         val isCh = NotifySettings.isChannel(conv)
         val kind = NotifySettings.kindForMessage(settings, isCh, prefs.notifyLevel(conv),
-            mentionsMe = isCh && mentionsMe(text), sos = SOS.containsMatchIn(text), isRoom = isRoomChat(conv)) ?: return
+            mentionsMe = isCh && mentionsMe(text), sos = org.highbridge.app.kit.SafetyText.isSos(text), isRoom = isRoomChat(conv)) ?: return
         val quiet = NotifySettings.quietFor(settings, kind, minuteNow())
+        if (!quiet) readAloud(conv, from, text, settings.hideOnLockScreen)
         if (kind == NotifyKind.SOS) { notify("SOS from $from", text, conv.hashCode(), kind, conv); return }
         // This chat's sound, else the message sound. A ringtone plays instead of the system sound.
         val tune = prefs.notifyTune(conv) ?: prefs.messageTune.value
@@ -1236,6 +1256,14 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         val lines = recentByConv.compute(conv) { _, old -> (old.orEmpty() + (from to text)).takeLast(6) }.orEmpty()
         MessageNotifier.show(ctx, conv, lines, kind.channelId, silent = quiet || tune.isNotBlank(), hideOnLock = settings.hideOnLockScreen)
         if (!quiet && tune != NotifySettings.SILENT) playMessageTune(tune)
+    }
+
+    /** Only with the ringer on, and not from a locked phone when message text is hidden there. */
+    private fun readAloud(conv: String, from: String, text: String, hideWhenLocked: Boolean) {
+        val line = org.highbridge.app.kit.ReadAloud.text(prefs.checkup(org.highbridge.app.ui.ALOUD_KEY), conv, from, text) ?: return
+        if (ctx.getSystemService(android.media.AudioManager::class.java).ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return
+        if (hideWhenLocked && ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
+        speaker.speak(line)
     }
 
     /** Shows a sample of one kind of notification, from the Notifications screen. */
@@ -1285,8 +1313,6 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         const val TRACK_MIN_MOVE_M = 10.0
         private const val POSITION_MIN_MS = 2 * 60_000L
         private const val POSITION_MOVE_M = 200.0
-        /** "SOS!" at the start, or after a bridge tag like "[MT:bob] ". */
-        private val SOS = Regex("""^(\[(MT|MC|RNS):[^\]]*]\s*)*SOS\b""")
     }
 }
 

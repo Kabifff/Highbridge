@@ -259,6 +259,9 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
   - GPX 1.1 tracks
   - ATAK Cursor-on-Target bridge
   - Airtime (duty-cycle) meter
+- **Trip plan and SOS.** Choose up to six people, check in with one tap, get told when someone is overdue, and send an SOS that repeats until someone answers. Repeats run while Highbridge is open and a radio is connected; it doesn't replace calling for help.
+- **Field kit.** Field reports (SALUTE, 9-line, hazard) split to fit the radio, checklists with times, node notes and tags, messages read aloud, and places from KML, GeoJSON and GPX files. Code words hide numbers from casual listeners; they are not encryption.
+- **Network insight.** Scan for other MeshCore networks by listening only, spot names that copy a favorite's, find repeaters that share an ID, see which nodes' batteries will run out first, and set the distance rings on the map.
 - **Wardriving** (Android). Map where the mesh reaches as you drive or walk, in five modes: Hybrid, Active, Passive, Trace to one repeater, or Manual. On MeshCore, repeaters in range can answer how well they heard you, and pings are anonymous unless you add your position. Smart pinging skips squares already covered, a repeater riding in your car is ignored, and the noise floor is recorded with every sample. A log, past sessions on the map, CSV export, palettes for colour blindness, sounds, and optional sharing with the stpaulmesh.com map or an endpoint of your own. Nothing is recorded near home if you set a privacy circle.
 - **Software radio** (Android). Plug an RTL-SDR (such as the Blog V3 or V4), a HackRF, a HackRF with PortaPack Mayhem, or an Airspy R2 or Mini into your phone. The drivers are built in, so no other app is needed. It only receives.
   - Live spectrum and waterfall; FM, AM, SSB and Morse (CW) sound with squelch, gain, bookmarks, recording and scanning
@@ -290,6 +293,8 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
 - **USB-C terminal and flashing**
   - Multi-protocol command line
   - nRF52 UF2 flasher
+  - Back up a radio before you change its firmware, restore it later, or erase it (ESP32: everything on it; nRF52: the firmware only)
+  - Install nRF52 update packages over the cable, and add other GitHub repositories as MeshCore firmware sources
   - ESP32 ROM-bootloader flasher with MD5 verification
   - Nordic Bluetooth DFU
   - Firmware updates from GitHub Releases, installed on the same page right after the download (USB-C, Bluetooth, or Wi-Fi for Meshtastic), with plain-language notes on what each project and file is for and the best match for your radio marked
@@ -367,6 +372,8 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Firmware**: download Meshtastic, MeshCore or the nRF52 bootloader from GitHub and install it over USB (ESP32 boards directly, nRF52 boards through their bootloader drive), or without a cable: ESP32 over Wi-Fi or Bluetooth (Meshtastic's OTA loader) and nRF52 over Bluetooth (Nordic DFU). Each project and file comes with a plain-language note on what it's for, and the best match for your radio is marked
 - **Radio settings**: LoRa region, preset, hops and power, device role, position, power, Wi-Fi, screen, Bluetooth, MQTT (with this computer as the radio's internet), telemetry and the other modules, licensed (ham) mode, .cfg profile export and import, restart and reset. Every MeshCore companion setting: the radio's name, frequency, bandwidth, spreading factor, coding rate and power, client repeat, position and adverts, auto-add rules, telemetry sharing, delivery receipts, path hash size, region, Bluetooth PIN, clock and time zone, Wi-Fi, listen-before-talk and other tuning, statistics, identity export and import, restart, shut down and factory reset, plus settings backup and the radio's command line. Highbridge reconnects by itself after the radio restarts
 - **Mesh check-up, site planner, horizon view and mesh health**: the same tools as on Android, under Tools
+- **Trip plan and SOS, field reports, code words, checklists, read aloud, map files, network scan, node notes, name and ID check, battery watch, and carrying a name and location to another radio**: the same tools as on Android, under Tools
+- **Radio backups**: copy, restore or erase a radio over USB, install nRF52 update packages through the cable, and add your own firmware sources, under Firmware
 - **Node details**: signal, battery, telemetry graphs, grid square, distance and bearing, traceroute, favorites and ignore, remote admin, MeshCore paths, repeater login, status and remote commands with history charts, and finding contacts from adverts or links
 - **Chats**: replies, emoji reactions (understood by other MeshCore apps), photos over LoRa (WebP), search, resend, quick replies, CSV export, one-click check-in and SOS, repeats heard for MeshCore channel messages, optional link previews with pictures and GIFs, places from messages on the map, and blocking
 - **Map**: street, topographic, USGS topo, satellite, hybrid and terrain maps, and shared map pins (Meshtastic waypoints)

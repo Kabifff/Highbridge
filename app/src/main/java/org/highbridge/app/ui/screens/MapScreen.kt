@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.app.ui.screens
 
+import org.highbridge.app.kit.RangeRings
 import org.highbridge.app.ui.tr
 
 import org.highbridge.app.ui.toast
@@ -94,7 +95,8 @@ fun MapScreen() {
     var opacityDialog by remember { mutableStateOf(false) }
     val stale by app.prefs.staleMinutes.collectAsState()
     var filter by remember { mutableStateOf<Set<ProtocolType>>(ProtocolType.entries.toSet()) }
-    var rings by remember { mutableStateOf(true) }
+    var ringStep by remember { mutableStateOf(app.prefs.checkup(RangeRings.KEY)) }
+    val rings = if (ringStep == null) listOf(1000.0, 3000.0, 8000.0) else RangeRings.metres(RangeRings.step(ringStep))
     var heatmap by remember { mutableStateOf(false) }
     var hideStale by remember { mutableStateOf(true) }
     var favoritesOnly by remember { mutableStateOf(false) }
@@ -170,7 +172,7 @@ fun MapScreen() {
             // Layers and node filters in one menu, so the row above the map stays short.
             item {
                 var open by remember { mutableStateOf(false) }
-                val n = org.highbridge.app.ui.MapNodeFilter.count(heard, kind, heatmap, favoritesOnly, coverage, showRoutes, !hideStale, !rings)
+                val n = org.highbridge.app.ui.MapNodeFilter.count(heard, kind, heatmap, favoritesOnly, coverage, showRoutes, !hideStale, rings.isEmpty())
                 Box {
                     FilterChip(n > 0, { open = true }, { Text(tr("Filters") + if (n > 0) " · $n" else "") }, leadingIcon = { Icon(Icons.Filled.Tune, null, Modifier.size(18.dp)) })
                     org.highbridge.app.ui.HbDropdownMenu(open, { open = false }) {
@@ -179,11 +181,13 @@ fun MapScreen() {
                         @Composable fun head(t: String) = Text(tr(t).uppercase(), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), fontSize = 11.sp,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         head("On the map")
-                        check("Signal rings", rings) { rings = !rings }
                         check("Range test", heatmap) { heatmap = !heatmap }
                         check("My coverage", coverage) { coverage = !coverage }
                         check("Traceroutes", showRoutes) { showRoutes = !showRoutes }
                         if (planes.isNotEmpty() || ships.isNotEmpty() || offAir.isNotEmpty()) check("From the software radio", showSdr) { showSdr = !showSdr }
+                        head("Distance rings")
+                        RangeRings.STEPS.forEach { s -> check(if (s == 0.0) "Off" else RangeRings.label(s * 1000), ringStep != null && RangeRings.step(ringStep) == s) {
+                            ringStep = s.toString(); app.prefs.setCheckup(RangeRings.KEY, ringStep) } }
                         head("Which nodes")
                         check("Hide stale", hideStale) { hideStale = !hideStale }
                         check("Favorites only", favoritesOnly) { favoritesOnly = !favoritesOnly }
@@ -230,7 +234,7 @@ fun MapScreen() {
                 })
                 me?.let { (lat, lon) ->
                     val p = GeoPoint(lat, lon)
-                    if (rings) listOf(1000.0, 3000.0, 8000.0).forEach { r ->
+                    rings.forEach { r ->
                         mv.overlays += Polygon(mv).apply { points = Polygon.pointsAsCircle(p, r); fillPaint.color = AColor.TRANSPARENT
                             outlinePaint.color = StPaulMeshPalette.Gold.toArgb(); outlinePaint.strokeWidth = 2f; setOnClickListener { _, _, _ -> false } }
                     }
@@ -259,7 +263,7 @@ fun MapScreen() {
         org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { openWaypoint = null },
             title = { Text(w.name.ifBlank { "Waypoint" }) },
             text = { Text(listOfNotNull(w.description.takeIf { it.isNotBlank() }, "%.5f, %.5f".format(w.lat, w.lon),
-                if (w.fromId == "me") "Shared by you" else "Shared by ${w.fromId}",
+                if (w.fromId == "me") "Shared by you" else if (w.fromId == org.highbridge.app.kit.MapFiles.FROM_FILE) tr("From your file") else "Shared by ${w.fromId}",
                 if (w.expireMs > 0) "Expires ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(w.expireMs))}" else null).joinToString("\n")) },
             confirmButton = { TextButton(onClick = {
                 ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("geo:${w.lat},${w.lon}?q=${w.lat},${w.lon}(${Uri.encode(w.name)})")))

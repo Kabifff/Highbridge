@@ -57,7 +57,7 @@ class StreamlineParityTest {
 
     @Test fun desktopToolsAllGrouped() {
         val all = DESKTOP_TOOL_GROUPS.flatMap { it.second }
-        assertEquals(28, all.size); assertEquals(all.toSet().size, all.size)
+        assertEquals(39, all.size); assertEquals(all.toSet().size, all.size)
     }
 
     @Test fun chatFilter() {

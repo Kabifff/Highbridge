@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
@@ -173,8 +174,19 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     private val _bridgeStats = MutableStateFlow(BridgeStats())
     val bridgeStats: StateFlow<BridgeStats> = _bridgeStats.asStateFlow()
 
+    /** Trips, check-ins and a repeating SOS. */
+    val trip = org.highbridge.app.kit.TripKeeper(load = { store.settings.value.checkup[it] }, save = ::saveCheckup,
+        send = { conv, text -> send(conv, text) == null },
+        sosChats = { _radios.value.keys.filter { it == ProtocolType.MESHTASTIC || it == ProtocolType.MESHCORE }.map { "${it.name}:ch:0" } },
+        ready = { conv -> _radios.value.keys.any { it.name == conv.substringBefore(':') } },
+        position = ::home, battery = { null },
+        notify = { t, x -> if (_locked.value) notify("Highbridge", org.highbridge.app.ui.tr("Something in your trip needs a look"), "") else notify(t, x, "") },
+        myNames = { listOf(store.settings.value.longName) + _radios.value.map { (p, r) -> (r as? MeshCoreRadio)?.selfInfo?.value?.name ?: r.myNodeId.value?.let { ownName("${p.name}:$it") }.orEmpty() } })
+
     init {
+        store.settings.value.checkup["my-places"]?.let { saved -> runCatching { addPlaces(org.highbridge.app.kit.MapFiles.read(saved).places) } }
         scope.launch { stationIdLoop() }
+        scope.launch { while (true) { delay(20_000); try { trip.tick() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { log("Trip: ${e.message}") } } }
         scope.launch { while (true) { delay(3_600_000); runCatching { pruneChannels() } } }
         scope.launch {
             store.settings.map { it.chat.channelRetentionDays }.distinctUntilChanged().collect { delay(2_000); runCatching { pruneChannels() } }
@@ -436,7 +448,20 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         }
     }
 
+    /** Pins you brought in from a file. Kept here only; nobody else sees them. */
+    fun addPlaces(l: List<org.highbridge.app.kit.MapFiles.Place>) {
+        l.forEach { p -> rememberWaypoint(RadioEvent.Waypoint(ProtocolType.MESHTASTIC, kotlin.random.Random.nextInt(1, Int.MAX_VALUE), p.name, p.about, p.lat, p.lon, 0, 0, org.highbridge.app.kit.MapFiles.FROM_FILE)) }
+        savePlaces()
+    }
+    fun removePlace(key: String) { _waypoints.update { it - key }; savePlaces() }
+    private fun savePlaces() = saveCheckup("my-places", _waypoints.value.values.filter { it.fromId == org.highbridge.app.kit.MapFiles.FROM_FILE }.map { org.highbridge.app.kit.MapFiles.Place(it.name, it.description, it.lat, it.lon) }
+        .takeIf { it.isNotEmpty() }?.let { org.highbridge.app.kit.MapFiles.geoJson(it) })
+
     private suspend fun afterConnect(radio: MeshRadio) {
+        (radio as? MeshCoreRadio)?.let { mc -> scope.launch {
+            if (kotlinx.coroutines.withTimeoutOrNull(20_000) { mc.selfInfo.first { it != null } } != null &&
+                org.highbridge.app.kit.NetworkScan.finishLast(mc, { store.settings.value.checkup[it] }, ::saveCheckup)) log("Put the radio's settings back after a network scan")
+        } }
         val s = store.settings.value
         if (radio.protocol != ProtocolType.APRS && s.longName.isNotBlank()) {
             val current = _nodes.value["${radio.protocol.name}:${radio.myNodeId.value}"]?.longName
@@ -556,6 +581,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             val isStored = store.messages.value[conv].orEmpty().any { it.id == msg.id && it.fromId == msg.fromId }
             if (isStored && !wasStored) {
                 maybeNotify(conv, name, text)
+                if (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE) trip.onMessage(conv, "${p.name}:${pk.fromNodeId}", name, text)
                 fireAutomations(org.highbridge.app.pro.Automations.matchMessage(automationRules(), conv, text, System.currentTimeMillis()),
                     org.highbridge.app.pro.Automations.Event(name, text, p.shortTag, conv))
             }
@@ -568,12 +594,15 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         val isCh = NotifySettings.isChannel(conv)
         val level = s.notifyLevels[conv] ?: if (isCh) s.notify.defaultChannel else s.notify.defaultDm
         val room = conv.startsWith("MESHCORE:dm:") && (_radios.value[ProtocolType.MESHCORE] as? MeshCoreRadio)?.contacts?.value?.get(conv.substringAfter("MESHCORE:dm:"))?.isRoom == true
-        val kind = NotifySettings.kindForMessage(s.notify, isCh, level, isCh && mentionsMe(text), SOS.containsMatchIn(text), room) ?: return
+        val kind = NotifySettings.kindForMessage(s.notify, isCh, level, isCh && mentionsMe(text), org.highbridge.app.kit.SafetyText.isSos(text), room) ?: return
         val now = LocalTime.now()
         if (NotifySettings.quietFor(s.notify, kind, now.hour * 60 + now.minute)) return
         // While locked, don't show who wrote or what.
         if (_locked.value) notify("Highbridge", if (kind == org.highbridge.app.data.NotifyKind.SOS) "SOS message received" else "New message", conv)
-        else notify(if (isCh) "$from · ${chatTitle(conv)}" else from, text, conv)
+        else {
+            notify(if (isCh) "$from · ${chatTitle(conv)}" else from, text, conv)
+            org.highbridge.app.kit.ReadAloud.text(s.checkup[org.highbridge.app.ui.ALOUD_KEY], conv, from, text)?.let(Speaker::speak)
+        }
     }
 
     private fun mentionsMe(text: String): Boolean {
@@ -613,6 +642,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             }
             is RadioEvent.Telemetry -> {
                 _telemetry.update { m -> val k = "${e.protocol.name}:${e.nodeId}"; m + (k to ((m[k] ?: emptyList()) + e).takeLast(300)) }
+                // MeshCore radios keep their own history; this is the same for Meshtastic, for the battery watch.
+                if (e.protocol == ProtocolType.MESHTASTIC) e.voltage?.let { nodeHistory.record("mt_${e.nodeId}", mapOf(org.highbridge.protocol.meshcore.NodeHistory.BATTERY to it.toDouble()), e.timeMs) }
                 // The connected radio's own battery goes to the estimator.
                 if (e.nodeId == _radios.value[e.protocol]?.myNodeId?.value && (e.voltage != null || e.batteryPct != null))
                     battery.add("${e.protocol.name}:${e.nodeId}", System.currentTimeMillis(), e.voltage, e.batteryPct)
@@ -734,7 +765,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             org.highbridge.app.pro.PinResult.UNLOCKED -> _locked.value = false
             org.highbridge.app.pro.PinResult.DURESS_WIPE -> {
                 stopBridge(); disconnectAll()
-                store.wipe()
+                store.wipe(); trip.reset(); org.highbridge.app.flasher.UpdateChecker.setSources(null)
                 packetMonitor.reset()
                 _log.value = emptyList(); _nodes.value = emptyMap(); _positions.value = emptyMap(); _telemetry.value = emptyMap(); _waypoints.value = emptyMap(); _routes.value = emptyMap()
                 _automationLog.value = emptyList(); _fenceLog.value = emptyList()
@@ -1163,7 +1194,6 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     }
 
     companion object {
-        private val SOS = Regex("""^(\[(MT|MC|RNS):[^\]]*]\s*)*SOS\b""")
         fun label(p: ProtocolType) = when (p) {
             ProtocolType.MESHTASTIC -> "Meshtastic"
             ProtocolType.MESHCORE -> "MeshCore"

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.highbridge.app.kit.RangeRings
 import org.highbridge.app.ui.theme.protocolColor
 import org.highbridge.core.protocol.MeshNode
 import org.highbridge.core.protocol.ProtocolType
@@ -239,13 +240,15 @@ fun MapScreen(hub: Hub, nav: Nav) {
             if (settings.homeLat != null && settings.homeLon != null) add(MapMarker("home", settings.homeLat!!, settings.homeLon!!, "You", homeColor, selected == "home"))
         }
     }
+    val ringStep = RangeRings.step(settings.checkup[RangeRings.KEY])
     val focus = nav.mapFocus?.let { positions[it] } ?: pinned?.takeIf { nav.mapFocus == null }?.let { NodePosition(it.lat, it.lon, 0) }
     Box(Modifier.fillMaxSize()) {
         key(nav.mapFocus, pinned) {
             TileMap(markers, focus?.lat ?: settings.mapLat, focus?.lon ?: settings.mapLon, if (focus != null) maxOf(settings.mapZoom, 13) else settings.mapZoom,
                 Modifier.fillMaxSize(),
                 onMove = { lat, lon, z -> hub.store.updateSettings { it.copy(mapLat = lat, mapLon = lon, mapZoom = z) } },
-                onSelect = { selected = it }, tileAlpha = settings.mapOpacity, lines = healthLines)
+                onSelect = { selected = it }, tileAlpha = settings.mapOpacity, lines = healthLines,
+                ringsAt = settings.homeLat?.let { la -> settings.homeLon?.let { la to it } }, rings = RangeRings.metres(ringStep))
         }
         Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (healthOn) InputChip(selected = true, onClick = { hub.meshHealth.onMap.value = false }, label = { Text("Mesh health ✕") })
@@ -256,6 +259,9 @@ fun MapScreen(hub: Hub, nav: Nav) {
             Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
                 Picker("Map opacity", listOf(1f, 0.8f, 0.6f, 0.4f, 0.25f).map { it to "%d%%".format((it * 100).toInt()) },
                     listOf(1f, 0.8f, 0.6f, 0.4f, 0.25f).minBy { kotlin.math.abs(it - settings.mapOpacity) }) { v -> hub.store.updateSettings { it.copy(mapOpacity = v) } }
+            }
+            if (settings.homeLat != null) Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
+                Picker("Distance rings", RangeRings.STEPS.map { it to if (it == 0.0) "Off" else RangeRings.label(it * 1000) }, ringStep) { v -> hub.saveCheckup(RangeRings.KEY, v.toString()) }
             }
             Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
                 TextButton(enabled = !opening, onClick = {
@@ -297,10 +303,12 @@ fun MapScreen(hub: Hub, nav: Nav) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("📍 " + w.name.ifBlank { "Pin" }, style = MaterialTheme.typography.titleMedium)
                     if (w.description.isNotBlank()) Text(w.description)
-                    Text("%.5f, %.5f · shared by %s".format(w.lat, w.lon, nodes["${w.protocol.name}:${w.fromId}"]?.longName?.ifBlank { null } ?: w.fromId),
+                    val mine = w.fromId == org.highbridge.app.kit.MapFiles.FROM_FILE
+                    if (mine) Text("%.5f, %.5f · from your file".format(w.lat, w.lon), style = MaterialTheme.typography.bodySmall)
+                    else Text("%.5f, %.5f · shared by %s".format(w.lat, w.lon, nodes["${w.protocol.name}:${w.fromId}"]?.longName?.ifBlank { null } ?: w.fromId),
                         style = MaterialTheme.typography.bodySmall)
                     if (w.expireMs > 0) Text("Expires ${ago(w.expireMs).replace(" ago", "")}", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { selected = null }) { Text("Close") }
+                    Row { TextButton(onClick = { selected = null }) { Text("Close") }; if (mine) TextButton(onClick = { selected = null; hub.removePlace(sel.removePrefix("wp:")) }) { Text("Remove") } }
                 }
             }
         } else if (sel != null) {

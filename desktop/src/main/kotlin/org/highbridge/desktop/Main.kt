@@ -67,6 +67,8 @@ fun main(args: Array<String>) {
     Tiles.cacheDir = File(store.cacheDir, "tiles")
     Tiles.userAgent = "Highbridge-desktop/${AppInfo.version} (+${AppInfo.REPO})"
     org.highbridge.app.flasher.UpdateChecker.userAgent = Tiles.userAgent
+    org.highbridge.app.flasher.UpdateChecker.cacheDir = File(store.cacheDir, "releases")
+    org.highbridge.app.flasher.UpdateChecker.setSources(store.settings.value.checkup["fw-sources"])
     // Tray notifications are transient: drop the oldest if the UI can't keep up, rather than
     // silently failing tryEmit when the buffer fills (with the default SUSPEND overflow policy).
     val notes = MutableSharedFlow<Note>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
