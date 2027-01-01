@@ -2178,7 +2178,7 @@ private object Fr7 {
         "Show on the radio's screen" to "Afficher sur l'écran de la radio",
         "Show path hash size" to "Afficher la taille du hash de chemin",
         "Show private key" to "Afficher la clé privée",
-        "Shown in node lists and maps. Up to 39 characters." to "Affiché dans les listes de nœuds et sur les cartes. 39 caractères maximum.",
+        "Shown in node lists and maps. Firmware 2.8 and newer allows 25 UTF-8 bytes. Older versions allow 39." to "Affiché dans les listes et sur les cartes. Limite de 25 octets UTF-8 depuis le micrologiciel 2.8, contre 39 auparavant.",
         "Shown in the Windows notification area while Highbridge is running." to "Affiché dans la zone de notification de Windows pendant que Highbridge fonctionne.",
         "Shows mesh nodes that share a position as markers in ATAK or WinTAK on this network (Cursor-on-Target over UDP multicast 239.2.3.1:6969), refreshed every 30 seconds." to "Affiche les nœuds mesh qui partagent une position sous forme de marqueurs dans ATAK ou WinTAK sur ce réseau (Cursor-on-Target en multicast UDP 239.2.3.1:6969), actualisés toutes les 30 secondes.",
         "Shows nearby nodes on a small radar instead of a list of bearings." to "Affiche les nœuds proches sur un petit radar au lieu d'une liste de relèvements.",

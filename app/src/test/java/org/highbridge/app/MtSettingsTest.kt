@@ -256,6 +256,21 @@ class MtSettingsTest {
         assertEquals(Channel.Role.PRIMARY, st.channels[0]?.role)
     }
 
+    @Test fun ownerNamesRespectTargetFirmwareAndUtf8() = runBlocking {
+        val (link, mt) = connected()
+        val base = "a".repeat(21)
+        val name = base + "🌉é"
+        mt.setOwnerName(name, "TEST").getOrThrow()
+        val written = link.sent.last().second.set_owner!!
+        assertEquals(base + "🌉", written.long_name)
+        assertTrue(written.is_licensed)
+        assertEquals(written, mt.settings.value.owner)
+        assertEquals("a".repeat(24), mt.settings.value.fitOwnerName("a".repeat(24) + "é"))
+        val older = mt.settings.value.copy(metadata = DeviceMetadata(firmware_version = "2.7.15"))
+        assertEquals(name, older.fitOwnerName(name))
+        assertEquals(39, older.fitOwnerName("a".repeat(42)).length)
+    }
+
     @Test fun localSaveIsOneTransaction() = runBlocking {
         val (link, mt) = connected()
         link.sent.clear()

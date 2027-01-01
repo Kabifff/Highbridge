@@ -2178,7 +2178,7 @@ private object De7 {
         "Show on the radio's screen" to "Auf dem Display des Funkgeräts anzeigen",
         "Show path hash size" to "Pfad-Hash-Größe anzeigen",
         "Show private key" to "Privaten Schlüssel anzeigen",
-        "Shown in node lists and maps. Up to 39 characters." to "Wird in Knotenlisten und Karten angezeigt. Bis zu 39 Zeichen.",
+        "Shown in node lists and maps. Firmware 2.8 and newer allows 25 UTF-8 bytes. Older versions allow 39." to "In Knotenlisten und Karten sichtbar. Ab Firmware 2.8 sind 25 UTF-8-Bytes erlaubt, davor 39.",
         "Shown in the Windows notification area while Highbridge is running." to "Wird im Windows-Infobereich angezeigt, solange Highbridge läuft.",
         "Shows mesh nodes that share a position as markers in ATAK or WinTAK on this network (Cursor-on-Target over UDP multicast 239.2.3.1:6969), refreshed every 30 seconds." to "Zeigt Mesh-Knoten, die eine Position teilen, als Markierungen in ATAK oder WinTAK in diesem Netzwerk (Cursor-on-Target über UDP-Multicast 239.2.3.1:6969), alle 30 Sekunden aktualisiert.",
         "Shows nearby nodes on a small radar instead of a list of bearings." to "Zeigt Knoten in der Nähe auf einem kleinen Radar statt in einer Liste mit Peilungen.",

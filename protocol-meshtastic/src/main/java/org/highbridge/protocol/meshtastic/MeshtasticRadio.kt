@@ -460,6 +460,15 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         val channels: Map<Int, Channel> = emptyMap(),
         val metadata: org.meshtastic.proto.DeviceMetadata? = null,
     ) {
+        // 2.8 reduced the NodeInfo long name to 25 UTF-8 bytes. Use the target's
+        // metadata for remote edits. Keep the previous limit for unknown firmware.
+        fun fitOwnerName(name: String): String {
+            val parts = metadata?.firmware_version?.trim()?.removePrefix("v")?.split('.')
+            val major = parts?.getOrNull(0)?.toIntOrNull() ?: 0
+            val minor = parts?.getOrNull(1)?.toIntOrNull() ?: 0
+            return fitBytes(name, if (major > 2 || (major == 2 && minor >= 8)) 25 else 39)
+        }
+
         fun mutedConversation(conv: String): Boolean {
             val prefix = "MESHTASTIC:ch:"
             if (!conv.startsWith(prefix)) return false
@@ -529,7 +538,8 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         admin(AdminMessage(begin_edit_settings = true))
         if (p.long_name != null || p.short_name != null || p.is_unmessagable != null) {
             val cur = ownUser ?: User(id = _myId.value ?: "")
-            admin(AdminMessage(set_owner = cur.copy(long_name = p.long_name ?: cur.long_name, short_name = p.short_name ?: cur.short_name,
+            admin(AdminMessage(set_owner = cur.copy(long_name = p.long_name?.let { settings.value.fitOwnerName(it) } ?: cur.long_name,
+                short_name = p.short_name?.let { fitBytes(it, 4) } ?: cur.short_name,
                 is_unmessagable = p.is_unmessagable ?: cur.is_unmessagable))); n++
         }
         p.config?.let { c ->
@@ -714,8 +724,9 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             when {
                 s == MtSection.UI -> MtSection.uiOf(bytes).let { admin(AdminMessage(store_ui_config = it), to); next = next.copy(deviceUi = it) }
                 s == MtSection.OWNER -> {
-                    val u = MtSection.ownerOf(bytes)
-                    admin(AdminMessage(set_owner = u.copy(long_name = fitBytes(u.long_name, 39), short_name = fitBytes(u.short_name, 4))), to)
+                    val requested = MtSection.ownerOf(bytes)
+                    val u = requested.copy(long_name = next.fitOwnerName(requested.long_name), short_name = fitBytes(requested.short_name, 4))
+                    admin(AdminMessage(set_owner = u), to)
                     next = next.copy(owner = u)
                     if (local) ownUser = u
                 }
@@ -931,7 +942,7 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
 
     override suspend fun setOwnerName(longName: String, shortName: String): Result<Unit> = runCatching {
         // Start from the radio's own record: a bare one would also switch licensed (ham) mode off.
-        val u = (ownUser ?: User(id = _myId.value ?: "")).copy(long_name = fitBytes(longName, 39), short_name = fitBytes(shortName, 4))
+        val u = (ownUser ?: User(id = _myId.value ?: "")).copy(long_name = settings.value.fitOwnerName(longName), short_name = fitBytes(shortName, 4))
         admin(AdminMessage(set_owner = u))
         ownUser = u
         _settings.update { it.copy(owner = u) }
