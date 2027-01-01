@@ -374,7 +374,7 @@ fun TelemetryChart(label: String, points: List<Pair<Long, Float>>, floor: Float?
     val line = MaterialTheme.colorScheme.primary
     val sorted = points.sortedBy { it.first }
     Column {
-        Text("$label · latest %.1f".format(sorted.last().second), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(telemetryChartTitle(label, sorted.last().second), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Canvas(Modifier.fillMaxWidth().height(80.dp)) {
             val t0 = sorted.first().first; val t1 = sorted.last().first.coerceAtLeast(t0 + 1)
             // A floor (3 V for a battery) keeps the scale honest instead of stretching a small dip across the whole chart.
@@ -391,6 +391,9 @@ fun TelemetryChart(label: String, points: List<Pair<Long, Float>>, floor: Float?
         }
     }
 }
+
+/** Chart heading for [TelemetryChart]; keeps `%` in labels like `"Battery %"` out of `String.format`. */
+fun telemetryChartTitle(label: String, latest: Float): String = "$label · latest " + "%.1f".format(latest)
 
 
 /** "48 m above you" / "12 ft below you", or null without both altitudes. */
