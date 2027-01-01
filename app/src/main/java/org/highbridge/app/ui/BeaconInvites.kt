@@ -37,6 +37,16 @@ import org.highbridge.protocol.meshtastic.MeshtasticRadio
  */
 @Composable
 fun BeaconInvitesCard(mt: MeshtasticRadio, addChannel: suspend (EncryptedChannel) -> Result<*>, notify: (String, Boolean) -> Unit) {
+    val settings by mt.settings.collectAsState()
+    val connection by mt.connectionState.collectAsState()
+    if (connection is org.highbridge.core.protocol.ConnectionState.Connected && settings.lora?.transparent_mode == true) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp)) {
+                Text(tr("Transparent modem is on"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                Text(tr("The radio is not providing mesh routing or encryption. Turn off Transparent modem in advanced LoRa settings before sending mesh messages."))
+            }
+        }
+    }
     val beacons by mt.beacons.collectAsState()
     if (beacons.isEmpty()) return
     val scope = rememberCoroutineScope()

@@ -96,7 +96,7 @@ class LinkTest {
         assertTrue(radio.connect("").isSuccess)
         assertTrue(radio.setOwnerName("é".repeat(30), "🛰️Sat").isSuccess)
         val u = fake.sent.last { it.second.set_owner != null }.second.set_owner!!
-        assertEquals("é".repeat(19), u.long_name)   // 39 bytes allowed, two each
+        assertEquals("é".repeat(12), u.long_name)   // Firmware 2.8.1 allows 25 bytes, two per é
         assertEquals("🛰", u.short_name)             // 4 bytes allowed
         assertTrue("licensed mode stays on", u.is_licensed)
         radio.disconnect()

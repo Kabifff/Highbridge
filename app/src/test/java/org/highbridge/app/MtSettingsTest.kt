@@ -256,6 +256,21 @@ class MtSettingsTest {
         assertEquals(Channel.Role.PRIMARY, st.channels[0]?.role)
     }
 
+    @Test fun ownerNamesRespectTargetFirmwareAndUtf8() = runBlocking {
+        val (link, mt) = connected()
+        val base = "a".repeat(21)
+        val name = base + "🌉é"
+        mt.setOwnerName(name, "TEST").getOrThrow()
+        val written = link.sent.last().second.set_owner!!
+        assertEquals(base + "🌉", written.long_name)
+        assertTrue(written.is_licensed)
+        assertEquals(written, mt.settings.value.owner)
+        assertEquals("a".repeat(24), mt.settings.value.fitOwnerName("a".repeat(24) + "é"))
+        val older = mt.settings.value.copy(metadata = DeviceMetadata(firmware_version = "2.7.15"))
+        assertEquals(name, older.fitOwnerName(name))
+        assertEquals(39, older.fitOwnerName("a".repeat(42)).length)
+    }
+
     @Test fun localSaveIsOneTransaction() = runBlocking {
         val (link, mt) = connected()
         link.sent.clear()
@@ -310,5 +325,14 @@ class MtSettingsTest {
         assertEquals(Channel.Role.SECONDARY, written.role)
         assertEquals(13, written.settings?.module_settings?.position_precision)
         assertTrue(mt.channels.value.any { it.index == 1 && it.name == "Hike" })
+        assertFalse(mt.settings.value.mutedConversation("MESHTASTIC:ch:1"))
+        mt.saveChannel(1, ch.copy(module_settings = ch.module_settings!!.copy(is_muted = true))).getOrThrow()
+        assertTrue(mt.settings.value.mutedConversation("MESHTASTIC:ch:1"))
+        for (other in listOf("MESHTASTIC:ch:0", "MESHCORE:ch:1", "MESHTASTIC:dm:1", "MESHTASTIC:ch:bad")) {
+            assertFalse(mt.settings.value.mutedConversation(other))
+        }
+        assertEquals(13, link.sent.last().second.set_channel!!.settings!!.module_settings!!.position_precision)
+        mt.saveChannel(1, ch).getOrThrow()
+        assertFalse(mt.settings.value.mutedConversation("MESHTASTIC:ch:1"))
     }
 }

@@ -58,7 +58,7 @@ class StreamlineTest {
         assertEquals(routes.toSet().size, routes.size)
         assertTrue(routes.containsAll(listOf("wardrive", "search", "aprs", "callsign", "ar", "rangefinder", "los", "automations", "ringtones", "predict",
             "discover", "checkin", "topology", "geofences", "weather", "morse", "rangetest", "tracks", "atak", "airtime", "packetlog",
-            "simulation", "monitor", "diagnostics", "rflab", "hamref", "qsolog")))
+            "simulation", "monitor", "diagnostics", "rflab", "hamref", "qsolog", "netcontrol")))
         assertTrue(FIELD_TOOL_GROUPS.all { it.entries.isNotEmpty() || it.key == "links" })
     }
 

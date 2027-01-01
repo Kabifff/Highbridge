@@ -81,6 +81,13 @@ fun RadiosScreen(hub: WebHub, go: (Screen) -> Unit, openSettings: (ProtocolType)
         }
         radios.forEach { (p, r) ->
             val info = infos[p] ?: return@forEach
+            if (r is org.highbridge.protocol.meshtastic.MeshtasticRadio) {
+                val settings by r.settings.collectAsState()
+                if (settings.lora?.transparent_mode == true) {
+                    Text("Transparent modem is on. The radio is not providing mesh routing or encryption. Turn it off in advanced LoRa settings before sending mesh messages.",
+                        color = MaterialTheme.colorScheme.error)
+                }
+            }
             RadioCard(r, info, states[p], nodes.keys.count { it.startsWith("${p.name}:") },
                 onStPaul = { scope.launch { hub.joinStPaul(p).forEach { (ok, msg) -> if (!ok) hub.toast(msg) }; hub.toast("Saint Paul Mesh channels are on your ${WebHub.label(p)} radio") } },
                 onChats = { go(Screen.CHATS) },

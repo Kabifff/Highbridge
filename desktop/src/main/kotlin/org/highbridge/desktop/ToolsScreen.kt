@@ -48,7 +48,7 @@ internal val DESKTOP_TOOL_GROUPS = listOf(
     "Maps and navigation" to listOf("GPX tracks", "Geofences", "Weather") + kit(KitGroup.MAPS),
     "Coverage and signal" to listOf("Range", "Line of sight", "Airtime", "RF lab") + kit(KitGroup.SIGNAL),
     "Network insight" to listOf("Network map", "Diagnostics", "Packet monitor") + kit(KitGroup.NETWORK),
-    "Ham radio" to listOf("Ham tools", "Morse code", "QSO log"),
+    "Ham radio" to listOf("Ham tools", "Morse code", "Net control", "QSO log"),
 )
 
 @Composable
@@ -85,6 +85,7 @@ fun ToolsScreen(hub: Hub, showMap: () -> Unit = {}) {
                         "GPX tracks" -> NodeTrackTool(hub)
                         "Geofences" -> GeofenceTool(hub)
                         "RF lab" -> RfLab()
+                        "Net control" -> org.highbridge.app.pro.field.NetDesk(java.io.File(hub.store.dir, "net-roster.json"))
                         "QSO log" -> QsoLogTool(hub)
                         "Diagnostics" -> MeshDiagnosticsTool(hub)
                         else -> PacketMonitorTool(hub)

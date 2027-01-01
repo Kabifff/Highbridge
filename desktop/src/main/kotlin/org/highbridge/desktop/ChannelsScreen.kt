@@ -203,6 +203,7 @@ private fun ShareDialog(s: ShareInfo, close: () -> Unit) {
                 Text(if (s.protocol == ProtocolType.MESHTASTIC) "Scan the code with the Meshtastic app or Highbridge, or send the link. Anyone with it can read the channel."
                     else "Scan the code with the MeshCore app or Highbridge, or send the link. Anyone with it can read the channel.")
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { QrCode(s.link, Modifier.size(240.dp)) }
+                SaveQrButton(s.link)
                 SelectionContainer { Text(s.link, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
                 SelectionContainer { Text("Key: " + ChannelLinks.keyText(s.protocol, s.key), fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -224,4 +225,29 @@ fun QrCode(text: String, modifier: Modifier = Modifier) {
         for (y in 0 until matrix.height) for (x in 0 until matrix.width)
             if (matrix.get(x, y)) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
     }
+}
+
+internal fun qrPng(text: String): ByteArray {
+    val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 720, 720, mapOf(EncodeHintType.MARGIN to 4))
+    val image = java.awt.image.BufferedImage(matrix.width, matrix.height, java.awt.image.BufferedImage.TYPE_BYTE_BINARY)
+    for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
+        image.raster.setSample(x, y, 0, if (matrix.get(x, y)) 0 else 1)
+    }
+    return java.io.ByteArrayOutputStream().use {
+        check(javax.imageio.ImageIO.write(image, "png", it))
+        it.toByteArray()
+    }
+}
+
+@Composable
+internal fun SaveQrButton(link: String) {
+    var message by remember(link) { mutableStateOf("") }
+    TextButton(onClick = {
+        val file = saveFile("Save private QR code", "Highbridge-QR.png") ?: return@TextButton
+        message = runCatching {
+            java.nio.file.Files.write(file.toPath(), qrPng(link), java.nio.file.StandardOpenOption.CREATE_NEW)
+            "Saved QR code"
+        }.getOrElse { "Cannot save QR code. Choose a new file name." }
+    }) { Text("Save QR as PNG") }
+    if (message.isNotEmpty()) Text(message)
 }

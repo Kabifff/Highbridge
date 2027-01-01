@@ -592,7 +592,8 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
         if (conv == openChat && windowFocused && !_locked.value) return
         val s = store.settings.value
         val isCh = NotifySettings.isChannel(conv)
-        val level = s.notifyLevels[conv] ?: if (isCh) s.notify.defaultChannel else s.notify.defaultDm
+        val muted = (radio(ProtocolType.MESHTASTIC) as? MeshtasticRadio)?.settings?.value?.mutedConversation(conv) == true
+        val level = if (muted) "NONE" else s.notifyLevels[conv] ?: if (isCh) s.notify.defaultChannel else s.notify.defaultDm
         val room = conv.startsWith("MESHCORE:dm:") && (_radios.value[ProtocolType.MESHCORE] as? MeshCoreRadio)?.contacts?.value?.get(conv.substringAfter("MESHCORE:dm:"))?.isRoom == true
         val kind = NotifySettings.kindForMessage(s.notify, isCh, level, isCh && mentionsMe(text), org.highbridge.app.kit.SafetyText.isSos(text), room) ?: return
         val now = LocalTime.now()
@@ -657,7 +658,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
             is RadioEvent.Notice -> {
                 val kind = if (e.kind == org.highbridge.core.protocol.NoticeKind.NEW_CONTACT) org.highbridge.app.data.NotifyKind.NEW_CONTACT else org.highbridge.app.data.NotifyKind.RADIO
                 val title = when (e.kind) {
-                    org.highbridge.core.protocol.NoticeKind.NEW_CONTACT -> "New contact: ${e.text}"
+                    org.highbridge.core.protocol.NoticeKind.NEW_CONTACT -> if (e.protocol == ProtocolType.MESHTASTIC) e.text else "New contact: ${e.text}"
                     org.highbridge.core.protocol.NoticeKind.CONTACTS_FULL -> "Radio contact list full"
                     org.highbridge.core.protocol.NoticeKind.CONTACT_DROPPED -> "Contact replaced: ${e.text}"
                 }

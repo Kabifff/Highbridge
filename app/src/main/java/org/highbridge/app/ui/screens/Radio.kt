@@ -255,6 +255,7 @@ fun RadioScreen() {
                             val bmp = remember(link) { com.journeyapps.barcodescanner.BarcodeEncoder().encodeBitmap(link, com.google.zxing.BarcodeFormat.QR_CODE, 640, 640) }
                             androidx.compose.foundation.Image(bmp.asImageBitmap(), "Contact QR code", Modifier.size(240.dp))
                             Text(tr("Others scan this in Highbridge (Channels › Scan) or the MeshCore app to add you."), fontSize = 12.sp)
+                            QrActions(bmp, link)
                             if (org.highbridge.app.nfc.NfcShare.available(ctx)) TextButton(onClick = { contactNfc = true }) { Text(tr("Write to an NFC tag")) }
                         } },
                         confirmButton = { TextButton(onClick = { showQr = false }) { Text(tr("Done")) } },

@@ -278,6 +278,9 @@ fun FirmwareScreen(hub: Hub) {
             // ---------- 3. Install ----------
             SectionCard(if (src != null && entries.isNotEmpty()) "3. Install" else "2. Install") {
                 val img = image
+                if (img != null || dfu != null) {
+                    org.highbridge.app.ui.InstallChecklist(src, img?.name ?: dfuFile?.name, busy, progress)
+                }
                 if (img == null) Text(if (dfu != null) "This file is a Bluetooth update package: send it with \"Update without a cable\" below. To update over USB, choose the board's .uf2 file instead."
                     else "Choose a firmware file above first.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else {
