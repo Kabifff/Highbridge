@@ -35,7 +35,7 @@ Highbridge ships on three platforms from this one repository. **Every change tha
 
 Pull requests the repository owner opens from a branch here merge on their own once every check on them has passed: the Android build, which runs on every pull request, and the web and macOS checks when their files change. Drafts are left alone, so use "Convert to draft" to keep a pull request open. Pull requests from forks or from anyone else are always merged by hand. GitHub may refuse to let a workflow merge changes to the workflow files themselves; merge those by hand too.
 
-When the version on `main` (step 5 above) is newer than the latest release and the same in all four build files, the Merge and release workflow tags `main`, publishes the release with GitHub's generated notes and starts the Release workflow, which builds the Android, Windows and Mac files and adds SHA-256 checksums. If the versions don't match, nothing is released and the workflow says which one is off. See [`.github/workflows/merge-and-release.yml`](.github/workflows/merge-and-release.yml).
+When the version on `main` (step 5 above) is newer than the latest release and the same in all four build files, the Merge and release workflow tags `main`, publishes the release with GitHub's generated notes and starts the Release workflow, which builds the Android, Windows and Mac files and the iPhone simulator app and adds SHA-256 checksums. If the versions don't match, nothing is released and the workflow says which one is off. See [`.github/workflows/merge-and-release.yml`](.github/workflows/merge-and-release.yml).
 
 Publishing a release by hand works the same way:
 
