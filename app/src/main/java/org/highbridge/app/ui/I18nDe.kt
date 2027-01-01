@@ -449,6 +449,8 @@ private object De1 {
         "Check every" to "Prüfen alle",
         "Check for updates" to "Nach Updates suchen",
         "Check for updates automatically" to "Automatisch nach Updates suchen",
+        "Check for updates when Highbridge starts" to "Beim Start von Highbridge nach Updates suchen",
+        "Open Settings › Updates to see what's new and install it." to "Öffne Einstellungen › Updates, um die Neuerungen zu sehen und es zu installieren.",
         "Check in" to "Einchecken",
         "Check in on every network" to "In allen Netzen einchecken",
         "Check out our companion website," to "Schau dir unsere Begleit-Website an,",

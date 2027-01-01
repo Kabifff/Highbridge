@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.highbridge.app.ui.tr
 import org.highbridge.app.update.AppUpdater
 import org.highbridge.app.update.UpdateState
 import java.io.File
@@ -69,7 +70,8 @@ private fun runningUnderRosetta(): Boolean = runCatching {
  * (Windows asks for administrator permission, as for any install), or the portable zip for the portable edition.
  * Highbridge closes, the update goes in, and Highbridge starts again.
  */
-class DesktopUpdater(private val store: Store, private val scope: CoroutineScope, private val saving: () -> Boolean, private val log: (String) -> Unit) {
+class DesktopUpdater(private val store: Store, private val scope: CoroutineScope, private val saving: () -> Boolean, private val log: (String) -> Unit,
+    private val notify: (title: String, text: String) -> Unit = { _, _ -> }) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
     val current: String = AppInfo.version
@@ -98,17 +100,25 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
         AppUpdater.userAgent = "Highbridge-${if (Install.isMacOS) "macOS" else "Windows"}/$current"
         if (notHere != null) return
         if (settings().cleanUp) cleanUp()
+        // Only a check wanted when Highbridge started counts as one at startup; ticking the box later waits for the next start.
+        val started = System.currentTimeMillis()
+        val wanted = settings().onStart
         scope.launch {
-            delay(45_000)
+            delay(AppUpdater.firstDelayMs(settings()))
+            var looks = 0
             while (true) {
                 val s = settings()
-                if (AppUpdater.due(s, System.currentTimeMillis()) && !saving() && (s.anyNetwork || !metered())) runCatching { check(manual = false) }
-                delay(60 * 60_000L)
+                val now = System.currentTimeMillis()
+                val atStart = wanted && AppUpdater.startDue(s, started, now)
+                val due = AppUpdater.due(s, now)
+                if ((due || atStart) && !saving() && (s.anyNetwork || !metered())) runCatching { check(manual = false, atStart = !due) }
+                looks++
+                delay(AppUpdater.nextDelayMs(atStart, looks))
             }
         }
     }
 
-    fun check(manual: Boolean = true) {
+    fun check(manual: Boolean = true, atStart: Boolean = false) {
         if (notHere != null) return
         val name = assetName ?: return
         if (_state.value is UpdateState.Checking || _state.value is UpdateState.Downloading || _state.value is UpdateState.Installing) return
@@ -119,7 +129,11 @@ class DesktopUpdater(private val store: Store, private val scope: CoroutineScope
                 if (!AppUpdater.isNewer(r.version, current) || r.asset(name) == null) { _state.value = UpdateState.UpToDate(current); return@onSuccess }
                 _state.value = UpdateState.Available(r)
                 if (!manual && settings().skipped != r.version) {
-                    if (settings().installWithoutAsking) install(r) else log("Highbridge ${r.version} is available: Settings › Updates")
+                    if (AppUpdater.installNow(settings(), r.version, atStart)) { setSettings(settings().copy(triedVersion = r.version)); install(r) }
+                    else {
+                        log("Highbridge ${r.version} is available: Settings › Updates")
+                        notify("Highbridge ${r.version} " + tr("is available."), tr("Open Settings › Updates to see what's new and install it."))
+                    }
                 }
             }.onFailure { _state.value = UpdateState.Failed(it.message ?: "Couldn't check for updates") }
         }

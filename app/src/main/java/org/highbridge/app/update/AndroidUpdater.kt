@@ -68,12 +68,20 @@ class AndroidUpdater(private val ctx: Context, private val prefs: Prefs) {
         AppUpdater.userAgent = "Highbridge-Android/$current"
         if (notHere != null) return
         cleanUp(onlyIfInstalled = true)
+        // Only a check wanted when Highbridge started counts as one at startup; ticking the box later waits for the next start.
+        val started = System.currentTimeMillis()
+        val wanted = settings().onStart
         scope.launch {
-            delay(30_000) // let the app settle after starting
+            delay(AppUpdater.firstDelayMs(settings()))
+            var looks = 0
             while (true) {
                 val s = settings()
-                if (AppUpdater.due(s, System.currentTimeMillis()) && networkOk(s)) runCatching { check(manual = false) }
-                delay(60 * 60_000L)
+                val now = System.currentTimeMillis()
+                val atStart = wanted && AppUpdater.startDue(s, started, now)
+                val due = AppUpdater.due(s, now)
+                if ((due || atStart) && networkOk(s)) runCatching { check(manual = false, atStart = !due) }
+                looks++
+                delay(AppUpdater.nextDelayMs(atStart, looks))
             }
         }
     }
@@ -87,7 +95,7 @@ class AndroidUpdater(private val ctx: Context, private val prefs: Prefs) {
 
     /** Looks for a newer release; with remembered consent an automatic check goes straight on to install it. */
     @Synchronized
-    fun check(manual: Boolean = true) {
+    fun check(manual: Boolean = true, atStart: Boolean = false) {
         if (notHere != null) return
         if (busy()) return
         _state.value = UpdateState.Checking
@@ -99,7 +107,8 @@ class AndroidUpdater(private val ctx: Context, private val prefs: Prefs) {
                 if (!manual && settings().skipped == r.version) { _state.value = UpdateState.Available(r); return@onSuccess }
                 _state.value = UpdateState.Available(r)
                 if (!manual) {
-                    if (settings().installWithoutAsking) install(r) else notifyAvailable(r)
+                    if (AppUpdater.installNow(settings(), r.version, atStart)) { setSettings(settings().copy(triedVersion = r.version)); install(r) }
+                    else notifyAvailable(r)
                 }
             }.onFailure { _state.value = UpdateState.Failed(it.message ?: "Couldn't check for updates") }
         }
