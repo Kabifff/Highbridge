@@ -1,0 +1,1 @@
+The map now opens on you, wherever you are, and the home button brings it back to you. Chats says when location is off and lets you turn it on with a tap, and your grid square follows you as you move. You can hide the West Seventh picture in Settings › Appearance for more room.
