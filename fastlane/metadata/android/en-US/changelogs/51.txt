@@ -1,0 +1,1 @@
+Copies of Highbridge from GitHub can now check for a new version each time the app starts. Turn it on in Settings › Updates; it's off until you do. Copies from Google Play or F-Droid are still updated by those stores.
