@@ -1,0 +1,1 @@
+Adds Meshtastic 2.8 alert settings, QR code actions, air quality bands and a local ham net roster, plus local node positions and traceroute legs on web and iOS. Fixes an Android crash when opening a node's telemetry charts and a desktop crash when clicking message menus or repeat dialogs.

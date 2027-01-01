@@ -1,6 +1,6 @@
 # Highbridge features
 
-Highbridge feature availability as of version 0.27.2 (January 2027). ✓ = has it, ◐ = partly, ✗ = not yet.
+Highbridge feature availability as of version 0.28.0 (January 2027). ✓ = has it, ◐ = partly, ✗ = not yet.
 
 There is also a Windows app with most of these features (everything that doesn't need a phone's GPS, camera, sensors or Android Auto; voice messages and Reticulum stay on Android); see the README. Highbridge for the web (stpaulmesh.com/highbridge/web) covers connecting by USB or Bluetooth, chats, nodes and channels in the browser; see the README for what each browser supports.
 
