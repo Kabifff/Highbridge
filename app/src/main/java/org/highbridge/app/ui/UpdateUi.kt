@@ -29,7 +29,7 @@ import org.highbridge.app.update.AppUpdater
 import org.highbridge.app.update.UpdateState
 
 /**
- * "Check for updates" with the owner's choices: automatic checks and how often, which networks may be used,
+ * "Check for updates" with the owner's choices: a check at startup, automatic checks and how often, which networks may be used,
  * install without asking (remembered consent), and cleaning up afterwards. Shared by both apps.
  */
 @Composable
@@ -77,6 +77,7 @@ fun UpdatePanel(
         Text(tr("Updates come from Highbridge's GitHub releases page. Each download is checked against the SHA-256 checksum published with the release before it's installed."),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+        Check(tr("Check for updates when Highbridge starts"), settings.onStart) { onSettings(settings.copy(onStart = it)) }
         Check(tr("Check for updates automatically"), settings.auto) { onSettings(settings.copy(auto = it)) }
         if (settings.auto) {
             Text(tr("Check every"), fontSize = 13.sp)

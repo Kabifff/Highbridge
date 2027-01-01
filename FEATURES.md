@@ -327,7 +327,7 @@ On Android, Windows and Mac; not in the web version. The ideas come from [MeshKi
 | Five GPS modes, from Fast to Ultra Eco | ✓ Follows the phone's battery saver |
 | Battery gauge per radio: power source, charging, corrected level, time to full | ✓ |
 | One-tap power plans for Meshtastic and MeshCore radios, automatic low-battery switch | ✓ |
-| Check for updates, verified with SHA-256 (GitHub builds and Windows) | ✓ |
+| Check for updates at startup, on a schedule or by hand, verified with SHA-256 (GitHub builds, Windows and Mac) | ✓ |
 | Portable Windows edition (PortableApps.com format) | ✓ |
 | Location precision for everything you share | ✓ |
 | GPS track recording (a point per 10 m moved), GPX export | ✓ |

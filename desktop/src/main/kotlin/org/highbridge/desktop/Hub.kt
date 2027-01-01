@@ -81,7 +81,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     private val _saving = MutableStateFlow(false)
     val saving: StateFlow<Boolean> = _saving
     /** Checks for and installs new versions of Highbridge (with the owner's consent). */
-    val updater by lazy { DesktopUpdater(store, scope, { _saving.value }, ::log) }
+    val updater by lazy { DesktopUpdater(store, scope, { _saving.value }, ::log) { t, x -> notify(t, x, "") } }
 
     private val _radios = MutableStateFlow<Map<ProtocolType, MeshRadio>>(emptyMap())
     val radios: StateFlow<Map<ProtocolType, MeshRadio>> = _radios.asStateFlow()

@@ -183,7 +183,7 @@ Open the `.dmg`, agree to the license, and drag Highbridge to Applications. The 
 <details>
 <summary><b>Updates</b></summary>
 
-The GitHub builds of Highbridge (the APKs above, the Windows installers and the portable edition) can check for, download and install new versions themselves, with your permission: Settings › Updates. Copies from Google Play or F-Droid are updated by those stores.
+The GitHub builds of Highbridge (the APKs above, the Windows installers and the portable edition) can check for, download and install new versions themselves, with your permission: Settings › Updates. They can also check each time Highbridge starts, on a schedule from every 12 hours to every 30 days, or both; neither is on until you choose it. Copies from Google Play or F-Droid are updated by those stores.
 
 </details>
 

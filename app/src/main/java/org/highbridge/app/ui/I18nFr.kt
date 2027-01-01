@@ -449,6 +449,8 @@ private object Fr1 {
         "Check every" to "Vérifier toutes les",
         "Check for updates" to "Rechercher des mises à jour",
         "Check for updates automatically" to "Rechercher les mises à jour automatiquement",
+        "Check for updates when Highbridge starts" to "Rechercher les mises à jour au démarrage de Highbridge",
+        "Open Settings › Updates to see what's new and install it." to "Ouvrez Paramètres › Mises à jour pour voir les nouveautés et l'installer.",
         "Check in" to "Se signaler",
         "Check in on every network" to "Se signaler sur tous les réseaux",
         "Check out our companion website," to "Découvrez notre site compagnon,",
