@@ -40,6 +40,9 @@ tests run in the iPhone simulator, then the screens are drawn there with a radio
 section open (`web/src/iosTest`), then the app is built, started in the simulator and photographed. The app and
 the pictures are in that run's artifacts.
 
+Each release also carries the simulator app as `Highbridge-iOS-Simulator-only.app.zip`, built by the Release
+workflow. It runs only in the iPhone simulator on an Apple silicon Mac, not on an iPhone.
+
 To build it yourself you need a Mac with Xcode, and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 (`brew install xcodegen`):
 
