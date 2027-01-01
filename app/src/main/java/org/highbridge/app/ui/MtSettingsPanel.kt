@@ -569,6 +569,10 @@ private fun MtPiece(
                 md?.bootloader_version?.takeIf { it > 0 }?.let { tr("Bootloader") to bootloaderText(it) },
                 md?.display?.takeIf { it.width > 0 }?.let { d -> tr("Screen") to "${d.width} × ${d.height} " + tr(screenKind(d.panel_class)) },
             ))
+            if (st.owner?.is_licensed == true && md?.has_xeddsa == true) {
+                Text(tr("On firmware that signs NodeInfo, a signature links a call sign to a node key. It does not verify a license, encrypt traffic or prevent replay."),
+                    style = MaterialTheme.typography.bodySmall)
+            }
             md?.bootloader_version?.takeIf { it in 1 until OTAFIX_BOOTLOADER }?.let {
                 Text(tr("This radio's bootloader is older than 2.6.0. Updating it (Firmware updates › nRF52 bootloader) makes firmware updates and factory resets more reliable."),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.error)

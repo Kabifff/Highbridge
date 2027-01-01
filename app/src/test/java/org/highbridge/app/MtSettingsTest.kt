@@ -310,5 +310,14 @@ class MtSettingsTest {
         assertEquals(Channel.Role.SECONDARY, written.role)
         assertEquals(13, written.settings?.module_settings?.position_precision)
         assertTrue(mt.channels.value.any { it.index == 1 && it.name == "Hike" })
+        assertFalse(mt.settings.value.mutedConversation("MESHTASTIC:ch:1"))
+        mt.saveChannel(1, ch.copy(module_settings = ch.module_settings!!.copy(is_muted = true))).getOrThrow()
+        assertTrue(mt.settings.value.mutedConversation("MESHTASTIC:ch:1"))
+        for (other in listOf("MESHTASTIC:ch:0", "MESHCORE:ch:1", "MESHTASTIC:dm:1", "MESHTASTIC:ch:bad")) {
+            assertFalse(mt.settings.value.mutedConversation(other))
+        }
+        assertEquals(13, link.sent.last().second.set_channel!!.settings!!.module_settings!!.position_precision)
+        mt.saveChannel(1, ch).getOrThrow()
+        assertFalse(mt.settings.value.mutedConversation("MESHTASTIC:ch:1"))
     }
 }

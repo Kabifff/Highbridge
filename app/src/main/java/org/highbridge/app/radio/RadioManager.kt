@@ -642,7 +642,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
             is RadioEvent.AdminReply -> { _admin.emit(e); _log.emit(e.protocol to "← ${e.fromId}: ${e.text}") }
             is RadioEvent.Notice -> when (e.kind) {
                 org.highbridge.core.protocol.NoticeKind.NEW_CONTACT ->
-                    notify("New contact: ${e.text}", "Heard on ${e.protocol.shortTag}", "nc${e.nodeId}".hashCode(), NotifyKind.NEW_CONTACT)
+                    notify(if (e.protocol == ProtocolType.MESHTASTIC) e.text else "New contact: ${e.text}", "Heard on ${e.protocol.shortTag}", "nc${e.nodeId}".hashCode(), NotifyKind.NEW_CONTACT)
                 org.highbridge.core.protocol.NoticeKind.CONTACTS_FULL ->
                     notify("Radio contact list full", "Remove some contacts, or let the radio replace the oldest (MeshCore settings).", "full$proto".hashCode(), NotifyKind.RADIO)
                 org.highbridge.core.protocol.NoticeKind.CONTACT_DROPPED ->
@@ -744,7 +744,7 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
         }
         val pcm = NativeCodec2(mode).use { it.decodeToPcm8k(m.data.copyOfRange(3, m.data.size)) }
         val conv = conversationKey(m.protocol, m.channelIndex, m.toNodeId, m.senderId)
-        if (prefs.notifyLevel(conv) != "NONE") livePlayer.enqueue(pcm)
+        if (!mutedOnRadio(conv) && prefs.notifyLevel(conv) != "NONE") livePlayer.enqueue(pcm)
         // The key names a file, so keep only characters that can't step outside the media folder.
         val key = "live-${m.senderId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(64)}-$session"
         val all = liveIn.getOrPut(key) { mutableListOf() }
@@ -1242,10 +1242,14 @@ class RadioManager(private val ctx: Context, private val dao: MeshDao, private v
     private fun isRoomChat(conv: String): Boolean = conv.startsWith("MESHCORE:dm:") &&
         meshcore?.contacts?.value?.get(conv.substringAfter("MESHCORE:dm:"))?.isRoom == true
 
+    private fun mutedOnRadio(conv: String) =
+        (radio(ProtocolType.MESHTASTIC) as? MeshtasticRadio)?.settings?.value?.mutedConversation(conv) == true
+
     private fun notifyMessage(conv: String, from: String, text: String) {
         val settings = prefs.notifySettings.value
         val isCh = NotifySettings.isChannel(conv)
-        val kind = NotifySettings.kindForMessage(settings, isCh, prefs.notifyLevel(conv),
+        val kind = NotifySettings.kindForMessage(settings, isCh,
+            if (mutedOnRadio(conv)) "NONE" else prefs.notifyLevel(conv),
             mentionsMe = isCh && mentionsMe(text), sos = org.highbridge.app.kit.SafetyText.isSos(text), isRoom = isRoomChat(conv)) ?: return
         val quiet = NotifySettings.quietFor(settings, kind, minuteNow())
         if (!quiet) readAloud(conv, from, text, settings.hideOnLockScreen)

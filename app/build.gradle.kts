@@ -127,6 +127,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
     implementation("androidx.lifecycle:lifecycle-service:2.9.0")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.print:print:1.0.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
 
     implementation("androidx.room:room-runtime:2.8.4")

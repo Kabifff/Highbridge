@@ -145,6 +145,7 @@ val FIELD_TOOL_GROUPS: List<org.highbridge.app.ui.MenuGroup> get() {
         )),
         org.highbridge.app.ui.MenuGroup("ham", "Ham radio", "APRS, call signs and Morse code", listOf(
             e("hamref", "Ham reference", "Grid distance and bearing, phonetic alphabet and Q codes", "maidenhead navigation rst"),
+            e("netcontrol", "Net control", "Check in stations, track traffic and find live nets", "ham radio nets roster allstar echolink dmr m17 p25 ysf"),
             e("qsolog", "Contact logbook", "Log radio contacts locally and export ADIF", "qso ham logs callsign"),
             e("aprs", "APRS", "Ham radio positions and messages: internet, TNC, beacons and a mesh gateway", "aprs-is tnc kiss"),
             e("callsign", "Call sign lookup", "Who holds a ham radio call sign, with grid square and license class", "fcc license qrz"),

@@ -352,6 +352,11 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         composable("diagnostics") { org.highbridge.app.ui.screens.NodeDiagnostics() }
                         composable("rflab") { org.highbridge.app.ui.screens.RfLab() }
                         composable("hamref") { org.highbridge.app.ui.screens.HamReferenceTools() }
+                        composable("netcontrol") {
+                            org.highbridge.app.ui.screens.FieldPage("Net control") {
+                                org.highbridge.app.pro.field.NetDesk(java.io.File(HighbridgeApp.instance.filesDir, "net-roster.json"))
+                            }
+                        }
                         composable("qsolog") { org.highbridge.app.ui.screens.QsoLogTool() }
                         composable("packetlog") { org.highbridge.app.ui.screens.PacketLogScreen() }
                         composable("sdr?tab={t}") { org.highbridge.app.ui.screens.SdrScreen(it.arguments?.getString("t")) }

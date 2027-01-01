@@ -29,6 +29,44 @@ class FieldToolsTest {
         compose.waitForIdle()
     }
 
+    @Test fun checkInAndClearTraffic() {
+        val file = File(HighbridgeApp.instance.cacheDir, "test-roster.json")
+        file.delete()
+        show { FieldPage("Net control") { NetDesk(file) } }
+        compose.waitUntil(5000) { compose.onAllNodes(hasSetTextAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasSetTextAction()).performTextInput("n0abc")
+        compose.onNode(isToggleable()).performClick()
+        compose.onNodeWithText("Check in").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Clear traffic").fetchSemanticsNodes().isNotEmpty() }
+        Assert.assertTrue(NetRoster.read(file).single().traffic)
+        compose.onNodeWithText("Clear traffic").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Mark traffic").fetchSemanticsNodes().isNotEmpty() }
+        Assert.assertFalse(NetRoster.read(file).single().traffic)
+        file.delete()
+    }
+
+    @Test fun qrShareGrantsReadOnlyAndUsesSeparateFiles() {
+        val ctx = HighbridgeApp.instance
+        val image = android.graphics.Bitmap.createBitmap(12, 12, android.graphics.Bitmap.Config.ARGB_8888)
+        fun share(link: String): android.content.Intent {
+            // FileProvider uses Android slash separators, which Robolectric cannot emulate on Windows.
+            if (File.separatorChar == '/') return qrImageIntent(ctx, image, link)
+            return qrImageIntent(ctx, image, link) { file ->
+                Assert.assertEquals(File(ctx.cacheDir, "exports/qr"), file.parentFile)
+                Assert.assertTrue(file.length() > 0)
+                android.net.Uri.parse("content://${ctx.packageName}.files/exports/qr/${file.name}")
+            }
+        }
+        val first = share("test-link")
+        val second = share("second-link")
+        Assert.assertEquals("image/png", first.type)
+        Assert.assertEquals("test-link", first.getStringExtra(android.content.Intent.EXTRA_TEXT))
+        Assert.assertEquals(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION, first.flags)
+        val uri = first.clipData!!.getItemAt(0).uri!!
+        Assert.assertEquals("content", uri.scheme)
+        Assert.assertNotEquals(uri, second.clipData!!.getItemAt(0).uri)
+    }
+
     @Test fun virtualBridge() {
         show(true) { SimulationScreen() }
         compose.onNodeWithText("Send").performScrollTo().performClick()

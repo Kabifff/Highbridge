@@ -2376,7 +2376,7 @@ private object De7 {
         "The radio stopped answering. Check the cable." to "Das Funkgerät antwortet nicht mehr. Prüfe das Kabel.",
         "The radio will choose its own PIN after a restart" to "Das Funkgerät wählt nach einem Neustart eine eigene PIN",
         "The radio's own figure" to "Der eigene Wert des Funkgeräts",
-        "The radio's own screen and buzzer ignore this channel." to "Display und Summer des Funkgeräts ignorieren diesen Kanal.",
+        "Mute ordinary channel alerts on the radio and in Highbridge. SOS alerts follow your safety settings." to "Normale Kanalhinweise am Funkgerät und in Highbridge stummschalten. Für SOS gelten die Sicherheitseinstellungen.",
         "The same commands as a USB cable, e.g. ver, get radio, neighbors, stats. Answers show below." to "Dieselben Befehle wie über ein USB-Kabel, z. B. ver, get radio, neighbors, stats. Antworten erscheinen unten.",
         "The two PINs don't match." to "Die beiden PINs stimmen nicht überein.",
         "The updater didn't show up over Bluetooth. Try Wi-Fi or USB." to "Der Updater ist über Bluetooth nicht aufgetaucht. Versuch es über Wi-Fi oder USB.",

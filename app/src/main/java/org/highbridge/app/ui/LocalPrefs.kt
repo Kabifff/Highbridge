@@ -150,6 +150,23 @@ object ChannelRetention {
 
 /** Sensor readings, translated: "PM2.5", "Wind speed", "Temperature probe 2". Shared with the desktop app. */
 object Readings {
+    // Meshtastic design #53, rules 12–13. These are relative gas indexes, not AQI.
+    fun gasBand(r: SensorReading): String? {
+        val v = r.value
+        if (!v.isFinite() || v <= 0 || v > 500) return null
+        val limits = when (r.name) {
+            "VOC index" -> listOf(100, 250, 400)
+            "NOx index" -> listOf(20, 150, 300)
+            else -> return null
+        }
+        return when {
+            v <= limits[0] -> "Normal"
+            v <= limits[1] -> "Moderate"
+            v <= limits[2] -> "High"
+            else -> "Very high"
+        }
+    }
+
     private val numbered = Regex("^(.*?) (\\d+)$")
     private val channelPart = Regex("^Channel (\\d+) (voltage|current)$")
 
@@ -161,7 +178,7 @@ object Readings {
         return direct
     }
 
-    fun line(r: SensorReading): String = "${label(r.name)}: ${r.valueText()}"
+    fun line(r: SensorReading): String = "${label(r.name)}: ${r.valueText()}" + (gasBand(r)?.let { " · " + tr(it) } ?: "")
 }
 
 /** The repeater that passed a Meshtastic message on, as a name. Shared with the desktop app. */

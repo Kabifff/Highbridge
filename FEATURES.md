@@ -79,6 +79,7 @@ There is also a Windows app with most of these features (everything that doesn't
 | Block contacts and channel senders | ✓ | On every network; unblock in Settings |
 | Mesh simulation | ✓ | Six fictional nodes, bridge direction, private and public messages, packet loss, movement and battery drain. No radios required. |
 | RF calculators | ✓ | Antenna dimensions, SWR, power, feedline loss, EIRP, path loss, Fresnel clearance, horizon and battery estimates |
+| Ham net control | ✓ | Android and desktop. Keep a local UTC roster, flag pending traffic, copy CSV or open the QSO One live net directory in a browser. |
 | Ham reference and contact logbook | ✓ | Maidenhead bearings and distances, phonetics, Q codes, local contacts and ADIF export |
 | Node diagnostics | ✓ | Freeze a snapshot, filter by name, battery or signal and export CSV. Coordinates are opt-in. |
 | Receive monitor | ✓ | Live signal chart and metadata export in JSONL. Start capture explicitly and stop it before exporting. |
@@ -341,3 +342,12 @@ Bridge between Meshtastic and MeshCore (and Reticulum): any number of channel pa
 included, and private messages passed on with @Name; wardriving with a live public coverage
 map on stpaulmesh.com, airtime limits per region, Reticulum/LXMF and NomadNet pages (full edition),
 Morse keyer, check-in and SOS, power profiles, duress PIN.
+
+## Using the radio and net tools
+
+- **Tools → Ham radio → Net control** saves check-ins to `net-roster.json` on this device. Mark traffic when a station has a message for the net, then clear the flag after handling it. Copy the roster as CSV before starting another net. The [QSO One directory](https://qso1.net/nets) opens in your browser only when requested. The roster stays local and is separate from your ADIF contact log.
+- **Meshtastic channels** respect the radio mute flag for ordinary Android and desktop alerts. Muting leaves received messages in chat. SOS alerts still use the safety settings. With new-contact notices enabled, new Meshtastic nodes discovered after the initial radio sync share one notice per ten-second window.
+- **Radio settings** warn when the connected device is in transparent modem mode. On signing-capable firmware, licensed-mode details explain the limits of identity signatures.
+- **Sensor readings** show VOC and NOx index bands alongside the numbers. These relative gas indexes are separate from the particulate AQI estimate.
+- **QR sharing** can include a PNG and link on Android. Use the Android print dialog or save a PNG on desktop. Only share a private channel QR with trusted recipients. Its image contains the same access information as its link.
+- **Firmware installation** includes a preparation checklist. A checked item records your own confirmation. Reconnect to verify the installed version after restart.

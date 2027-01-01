@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -194,8 +195,23 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
             voltage = n.device_metrics?.voltage ?: old?.voltage,
             lastHeardMs = if (n.last_heard > 0) n.last_heard * 1000L else old?.lastHeardMs ?: 0L,
         )
+        if (old == null && n.num != 0 && n.num != myNum) discovered()
         nodes[n.num] = node
         publishNodes(node)
+    }
+
+    // Count only first sightings after initial radio sync. Never include received names in the summary.
+    private val discoveries = MutableStateFlow(0)
+    private fun discovered() {
+        if (!configDone.value || discoveries.getAndUpdate { it + 1 } != 0) return
+        scope.launch {
+            delay(10_000)
+            val count = discoveries.getAndUpdate { 0 }
+            if (_state.value is ConnectionState.Connected) {
+                _events.emit(RadioEvent.Notice(protocol, org.highbridge.core.protocol.NoticeKind.NEW_CONTACT,
+                    if (count == 1) "1 new Meshtastic node" else "$count new Meshtastic nodes"))
+            }
+        }
     }
 
     private fun publishNodes(changed: MeshNode) {
@@ -205,6 +221,7 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
 
     private fun touch(num: Int, snr: Float?, rssi: Int?, hops: Int?, edit: (MeshNode) -> MeshNode = { it }) {
         if (num == 0 || num == myNum) return
+        if (num !in nodes.keys) discovered()
         val old = nodes[num] ?: MeshNode(idOf(num), idOf(num).takeLast(4), idOf(num), protocol)
         val n = edit(old.copy(snr = snr ?: old.snr, rssi = rssi ?: old.rssi, hopsAway = hops ?: old.hopsAway, lastHeardMs = System.currentTimeMillis()))
         nodes[num] = n
@@ -443,6 +460,13 @@ class MeshtasticRadio(private val link: MeshtasticLink) : MeshRadio {
         val channels: Map<Int, Channel> = emptyMap(),
         val metadata: org.meshtastic.proto.DeviceMetadata? = null,
     ) {
+        fun mutedConversation(conv: String): Boolean {
+            val prefix = "MESHTASTIC:ch:"
+            if (!conv.startsWith(prefix)) return false
+            val index = conv.removePrefix(prefix).toIntOrNull() ?: return false
+            return channels[index]?.settings?.module_settings?.is_muted == true
+        }
+
         /** One part's current settings as protobuf bytes, or null if the radio hasn't sent it yet. */
         fun bytesOf(s: MtSection): ByteArray? = when (s) {
             MtSection.DEVICE -> device?.encode(); MtSection.POSITION -> position?.encode(); MtSection.POWER -> power?.encode()

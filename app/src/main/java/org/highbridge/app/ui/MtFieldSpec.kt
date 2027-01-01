@@ -283,7 +283,7 @@ internal object MtSpec {
         MtF("chan.uplink_enabled", null, listOf(5), MtK.BOOL, "Upload to the internet", "With the MQTT bridge on, sends this channel's traffic to the server."),
         MtF("chan.downlink_enabled", null, listOf(6), MtK.BOOL, "Bring in from the internet", "With the MQTT bridge on, plays traffic from the server onto the mesh."),
         MtF("chan.module_settings.position_precision", null, listOf(7, 1), MtK.PRECISION, "Position shared on this channel", null, opts = listOf(0L to "Not shared", 10L to "Within about 23 km", 11L to "Within about 12 km", 12L to "Within about 6 km", 13L to "Within about 3 km", 14L to "Within about 1.5 km", 15L to "Within about 700 m", 16L to "Within about 350 m", 17L to "Within about 200 m", 18L to "Within about 90 m", 19L to "Within about 50 m", 32L to "Exact")),
-        MtF("chan.module_settings.is_muted", null, listOf(7, 2), MtK.BOOL, "Mute on the radio", "The radio's own screen and buzzer ignore this channel."),
+        MtF("chan.module_settings.is_muted", null, listOf(7, 2), MtK.BOOL, "Mute on the radio", "Mute ordinary channel alerts on the radio and in Highbridge. SOS alerts follow your safety settings."),
         MtF("chan.use_aead", null, listOf(8), MtK.BOOL, "Authenticated encryption", "Experimental. Blocks forged and altered messages, but every radio on the channel must have it on.", adv = true),
     )
 

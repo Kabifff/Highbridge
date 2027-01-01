@@ -2376,7 +2376,7 @@ private object Fr7 {
         "The radio stopped answering. Check the cable." to "La radio ne répond plus. Vérifiez le câble.",
         "The radio will choose its own PIN after a restart" to "La radio choisira son propre code PIN après un redémarrage",
         "The radio's own figure" to "La valeur de la radio",
-        "The radio's own screen and buzzer ignore this channel." to "L'écran et le buzzer de la radio ignorent ce canal.",
+        "Mute ordinary channel alerts on the radio and in Highbridge. SOS alerts follow your safety settings." to "Coupe les alertes ordinaires du canal sur la radio et dans Highbridge. Les alertes SOS suivent vos paramètres de sécurité.",
         "The same commands as a USB cable, e.g. ver, get radio, neighbors, stats. Answers show below." to "Les mêmes commandes que par câble USB, ex. ver, get radio, neighbors, stats. Les réponses s'affichent ci-dessous.",
         "The two PINs don't match." to "Les deux codes PIN ne correspondent pas.",
         "The updater didn't show up over Bluetooth. Try Wi-Fi or USB." to "Le programme de mise à jour n'est pas apparu en Bluetooth. Essayez le Wi-Fi ou l'USB.",

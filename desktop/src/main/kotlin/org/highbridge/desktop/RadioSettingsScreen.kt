@@ -190,6 +190,7 @@ private fun MeshCoreSettings(
             text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Others scan this in the MeshCore app or Highbridge to add you.")
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { QrCode(link, Modifier.size(240.dp)) }
+                SaveQrButton(link)
                 SelectionContainer { Text(link, fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
             } },
             confirmButton = { TextButton(onClick = { showQr = false }) { Text("Close") } })

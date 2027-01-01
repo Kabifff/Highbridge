@@ -183,6 +183,9 @@ fun FirmwareInstallCard(file: File, project: String?, deviceInfo: String?, board
             isZip && dfu == null && st.log.isEmpty() -> Text(tr("There's no firmware in this zip that Highbridge can install."), fontSize = 13.sp)
         }
 
+        if (image != null || dfu != null) {
+            org.highbridge.app.ui.InstallChecklist(file, image?.first ?: dfu?.name, st.busy, st.progress)
+        }
         image?.let { img ->
             if (entries.isNotEmpty()) { HorizontalDivider(); Text(img.first, fontWeight = FontWeight.SemiBold) }
             val isUf2 = img.first.endsWith(".uf2", true) || runCatching { Uf2.validate(img.second) }.isSuccess
