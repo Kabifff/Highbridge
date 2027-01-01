@@ -446,6 +446,16 @@ fun everything() = runBlocking {
         check("node search: no false match", !org.highbridge.app.ui.screens.nodeMatches(n, "lowertown") && m)
     }
 
+    // Telemetry chart titles (labels like "Battery %" must not be parsed as format specifiers)
+    run {
+        val battery = org.highbridge.app.ui.screens.telemetryChartTitle("Battery %", 85f)
+        val channel = org.highbridge.app.ui.screens.telemetryChartTitle("Channel use %", 12.34f)
+        val voltage = org.highbridge.app.ui.screens.telemetryChartTitle("Voltage", 4.12f)
+        check("telemetry chart title allows % in Battery label", battery == "Battery % · latest " + "%.1f".format(85f))
+        check("telemetry chart title allows % in Channel use label", channel == "Channel use % · latest " + "%.1f".format(12.34f))
+        check("telemetry chart title formats plain labels", voltage == "Voltage · latest " + "%.1f".format(4.12f))
+    }
+
     // Bluetooth IDs must match the ones Meshtastic publishes (meshtastic.org/docs/development/device/client-api/).
     run {
         val b = org.highbridge.protocol.meshtastic.MeshtasticBleLink
