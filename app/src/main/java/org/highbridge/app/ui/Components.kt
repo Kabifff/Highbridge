@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,9 +54,10 @@ import org.highbridge.core.protocol.ProtocolType
 
 val isDarkUi: Boolean @Composable get() = org.highbridge.app.ui.theme.LocalHbDark.current
 
-/** Screen header: italic serif title, subtitle, optional West 7th skyline strip, gold rule. */
+/** Screen header: italic serif title, subtitle, optional West 7th skyline strip (which the owner can turn off), gold rule. */
 @Composable
-fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, skyline: Boolean = false, actions: @Composable () -> Unit = {}) {
+fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, skyline: Boolean = false, onSubtitle: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
+    val picture = skyline && org.highbridge.app.HighbridgeApp.instance.prefs.skyline.collectAsState().value
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
@@ -67,19 +69,19 @@ fun HbHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = nu
             }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (subtitle != null) Text(subtitle, if (onSubtitle != null) Modifier.clickable(onClick = onSubtitle) else Modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             actions()
             // The side menu, in the same place on every screen.
             LocalOpenDrawer.current?.let { open -> IconButton(onClick = open) { Icon(androidx.compose.material.icons.Icons.Filled.Menu, "Menu") } }
         }
-        if (skyline && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 520) {
+        if (picture && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 520) {
             if (onBack == null) Text("WEST SEVENTH  •  SAINT PAUL, MN", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp),
                 color = if (isDarkUi) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
                 fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
             Skyline(Modifier.fillMaxWidth().height(if (onBack == null) 114.dp else 64.dp))
         }
-        if (!skyline) Box(Modifier.fillMaxWidth().height(2.dp).background(StPaulMeshPalette.Gold))
+        if (!picture) Box(Modifier.fillMaxWidth().height(2.dp).background(StPaulMeshPalette.Gold))
     }
 }
 

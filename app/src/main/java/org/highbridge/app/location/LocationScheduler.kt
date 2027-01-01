@@ -95,7 +95,8 @@ class LocationScheduler(private val ctx: Context, private val prefs: Prefs, priv
                 stopUpdates()
                 val provider = when {
                     Build.VERSION.SDK_INT >= 31 && lm.allProviders.contains(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
-                    lm.allProviders.contains(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                    // The GPS itself needs precise location; with only approximate allowed, the network provider answers.
+                    lm.allProviders.contains(LocationManager.GPS_PROVIDER) && org.highbridge.app.ui.Perms.hasPrecise(ctx) -> LocationManager.GPS_PROVIDER
                     else -> LocationManager.NETWORK_PROVIDER
                 }
                 val interval = StillDetector.intervalMs(mode, profile, recording, rest)

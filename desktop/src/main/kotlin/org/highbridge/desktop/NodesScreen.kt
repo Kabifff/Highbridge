@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.desktop
 
+import org.highbridge.app.pro.field.MapStart
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -241,9 +242,17 @@ fun MapScreen(hub: Hub, nav: Nav) {
         }
     }
     val ringStep = RangeRings.step(settings.checkup[RangeRings.KEY])
+    // A map nobody has moved yet opens on you or your nodes, as soon as either is known.
+    var jump by remember { mutableStateOf(0) }
+    val home = settings.homeLat?.let { la -> settings.homeLon?.let { la to it } }
+    fun goTo(v: MapStart.View) { hub.store.updateSettings { it.copy(mapLat = v.lat, mapLon = v.lon, mapZoom = v.zoom.toInt()) }; jump++ }
+    LaunchedEffect(home, positions.isEmpty()) {
+        if (settings.mapLat == MapStart.WORLD.lat && settings.mapLon == MapStart.WORLD.lon)
+            MapStart.pick(home, null, positions.values.map { it.lat to it.lon }).takeIf { it.rank > 0 }?.let { goTo(it) }
+    }
     val focus = nav.mapFocus?.let { positions[it] } ?: pinned?.takeIf { nav.mapFocus == null }?.let { NodePosition(it.lat, it.lon, 0) }
     Box(Modifier.fillMaxSize()) {
-        key(nav.mapFocus, pinned) {
+        key(nav.mapFocus, pinned, jump) {
             TileMap(markers, focus?.lat ?: settings.mapLat, focus?.lon ?: settings.mapLon, if (focus != null) maxOf(settings.mapZoom, 13) else settings.mapZoom,
                 Modifier.fillMaxSize(),
                 onMove = { lat, lon, z -> hub.store.updateSettings { it.copy(mapLat = lat, mapLon = lon, mapZoom = z) } },
@@ -251,6 +260,12 @@ fun MapScreen(hub: Hub, nav: Nav) {
                 ringsAt = settings.homeLat?.let { la -> settings.homeLon?.let { la to it } }, rings = RangeRings.metres(ringStep))
         }
         Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
+                TextButton(onClick = {
+                    if (home == null) nav.screen = Screen.SETTINGS
+                    else { nav.mapFocus = null; org.highbridge.app.ui.MapFocus.point.value = null; goTo(MapStart.pick(home, null, emptyList())) }
+                }) { Icon(Icons.Default.MyLocation, null); Spacer(Modifier.width(6.dp)); Text(if (home == null) "Set your location" else "Center on you") }
+            }
             if (healthOn) InputChip(selected = true, onClick = { hub.meshHealth.onMap.value = false }, label = { Text("Mesh health ✕") })
             Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
                 if (localMap == null) Picker("Map", TileStyles.ALL.map { it.key to it.label }, settings.mapStyle) { k -> hub.store.updateSettings { it.copy(mapStyle = k) } }

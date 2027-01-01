@@ -167,6 +167,7 @@ fun SettingsScreen(hub: Hub, onQuit: () -> Unit) {
                     }
                 }
                 SwitchRow("Pure black (OLED)", "True black backgrounds whenever the dark theme shows. Saves battery on OLED screens and is easier on night vision.", s.oled) { v -> set { it.copy(oled = v) } }
+                SwitchRow("Show the West Seventh picture", "The drawing of Saint Paul at the top of Chats. Turn it off for more room.", s.skyline) { v -> set { it.copy(skyline = v) } }
             }
 
             GroupHeading("Ham radio")

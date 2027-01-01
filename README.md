@@ -307,6 +307,7 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
 - **Calm screens.** Long pages open as a short list of headings that fold open when you tap them: Settings, the Radio page, every part of a radio's settings, and a node's page. Each heading says what's set inside it, so you can see where things stand without opening anything. A settings search opens what it finds, the jump bar opens the part it jumps to, and "Expand all" opens everything at once. Field tools are in six groups, with a search and the tools you used last on top; the side menu is grouped too.
 - **Notifications and shortcuts.** Tap any Highbridge notification to open the app where it belongs. The ongoing "Highbridge" notification has Check in, Turn bridge off and Disconnect buttons, and a Mesh bridge tile in Quick Settings turns the bridge on or off.
 - **Phone buttons.** Give the volume, headset and camera buttons new jobs while Highbridge is open: a Morse key (tap for a dot, hold for a dash), dot and dash paddles, back, open the map or Morse code, or a check-in or SOS that needs a deliberate hold.
+- **At home anywhere.** The map opens on you, or where you left it, or around your nodes; the grid square on Chats follows you as you move, and says so when location is off. The West Seventh picture on Chats can be hidden (Settings › Appearance, or Settings › Look on computers and the web).
 - **Pure black (OLED) theme.** True black backgrounds whenever the dark theme shows (Settings › Appearance), on the phone, the computer apps and the web.
 
 </details>

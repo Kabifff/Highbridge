@@ -44,4 +44,13 @@ class StoreTest {
         Thread.sleep(1_500)
         assertEquals(i, Store(scope, dir).messages.value.values.flatten().size, "and the last change is there too")
     }
+
+    @Test fun mapNobodyMovedForgetsSaintPaulButKeepsAChosenView() {
+        fun read(json: String) = Settings.fromJson(org.json.JSONObject(json))
+        val old = read("""{"mapLat":44.9537,"mapLon":-93.09,"mapZoom":11}"""); val fresh = Settings()
+        assertEquals(Triple(fresh.mapLat, fresh.mapLon, fresh.mapZoom), Triple(old.mapLat, old.mapLon, old.mapZoom))
+        val mine = read("""{"mapLat":53.43,"mapLon":-1.95,"mapZoom":12,"skyline":false}""")
+        assertEquals(Triple(53.43, -1.95, 12), Triple(mine.mapLat, mine.mapLon, mine.mapZoom)); assertEquals(false, mine.skyline)
+        assertEquals(mine, Settings.fromJson(org.json.JSONObject(mine.toJson().toString()))); assertEquals(true, fresh.skyline)
+    }
 }

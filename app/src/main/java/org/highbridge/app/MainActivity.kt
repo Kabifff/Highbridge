@@ -232,7 +232,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
             ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.background) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Box(Modifier.fillMaxWidth()) {
-                        Skyline(Modifier.statusBarsPadding().fillMaxWidth().height(40.dp))
+                        if (app.prefs.skyline.collectAsState().value) Skyline(Modifier.statusBarsPadding().fillMaxWidth().height(40.dp))
                         androidx.compose.material3.IconButton(onClick = { scope.launch { drawer.close() } }, Modifier.align(androidx.compose.ui.Alignment.TopEnd).statusBarsPadding()) {
                             Icon(Icons.Filled.Close, tr("Close menu"))
                         }

@@ -51,6 +51,8 @@ data class Settings(
     val reports: String = "ask",
     /** Pure black instead of the night greens whenever the dark theme shows (OLED screens). */
     val oled: Boolean = false,
+    /** The West Seventh picture at the top of Chats. */
+    val skyline: Boolean = true,
     /** The name each channel chat last had on its radio, so it keeps it while the radio is away or still listing its channels. */
     val channelTitles: Map<String, String> = emptyMap(),
     /** Your own names for nodes, keyed "PROTOCOL:id", shown instead of theirs (on this device only). */
@@ -69,7 +71,7 @@ data class Settings(
     /** Chats left with their messages kept, each with the time of its newest message then; a newer one brings it back (ChatRemoval). */
     val leftChats: Map<String, Long> = emptyMap(),
 ) {
-    fun toJson(): JSONObject = JSONObject().put("name", name).put("theme", theme).put("reports", reports).put("oled", oled)
+    fun toJson(): JSONObject = JSONObject().put("name", name).put("theme", theme).put("reports", reports).put("oled", oled).put("skyline", skyline)
         .put("lastRead", JSONObject(lastRead)).put("channelTitles", JSONObject(channelTitles))
         .put("nicknames", JSONObject(nicknames)).put("favorites", JSONArray(favorites.sorted()))
         .put("repeaterPasswords", JSONObject(repeaterPasswords)).put("checkup", JSONObject(checkup)).put("mcRegion", mcRegion)
@@ -79,7 +81,7 @@ data class Settings(
 
         fun fromJson(o: JSONObject) = Settings(o.optString("name"), o.optString("theme", "system").ifBlank { "system" },
             o.optJSONObject("lastRead")?.let { r -> r.keySet().associateWith { r.optLong(it) } } ?: emptyMap(),
-            o.optString("reports", "ask").ifBlank { "ask" }, o.optBoolean("oled", false),
+            o.optString("reports", "ask").ifBlank { "ask" }, o.optBoolean("oled", false), o.optBoolean("skyline", true),
             o.strings("channelTitles"),
             nicknames = o.strings("nicknames"),
             favorites = o.optJSONArray("favorites")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() } ?: emptySet(),

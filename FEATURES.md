@@ -306,7 +306,8 @@ On Android, Windows and Mac; not in the web version. The ideas come from [MeshKi
 | APRS positions: plain, compressed and Mic-E; objects and items | ✓ | |
 | Position beacons, status, map symbols | ✓ | |
 | Mesh ⇄ APRS gateway with call sign registration | ✓ | Only registered licensed users reach APRS |
-| Maidenhead grid squares | ✓ | You, nodes and the compass |
+| Maidenhead grid squares | ✓ | You (updated as you move), nodes and the compass |
+| Hide the West Seventh picture on Chats | ✓ | Android, Windows, Mac, web and iPhone |
 | Call sign lookup | ✓ | callook.info (FCC) and HamDB |
 | MeshCom | ✗ | Its own ham mesh network, mostly in Europe |
 
