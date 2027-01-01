@@ -49,6 +49,7 @@ fun NodesScreen(hub: WebHub, openChat: (String) -> Unit, openNode: (String) -> U
     val nodes by hub.nodes.collectAsState()
     val settings by hub.store.settings.collectAsState()
     var query by remember { mutableStateOf("") }
+    var showMap by remember { mutableStateOf(false) }
     val favorites = settings.favorites
     val list = remember(nodes, query, favorites) {
         nodes.entries.filter { (_, it) -> query.isBlank() || it.longName.contains(query, true) || it.shortName.contains(query, true) || it.id.contains(query, true) }
@@ -58,8 +59,18 @@ fun NodesScreen(hub: WebHub, openChat: (String) -> Unit, openNode: (String) -> U
         Column(Modifier.widthIn(max = 920.dp).fillMaxWidth().padding(horizontal = 20.dp)) {
             PageTitle("Nodes", "Everyone your radios have heard, favorites first, then newest. ${nodes.size} in all. Tap one for its details.")
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search by name or ID") },
-                leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true)
+                leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true,
+                trailingIcon = {
+                    androidx.compose.material3.TextButton(onClick = { showMap = !showMap }) {
+                        Text(if (showMap) "Hide map" else "Map")
+                    }
+                })
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
+                if (showMap) item(key = "local-map") {
+                    val fixes by hub.positions.collectAsState()
+                    val names = list.associate { it.key to it.value.longName }
+                    Column { NodeGrid(fixes.filterKeys { it in names }, names, open = openNode) }
+                }
                 if (list.isEmpty()) item {
                     Text(if (nodes.isEmpty()) "No nodes yet. Connect a radio; nodes appear as their adverts and messages are heard."
                         else "No node matches \"$query\".", color = MaterialTheme.colorScheme.onSurfaceVariant)

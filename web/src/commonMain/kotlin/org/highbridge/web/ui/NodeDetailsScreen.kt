@@ -200,7 +200,17 @@ fun NodeDetailsScreen(hub: WebHub, key: String, onBack: () -> Unit, openChat: (S
             if (radio is MeshCoreRadio) OutlinedButton(onClick = { run("Telemetry requested") { radio.requestTelemetry(id) } }) { Text("Ask for telemetry") }
         }
 
-        routes[key]?.let { r -> SectionCard("Route", "The latest traceroute", foldKey = "node:route") { RouteText(r, nodes) } }
+        routes[key]?.let { r -> SectionCard("Route", "The latest traceroute", foldKey = "node:route") {
+            RouteText(r, nodes)
+            val me = radio?.myNodeId?.value.orEmpty()
+            var reverse by remember(r) { mutableStateOf(false) }
+            if (r.hopsBack.isNotEmpty() || r.snrBack.isNotEmpty()) {
+                TextButton(onClick = { reverse = !reverse }) { Text(if (reverse) "Show outbound route" else "Show return route") }
+            }
+            val ids = if (reverse) listOf(r.destId) + r.hopsBack + me else listOf(me) + r.hops + r.destId
+            val path = ids.map { "${r.protocol.name}:$it" }
+            NodeGrid(positions.filterKeys { it in path }, path.associateWith { nodes[it]?.longName ?: it }, path)
+        } }
 
         if (radio is MeshtasticRadio) {
             NeighborsCard(radio, id, nodes)

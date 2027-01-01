@@ -508,7 +508,7 @@ The web version runs the same Meshtastic and MeshCore code as the other apps, co
 - **Wi-Fi** Meshtastic radios on firmware 2.8.3 and later, through their WebSocket API (`wss://`). Because this page is secure, the browser has to trust the radio's own certificate first: open `https://` and the radio's address in a new tab once and accept it
 - Settings fold to their headings, and the chat list filters to unread, channels or private chats. Press and hold a chat to delete it or leave it, with or without its messages
 
-Maps, the bridge, firmware updates, Reticulum, photos and voice stay in the apps for now. MeshCore Wi-Fi companions can't connect from a browser, because browsers don't allow the raw network connections they need. Source and build notes: [web/README.md](web/README.md).
+In **Nodes**, choose **Map** to plot the filtered list on an offline grid. The traceroute view draws known hops and leaves gaps for missing positions. Street maps, the bridge, firmware updates, Reticulum, photos and voice stay in the apps for now. MeshCore Wi-Fi companions can't connect from a browser, because browsers don't allow the raw network connections they need. Source and build notes: [web/README.md](web/README.md).
 
 ## Highbridge for iPhone
 
