@@ -1,13 +1,9 @@
+<a id="highbridge"></a>
 <p align="center">
-  <img src="docs/readme/icons/app.png" width="112" height="112" alt="Highbridge logo">
-</p>
-<h1 align="center">Highbridge</h1>
-
-<p align="center">
-  <a href="https://github.com/Kabifff/Highbridge/releases/latest"><img src="https://img.shields.io/github/v/release/Kabifff/Highbridge?style=flat-square&label=release&color=2D6A2E" alt="Latest release"></a>
-  <a href="https://github.com/Kabifff/Highbridge/releases"><img src="https://img.shields.io/github/downloads/Kabifff/Highbridge/total?style=flat-square&label=downloads&color=2B6F8C" alt="Downloads"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-98600F?style=flat-square" alt="License: GPL-3.0-or-later"></a>
-  <img src="https://img.shields.io/badge/Meshtastic_%C2%B7_MeshCore_%C2%B7_Reticulum-one_app-5A6650?style=flat-square" alt="Meshtastic, MeshCore and Reticulum in one app">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.png">
+    <img src="docs/readme/banner-light.png" width="100%" alt="Highbridge — One bridge for every mesh. West 7th, Saint Paul.">
+  </picture>
 </p>
 
 <p align="center">
@@ -23,23 +19,142 @@
 </p>
 
 <p align="center">
-  <a href="#at-a-glance">At a glance</a> ·
-  <a href="#screenshots">Screenshots</a> ·
-  <a href="#download">Download</a> ·
-  <a href="#features">Features</a> ·
-  <a href="#highbridge-for-windows">Windows</a> ·
-  <a href="#highbridge-for-the-web">Web</a> ·
-  <a href="#highbridge-for-iphone">iPhone</a> ·
-  <a href="#build">Build</a> ·
-  <a href="#privacy">Privacy</a> ·
-  <a href="#license">License</a>
+  <a href="https://github.com/Kabifff/Highbridge/releases/latest"><img src="https://img.shields.io/github/v/release/Kabifff/Highbridge?style=flat-square&label=release&color=2D6A2E" alt="Latest release"></a>
+  <a href="https://github.com/Kabifff/Highbridge/releases"><img src="https://img.shields.io/github/downloads/Kabifff/Highbridge/total?style=flat-square&label=downloads&color=2B6F8C" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-98600F?style=flat-square" alt="License: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/Meshtastic_%C2%B7_MeshCore_%C2%B7_Reticulum-one_app-5A6650?style=flat-square" alt="Meshtastic, MeshCore and Reticulum in one app">
 </p>
+
+<p align="center">
+  <a href="#download">Download</a> &nbsp; · &nbsp;
+  <a href="#editions">Editions</a> &nbsp; · &nbsp;
+  <a href="#at-a-glance">At a glance</a> &nbsp; · &nbsp;
+  <a href="#screenshots">Screenshots</a> &nbsp; · &nbsp;
+  <a href="#features">Features</a> &nbsp; · &nbsp;
+  <a href="https://stpaulmesh.com/highbridge-manual">User manual</a></p>
+
+<p align="center">
+  <a href="#highbridge-for-windows">Windows</a> &nbsp; · &nbsp;
+  <a href="#highbridge-for-the-web">Web</a> &nbsp; · &nbsp;
+  <a href="#highbridge-for-iphone">iPhone</a> &nbsp; · &nbsp;
+  <a href="#build">Build</a> &nbsp; · &nbsp;
+  <a href="#privacy">Privacy</a> &nbsp; · &nbsp;
+  <a href="#license">License</a></p>
+
+<img align="left" src="docs/readme/icons/app.png" width="76" height="76" alt="Highbridge logo">
+
+Highbridge is a free, open-source app for off-grid mesh radio. Pair a compatible radio to exchange messages with nearby users, see how well your network is reaching them, and manage your radios from a phone or computer. A running Highbridge device can also relay selected channels across mesh networks when it has a connection to both.
+
+<br clear="left">
+
+> [!NOTE]
+> **Status: early.** The code builds and its logic tests pass, but it has not been extensively tested on real radios yet. Please [report what works and what doesn't](https://github.com/Kabifff/Highbridge/issues).
+
+## Download
+
+**Choose a build.** Android and Windows have downloadable builds, macOS is in preview, and the web app supports core Meshtastic and MeshCore workflows in compatible browsers. There's also an early iPhone and iPad build for developers using Xcode. See [the feature guide](FEATURES.md) and [user manual](https://stpaulmesh.com/highbridge-manual) for details.
+
+### Android
+
+| For | Download | Notes |
+|---|---|---|
+| Android, full edition | [Highbridge-full.apk](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-full.apk) | Meshtastic, MeshCore and Reticulum |
+| Android, lite edition | [Highbridge-lite.apk](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-lite.apk) | Meshtastic and MeshCore, same as the store version |
+
+### Windows
+
+| For | Download | Notes |
+|---|---|---|
+| Windows 10 and 11 | [Highbridge-windows-setup.exe](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows-setup.exe) | Installer for Windows (64-bit) |
+| Windows, for IT departments | [Highbridge-windows.msi](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows.msi) | The same app as an MSI package |
+| Windows, portable | [HighbridgePortable.paf.exe](https://github.com/Kabifff/Highbridge/releases/latest/download/HighbridgePortable.paf.exe) | For the PortableApps.com Platform or a USB drive; no installing, no administrator permission |
+| Windows, portable (zip) | [Highbridge-portable.zip](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-portable.zip) | The same, as a folder to unzip anywhere |
+
+### macOS and web
+
+| For | Download | Notes |
+|---|---|---|
+| Mac with Apple silicon (M1 and newer) | [Highbridge-macos-apple-silicon.dmg](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-macos-apple-silicon.dmg) | Preview for macOS 12 or newer; not yet signed by Apple |
+| Mac with an Intel processor | [Highbridge-macos-intel.dmg](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-macos-intel.dmg) | The same, for Intel Macs |
+| Any computer, in the browser | [stpaulmesh.com/highbridge/web](https://stpaulmesh.com/highbridge/web/) | Nothing to install. USB in Firefox 151+, Chrome, Edge and Opera; Bluetooth in Chrome, Edge and Opera. See [Highbridge for the web](#highbridge-for-the-web) |
+
+**Checksums** · [SHA256SUMS.txt](https://github.com/Kabifff/Highbridge/releases/latest/download/SHA256SUMS.txt) · SHA-256 of every file in the newest release (also listed at the end of each release's notes)
+
+These links always get the newest release. Older versions are on the [Releases page](https://github.com/Kabifff/Highbridge/releases). You can also download from [stpaulmesh.com/highbridge](https://stpaulmesh.com/highbridge).
+
+See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code signing policy](#code-signing-policy) · [Uninstalling](#uninstalling)
+
+### Installation, updates and verification
+
+<details>
+<summary><b>Installing on Android</b></summary>
+
+Open the `.apk` on your phone. If Android asks, allow your browser or file app to install apps. Updates install over the old version and keep your data.
+
+</details>
+
+<details>
+<summary><b>Installing on Windows</b> · and what the installer changes</summary>
+
+Run `Highbridge-windows-setup.exe` and allow it to make changes (it needs administrator permission). If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**; this can happen with releases made before code signing started. Highbridge then appears in the Start menu.
+
+**What the Windows installer changes:** it installs Highbridge to `C:\Program Files\Highbridge` (or a folder you choose), adds a Start menu folder and a desktop shortcut, and adds Highbridge to **Settings › Apps**. The app saves settings and messages in `%APPDATA%\Highbridge` and map tiles in `%LOCALAPPDATA%\Highbridge`. It adds no background services, drivers or startup entries. A newer installer upgrades the old version in place.
+
+</details>
+
+<details>
+<summary><b>Highbridge Portable</b> · for a USB drive, no installing</summary>
+
+In the PortableApps.com Platform choose Apps › Install a New App and pick `HighbridgePortable.paf.exe`, or run it and choose a folder (a USB drive works). Or unzip `Highbridge-portable.zip` anywhere and run `HighbridgePortable.exe`. It's the complete Windows app; settings, messages and map tiles stay in its `Data` folder, and nothing is written to the PC. The portable files aren't code signed yet, so Windows may show "Windows protected your PC" (click **More info**, then **Run anyway**).
+
+</details>
+
+<details>
+<summary><b>Installing on a Mac</b> · preview, not yet signed by Apple</summary>
+
+Open the `.dmg`, agree to the license, and drag Highbridge to Applications. The Mac version is a preview that isn't signed or notarized by Apple yet, so the first time you open it macOS says it can't check it. On macOS 15 and newer, click **Done**, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 and older, Control-click Highbridge in Applications, choose **Open**, then **Open** again. After that it opens normally. Allow Bluetooth when macOS asks.
+
+</details>
+
+<details>
+<summary><b>Updates</b></summary>
+
+The GitHub builds of Highbridge (the APKs above, the Windows installers and the portable edition) can check for, download and install new versions themselves, with your permission: Settings › Updates. They can also check each time Highbridge starts, on a schedule from every 12 hours to every 30 days, or both; neither is on until you choose it. Copies from Google Play or F-Droid are updated by those stores.
+
+</details>
+
+<details>
+<summary><b>Checking a download</b> · SHA-256</summary>
+
+Compare its SHA-256 with the one in `SHA256SUMS.txt`, the release notes or stpaulmesh.com/highbridge. In PowerShell: `Get-FileHash .\Highbridge-windows-setup.exe`. In a Windows command prompt: `certutil -hashfile Highbridge-windows-setup.exe SHA256`. In the Mac Terminal: `shasum -a 256 Highbridge-macos-apple-silicon.dmg`. On Linux: `sha256sum Highbridge-full.apk`. Highbridge's own updater checks this automatically before it installs anything.
+
+</details>
+
+### Uninstalling
+
+- **Android:** press and hold the Highbridge icon and tap **Uninstall**, or go to **Settings › Apps › Highbridge › Uninstall**. This deletes all of the app's data.
+- **Windows 11:** **Settings › Apps › Installed apps**, find Highbridge, then **… › Uninstall**. On Windows 10: **Settings › Apps & features**. Your settings and messages are kept in case you reinstall; to remove them, delete the `%APPDATA%\Highbridge` and `%LOCALAPPDATA%\Highbridge` folders.
+
+## Editions
+
+| Edition | Networks | Where | Build task |
+|---|---|---|---|
+| **Full** | Meshtastic, MeshCore, Reticulum | GitHub releases | `assembleFullRelease` |
+| **Lite** | Meshtastic, MeshCore | Google Play, F-Droid | `bundleLiteRelease` (Play), `assembleLiteRelease` |
+
+Lite leaves out the Python runtime and never downloads code, which app stores require. Both
+editions share the app ID `com.stpaulmesh.highbridge`.
+
+<p align="center">
+  <a href="#highbridge">Back to top</a> &nbsp; · &nbsp;
+  <a href="#download">Downloads</a> &nbsp; · &nbsp;
+  <a href="https://stpaulmesh.com/highbridge-manual">User manual</a></p>
+
+## At a glance
 
 <p align="center">
   <img src="docs/readme/hero.png" width="100%" alt="Highbridge for Windows showing a map of mesh nodes around Saint Paul's High Bridge, with the Android app's chat list and a LongFast conversation in front">
 </p>
-
-Highbridge is a free, open-source app for off-grid mesh radio. Pair a compatible radio to exchange messages with nearby users, see how well your network is reaching them, and manage your radios from a phone or computer. A running Highbridge device can also relay selected channels across mesh networks when it has a connection to both.
 
 | What you can do | How Highbridge helps |
 | --- | --- |
@@ -49,14 +164,9 @@ Highbridge is a free, open-source app for off-grid mesh radio. Pair a compatible
 | Set up and maintain radios | Connect over Bluetooth, USB or a local network where supported. Adjust presets and channels, inspect telemetry, and update firmware on supported hardware. |
 | Work in the field | Use check-ins, geofence alerts, a compass, and APRS tools on supported builds. |
 
-**Choose a build.** Android and Windows have downloadable builds, macOS is in preview, and the web app supports core Meshtastic and MeshCore workflows in compatible browsers. There's also an early iPhone and iPad build for developers using Xcode. See [the feature guide](FEATURES.md) and [user manual](https://stpaulmesh.com/highbridge-manual) for details.
-
-Highbridge is named for Saint Paul's High Bridge, which links the West 7th neighborhood with the West Side bluffs.
-
-> [!NOTE]
-> **Status: early.** The code builds and its logic tests pass, but it has not been extensively tested on real radios yet. Please [report what works and what doesn't](https://github.com/Kabifff/Highbridge/issues).
-
-## At a glance
+<details>
+<summary><strong>Explore nine highlights</strong> · Radios, messaging, field tools and more</summary>
+<br>
 
 <table>
   <tr>
@@ -112,6 +222,8 @@ Highbridge is named for Saint Paul's High Bridge, which links the West 7th neigh
   </tr>
 </table>
 
+</details>
+
 ## Screenshots
 
 Screens from the real app, with sample data from around West 7th.
@@ -131,73 +243,10 @@ Screens from the real app, with sample data from around West 7th.
   </tr>
 </table>
 
-## Download
-
-| For | Download | Notes |
-|---|---|---|
-| Android, full edition | [Highbridge-full.apk](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-full.apk) | Meshtastic, MeshCore and Reticulum |
-| Android, lite edition | [Highbridge-lite.apk](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-lite.apk) | Meshtastic and MeshCore, same as the store version |
-| Windows 10 and 11 | [Highbridge-windows-setup.exe](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows-setup.exe) | Installer for Windows (64-bit) |
-| Windows, for IT departments | [Highbridge-windows.msi](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-windows.msi) | The same app as an MSI package |
-| Windows, portable | [HighbridgePortable.paf.exe](https://github.com/Kabifff/Highbridge/releases/latest/download/HighbridgePortable.paf.exe) | For the PortableApps.com Platform or a USB drive; no installing, no administrator permission |
-| Windows, portable (zip) | [Highbridge-portable.zip](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-portable.zip) | The same, as a folder to unzip anywhere |
-| Mac with Apple silicon (M1 and newer) | [Highbridge-macos-apple-silicon.dmg](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-macos-apple-silicon.dmg) | Preview for macOS 12 or newer; not yet signed by Apple |
-| Mac with an Intel processor | [Highbridge-macos-intel.dmg](https://github.com/Kabifff/Highbridge/releases/latest/download/Highbridge-macos-intel.dmg) | The same, for Intel Macs |
-| Any computer, in the browser | [stpaulmesh.com/highbridge/web](https://stpaulmesh.com/highbridge/web/) | Nothing to install. USB in Firefox 151+, Chrome, Edge and Opera; Bluetooth in Chrome, Edge and Opera. See [Highbridge for the web](#highbridge-for-the-web) |
-| Checksums | [SHA256SUMS.txt](https://github.com/Kabifff/Highbridge/releases/latest/download/SHA256SUMS.txt) | SHA-256 of every file in the newest release (also listed at the end of each release's notes) |
-
-These links always get the newest release. Older versions are on the [Releases page](https://github.com/Kabifff/Highbridge/releases). You can also download from [stpaulmesh.com/highbridge](https://stpaulmesh.com/highbridge).
-
-See also: [Privacy policy](https://stpaulmesh.com/highbridge-privacy) · [Code signing policy](#code-signing-policy) · [Uninstalling](#uninstalling)
-
-<details>
-<summary><b>Installing on Android</b></summary>
-
-Open the `.apk` on your phone. If Android asks, allow your browser or file app to install apps. Updates install over the old version and keep your data.
-
-</details>
-
-<details>
-<summary><b>Installing on Windows</b> · and what the installer changes</summary>
-
-Run `Highbridge-windows-setup.exe` and allow it to make changes (it needs administrator permission). If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**; this can happen with releases made before code signing started. Highbridge then appears in the Start menu.
-
-**What the Windows installer changes:** it installs Highbridge to `C:\Program Files\Highbridge` (or a folder you choose), adds a Start menu folder and a desktop shortcut, and adds Highbridge to **Settings › Apps**. The app saves settings and messages in `%APPDATA%\Highbridge` and map tiles in `%LOCALAPPDATA%\Highbridge`. It adds no background services, drivers or startup entries. A newer installer upgrades the old version in place.
-
-</details>
-
-<details>
-<summary><b>Highbridge Portable</b> · for a USB drive, no installing</summary>
-
-In the PortableApps.com Platform choose Apps › Install a New App and pick `HighbridgePortable.paf.exe`, or run it and choose a folder (a USB drive works). Or unzip `Highbridge-portable.zip` anywhere and run `HighbridgePortable.exe`. It's the complete Windows app; settings, messages and map tiles stay in its `Data` folder, and nothing is written to the PC. The portable files aren't code signed yet, so Windows may show "Windows protected your PC" (click **More info**, then **Run anyway**).
-
-</details>
-
-<details>
-<summary><b>Installing on a Mac</b> · preview, not yet signed by Apple</summary>
-
-Open the `.dmg`, agree to the license, and drag Highbridge to Applications. The Mac version is a preview that isn't signed or notarized by Apple yet, so the first time you open it macOS says it can't check it. On macOS 15 and newer, click **Done**, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 and older, Control-click Highbridge in Applications, choose **Open**, then **Open** again. After that it opens normally. Allow Bluetooth when macOS asks.
-
-</details>
-
-<details>
-<summary><b>Updates</b></summary>
-
-The GitHub builds of Highbridge (the APKs above, the Windows installers and the portable edition) can check for, download and install new versions themselves, with your permission: Settings › Updates. They can also check each time Highbridge starts, on a schedule from every 12 hours to every 30 days, or both; neither is on until you choose it. Copies from Google Play or F-Droid are updated by those stores.
-
-</details>
-
-<details>
-<summary><b>Checking a download</b> · SHA-256</summary>
-
-Compare its SHA-256 with the one in `SHA256SUMS.txt`, the release notes or stpaulmesh.com/highbridge. In PowerShell: `Get-FileHash .\Highbridge-windows-setup.exe`. In a Windows command prompt: `certutil -hashfile Highbridge-windows-setup.exe SHA256`. In the Mac Terminal: `shasum -a 256 Highbridge-macos-apple-silicon.dmg`. On Linux: `sha256sum Highbridge-full.apk`. Highbridge's own updater checks this automatically before it installs anything.
-
-</details>
-
-### Uninstalling
-
-- **Android:** press and hold the Highbridge icon and tap **Uninstall**, or go to **Settings › Apps › Highbridge › Uninstall**. This deletes all of the app's data.
-- **Windows 11:** **Settings › Apps › Installed apps**, find Highbridge, then **… › Uninstall**. On Windows 10: **Settings › Apps & features**. Your settings and messages are kept in case you reinstall; to remove them, delete the `%APPDATA%\Highbridge` and `%LOCALAPPDATA%\Highbridge` folders.
+<p align="center">
+  <a href="#highbridge">Back to top</a> &nbsp; · &nbsp;
+  <a href="#download">Downloads</a> &nbsp; · &nbsp;
+  <a href="https://stpaulmesh.com/highbridge-manual">User manual</a></p>
 
 ## Features
 
@@ -243,6 +292,8 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
 <details>
 <summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/icons/map-dark.png"><img src="docs/readme/icons/map-light.png" width="28" align="center" alt=""></picture>&nbsp; <b>Map, field tools and mesh insight</b> · offline maps, wardriving, sensors, packet log</summary>
 
+#### Maps and field tools
+
 - **Map**
   - OpenStreetMap, with standard, topographic and night styles
   - Show one network or all of them, hide stale nodes
@@ -261,6 +312,9 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
   - Airtime (duty-cycle) meter
 - **Trip plan and SOS.** Choose up to six people, check in with one tap, get told when someone is overdue, and send an SOS that repeats until someone answers. Repeats run while Highbridge is open and a radio is connected; it doesn't replace calling for help.
 - **Field kit.** Field reports (SALUTE, 9-line, hazard) split to fit the radio, checklists with times, node notes and tags, messages read aloud, and places from KML, GeoJSON and GPX files. Code words hide numbers from casual listeners; they are not encryption.
+
+#### Coverage and radio monitoring
+
 - **Network insight.** Scan for other MeshCore networks by listening only, spot names that copy a favorite's, find repeaters that share an ID, see which nodes' batteries will run out first, and set the distance rings on the map.
 - **Wardriving** (Android). Map where the mesh reaches as you drive or walk, in five modes: Hybrid, Active, Passive, Trace to one repeater, or Manual. On MeshCore, repeaters in range can answer how well they heard you, and pings are anonymous unless you add your position. Smart pinging skips squares already covered, a repeater riding in your car is ignored, and the noise floor is recorded with every sample. A log, past sessions on the map, CSV export, palettes for colour blindness, sounds, and optional sharing with the stpaulmesh.com map or an endpoint of your own. Nothing is recorded near home if you set a privacy circle.
 - **Software radio** (Android). Plug an RTL-SDR (such as the Blog V3 or V4), a HackRF, a HackRF with PortaPack Mayhem, or an Airspy R2 or Mini into your phone. The drivers are built in, so no other app is needed. It only receives.
@@ -270,6 +324,9 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
   - Mesh band check: see how busy each part of the LoRa band is and find a quieter frequency
   - A dongle on another computer works too, through rtl_tcp
 - **This phone's radios** (Android). Wi-Fi channel crowding, a Bluetooth signal finder, cell towers with band and strength, and GPS satellites with a sign of possible interference.
+
+#### Diagnostics, sensors and browsing
+
 - **Mesh check-up.** Not getting through? Pick the problem and Highbridge runs the right tests on your MeshCore radio: settings against your area's preset, a station score, who's in range, pings, path traces, a message followed across the mesh, a repeater's health, live traffic, and finding a radio by its signal.
 - **Site planner and horizon.** Score a place for a repeater over real terrain, find a better spot or a relay, compare two, and save it as a PDF. See the skyline and the repeaters above it, through the camera if you like.
 - **Mesh health.** With your area's CoreScope analyzer, see which repeaters are online on the map, and get an alert when one you watch goes quiet.
@@ -326,6 +383,11 @@ Everything below is in the Android app. Tap a group to open it. See [FEATURES.md
 
 </details>
 
+<p align="center">
+  <a href="#highbridge">Back to top</a> &nbsp; · &nbsp;
+  <a href="#download">Downloads</a> &nbsp; · &nbsp;
+  <a href="https://stpaulmesh.com/highbridge-manual">User manual</a></p>
+
 ## Highbridge for Windows
 
 The Windows app shares its radio code with the Android app, so it speaks the same protocols the same way.
@@ -359,22 +421,33 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 <details>
 <summary><b>Everything in the Windows app</b></summary>
 
+#### Connecting radios
+
 - **Connect** Meshtastic and MeshCore radios with USB (it works out which firmware is on the port), Bluetooth (with PIN pairing) or Wi-Fi, several at once. **Find Meshtastic radios on this network** lists Wi-Fi radios that announce themselves, and Meshtastic firmware 2.8.3 and later also connects by WebSocket (`ws://` or `wss://`)
 - **The radio's screen** live in Radio settings › Screen (Meshtastic 2.8.3 and later), worked with the on-screen buttons or the arrow keys, Enter and Esc; typing goes to radios with a keyboard
 - **Mesh beacons** your radio hears, with one click to join their channel or move the radio to their mesh
 - **Pure black (OLED)** option in Settings › Look, an **Unread** filter in Chats, reasons shown under a message a radio refused, dew point in readings, and MGRS and UTM grids on node details and in Tools
 - **Mesh check-up**: the MeshCore tests (radio check, station score, who's in range, ping, path trace, message test, repeater check and more), under Tools
+
+#### Messaging, channels and bridging
+
 - **Chats** for every channel and private chat, with delivery checkmarks, word suggestions and a byte counter
 - **Nodes** list with signal, battery, hops and distance, and a **map** (OpenStreetMap) of every node that shares its position
 - **Bridge** Meshtastic and MeshCore (or either with Reticulum): any channels you pair up, private ones included, and private messages that start with @Name
 - **Join Saint Paul Mesh** in one click: adds the local channels and radio settings
 - **Channels**: join a channel from a Meshtastic or MeshCore link, or by name and key, create a private channel with a random key, and share any channel as a link or QR code
 - **WhisperOS**: radios running WhisperOS connect like MeshCore companions over USB or Bluetooth and show as WhisperOS; MeshCore releases aren't offered as updates for them
+
+#### Firmware, settings and field tools
+
 - **Firmware**: download Meshtastic, MeshCore or the nRF52 bootloader from GitHub and install it over USB (ESP32 boards directly, nRF52 boards through their bootloader drive), or without a cable: ESP32 over Wi-Fi or Bluetooth (Meshtastic's OTA loader) and nRF52 over Bluetooth (Nordic DFU). Each project and file comes with a plain-language note on what it's for, and the best match for your radio is marked
 - **Radio settings**: LoRa region, preset, hops and power, device role, position, power, Wi-Fi, screen, Bluetooth, MQTT (with this computer as the radio's internet), telemetry and the other modules, licensed (ham) mode, .cfg profile export and import, restart and reset. Every MeshCore companion setting: the radio's name, frequency, bandwidth, spreading factor, coding rate and power, client repeat, position and adverts, auto-add rules, telemetry sharing, delivery receipts, path hash size, region, Bluetooth PIN, clock and time zone, Wi-Fi, listen-before-talk and other tuning, statistics, identity export and import, restart, shut down and factory reset, plus settings backup and the radio's command line. Highbridge reconnects by itself after the radio restarts
 - **Mesh check-up, site planner, horizon view and mesh health**: the same tools as on Android, under Tools
 - **Trip plan and SOS, field reports, code words, checklists, read aloud, map files, network scan, node notes, name and ID check, battery watch, and carrying a name and location to another radio**: the same tools as on Android, under Tools
 - **Radio backups**: copy, restore or erase a radio over USB, install nRF52 update packages through the cable, and add your own firmware sources, under Firmware
+
+#### Nodes, chats and maps
+
 - **Node details**: signal, battery, telemetry graphs, grid square, distance and bearing, traceroute, favorites and ignore, remote admin, MeshCore paths, repeater login, status and remote commands with history charts, and finding contacts from adverts or links
 - **Chats**: replies, emoji reactions (understood by other MeshCore apps), photos over LoRa (WebP), search, resend, quick replies, CSV export, one-click check-in and SOS, repeats heard for MeshCore channel messages, optional link previews with pictures and GIFs, places from messages on the map, and blocking
 - **Map**: street, topographic, USGS topo, satellite, hybrid and terrain maps, and shared map pins (Meshtastic waypoints)
@@ -382,6 +455,9 @@ The Windows app shares its radio code with the Android app, so it speaks the sam
 - **Calm screens**: Settings and every radio setting fold to their headings, each saying what's set; search opens what it finds, and "Expand all" opens everything
 - **Chats**: filter to unread, channels or private chats, mark a chat unread, delete or leave a chat or channel with or without its messages (right-click it), full date and time on messages, and stop the tries for a MeshCore message
 - **Meshtastic and MeshCore extras**: neighbor info, favorites and ignored nodes on another node, replace or add the channels from a meshtastic.org/e/ link, how many tries a MeshCore message gets, a hops histogram, an Air Quality Index estimate, and map filters for how a node was heard and what kind it is
+
+#### Backups, APRS and desktop controls
+
 - **Backup**: settings and messages in one password-protected file
 - **PIN lock** with lockout after wrong guesses and an optional duress PIN that erases Highbridge's data on the computer
 - **Mesh ⇄ APRS gateway** for registered licensed users, and automatic station ID in Meshtastic licensed mode
@@ -397,6 +473,11 @@ On Android, open **Field tools** to try the desktop mesh simulator, monitor rece
 
 Voice notes and some field tools are Android-only for now. Desktop includes experimental Reticulum through a separately launched local service (see [desktop/RETICULUM.md](desktop/RETICULUM.md)), simulation, raster MBTiles offline maps and geofence alerts.
 
+<p align="center">
+  <a href="#highbridge">Back to top</a> &nbsp; · &nbsp;
+  <a href="#download">Downloads</a> &nbsp; · &nbsp;
+  <a href="https://stpaulmesh.com/highbridge-manual">User manual</a></p>
+
 ## Highbridge for the web
 
 The web version runs the same Meshtastic and MeshCore code as the other apps, compiled to WebAssembly, at [stpaulmesh.com/highbridge/web](https://stpaulmesh.com/highbridge/web/). Nothing is installed, and messages and settings stay in the browser.
@@ -408,6 +489,8 @@ The web version runs the same Meshtastic and MeshCore code as the other apps, co
   </tr>
 </table>
 
+### Browser compatibility
+
 | Browser | USB cable | Bluetooth |
 |---|---|---|
 | Firefox 151 or newer (Windows, macOS, Linux) | ✓ | ✗ (Firefox doesn't offer Bluetooth to web pages) |
@@ -415,6 +498,8 @@ The web version runs the same Meshtastic and MeshCore code as the other apps, co
 | Chrome on Linux | ✓ | With `chrome://flags/#enable-experimental-web-platform-features` turned on |
 | Chrome on Android | | ✓ |
 | Safari (including iPhone and iPad) | ✗ | Requires a [Web Bluetooth extension](web/README.md#safari-bluetooth-test) (experimental) |
+
+### Web features and limits
 
 - **Connect** a Meshtastic radio and a MeshCore companion at the same time. On USB it works out which firmware is on the port, as the desktop app does. WhisperOS radios connect like MeshCore companions and show as WhisperOS
 - **Chats** for every channel and private chat, with delivery checkmarks and a byte counter; **Nodes** heard by each radio, each with its own page (your name for it, favorites, telemetry, traceroute, neighbors, MeshCore repeater admin); **Radio settings**: every Meshtastic and MeshCore setting, the same panels as the apps, plus Meshtastic remote admin and power plans; **Channels**: join from a meshtastic.org/e/, meshcore:// or Highbridge link, by name (MeshCore #hashtag channels too) or make a private channel with a random key, and copy any channel's link
@@ -439,34 +524,33 @@ are no iPhone downloads yet, but anyone with a Mac can run it on their own iPhon
   </tr>
 </table>
 
-## Editions
-
-| Edition | Networks | Where | Build task |
-|---|---|---|---|
-| **Full** | Meshtastic, MeshCore, Reticulum | GitHub releases | `assembleFullRelease` |
-| **Lite** | Meshtastic, MeshCore | Google Play, F-Droid | `bundleLiteRelease` (Play), `assembleLiteRelease` |
-
-Lite leaves out the Python runtime and never downloads code, which app stores require. Both
-editions share the app ID `com.stpaulmesh.highbridge`.
+<p align="center">
+  <a href="#highbridge">Back to top</a> &nbsp; · &nbsp;
+  <a href="#download">Downloads</a> &nbsp; · &nbsp;
+  <a href="https://stpaulmesh.com/highbridge-manual">User manual</a></p>
 
 ## Build
 
 Making a change? [CONTRIBUTING.md](CONTRIBUTING.md) explains how one change reaches Android, Windows and macOS.
 
+### Android app
+
 Requires JDK 17+, the Android SDK (platform 36, build-tools 36, NDK 28.2.13676358, CMake 3.22.1). The full edition also needs Python 3.12 on the build machine for Chaquopy.
 
-```
+```bash
 ./gradlew assembleFullDebug assembleLiteDebug
 ./gradlew :app:testLiteDebugUnitTest
 ```
 
 If Python 3.12 isn't at `/usr/bin/python3.12`, change `buildPython` in `rns-python/build.gradle.kts`.
 
+The app targets arm64 phones (almost every Android phone from the last several years). Native libraries are 16 KB page aligned.
+
 ### Windows app
 
 Requires JDK 17+ (21 recommended). The Android SDK isn't needed.
 
-```
+```bat
 gradlew "-Phb.desktopOnly=true" :desktop:run
 gradlew "-Phb.desktopOnly=true" :desktop:packageExe :desktop:packageMsi
 ```
@@ -475,13 +559,11 @@ The first runs the app; the second makes the installers (on Windows). Keep the q
 
 Bluetooth uses a small helper program, built with the .NET 8 SDK:
 
-```
+```powershell
 dotnet publish desktop/ble-helper/HighbridgeBle.csproj -c Release -o desktop/resources/windows
 ```
 
 The release workflow builds both on GitHub's Windows machines and attaches the installers to each release.
-
-The app targets arm64 phones (almost every Android phone from the last several years). Native libraries are 16 KB page aligned.
 
 ### Desktop simulation lab (preview)
 
@@ -516,9 +598,20 @@ that file is ever committed. Without them, release builds are unsigned.
 | `web` | Highbridge for the web (Kotlin/Wasm and Compose): `web/core` builds the shared radio code for the browser with Web Serial and Web Bluetooth links; `web/e2e` tests it in Firefox and Chromium |
 | `docs/readme` | The pictures on this page |
 
+<p align="center">
+  <a href="#highbridge">Back to top</a> &nbsp; · &nbsp;
+  <a href="#download">Downloads</a> &nbsp; · &nbsp;
+  <a href="https://stpaulmesh.com/highbridge-manual">User manual</a></p>
+
 ## Privacy
 
-Highbridge has no accounts, ads, analytics or tracking. It connects to the internet only for features you use, such as map tiles, APRS-IS, firmware checks, link previews you turn on and, on Android, wardriving uploads you turn on (to stpaulmesh.com, or to an address you enter yourself). When it crashes, freezes or recovers from an unexpected error, it saves a report on the device and asks before sending it to bugs@stpaulmesh.com (or sends it in the background if you chose "Always send"); reports never hold names, messages, places, keys or addresses. Details are in the [Highbridge privacy policy](https://stpaulmesh.com/highbridge-privacy), which covers both the Android and Windows apps. The web version keeps everything in the browser's own storage and talks only to your radio and, for problem reports you allow, to stpaulmesh.com.
+Highbridge has no accounts, ads, analytics or tracking. It connects to the internet only for features you use, such as map tiles, APRS-IS, firmware checks, link previews you turn on and, on Android, wardriving uploads you turn on (to stpaulmesh.com, or to an address you enter yourself).
+
+When it crashes, freezes or recovers from an unexpected error, it saves a report on the device and asks before sending it to bugs@stpaulmesh.com (or sends it in the background if you chose "Always send"); reports never hold names, messages, places, keys or addresses.
+
+Details are in the [Highbridge privacy policy](https://stpaulmesh.com/highbridge-privacy), which covers both the Android and Windows apps.
+
+The web version keeps everything in the browser's own storage and talks only to your radio and, for problem reports you allow, to stpaulmesh.com.
 
 ## Code signing policy
 
@@ -549,14 +642,21 @@ If you share a Highbridge APK or Windows installer, you must also offer its matc
 
 Highbridge isn't affiliated with the Meshtastic, MeshCore, WhisperOS or Reticulum projects.
 
-<br>
-
-<p align="center">
-  <img src="docs/readme/icons/app.png" width="72" alt="The Highbridge icon: the High Bridge's arch over the river, with a gold signal">
-  <br>
-  <sub>Made in Saint Paul, Minnesota · <a href="https://stpaulmesh.com/highbridge">stpaulmesh.com/highbridge</a></sub>
-</p>
-
 ## Additional Terms
 
 In addition to the [GPL-3.0 license](LICENSE), Highbridge is provided with no warranty and a waiver of liability under Section 7 of the GPL v3. See [ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md) for details.
+
+---
+
+<p align="center">
+  <img src="docs/readme/icons/app.png" width="84" alt="The Highbridge icon: the High Bridge's arch over the river, with a gold signal">
+  <br>
+  <sub>Made in Saint Paul, Minnesota · <a href="https://stpaulmesh.com/highbridge">stpaulmesh.com/highbridge</a></sub>
+  <br>
+  <sub>Highbridge is named for Saint Paul's High Bridge, which links the West 7th neighborhood with the West Side bluffs.</sub>
+</p>
+
+<p align="center">
+  <a href="#highbridge">Back to top</a> &nbsp; · &nbsp;
+  <a href="#download">Downloads</a> &nbsp; · &nbsp;
+  <a href="https://stpaulmesh.com/highbridge-manual">User manual</a></p>
