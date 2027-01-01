@@ -8,6 +8,8 @@ import kotlin.test.assertTrue
 import kotlin.test.assertNull
 import org.highbridge.core.protocol.ProtocolType
 import org.highbridge.app.pro.GpxTrackRecorder
+import androidx.compose.ui.graphics.asComposeCanvas
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import java.io.ByteArrayInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -66,5 +68,116 @@ class DesktopRegressionTest {
         if (!Install.isMacOS || Install.portable) return
         assertEquals(java.io.File(System.getProperty("user.home"), "Library/Application Support/Highbridge"), Install.dataDir())
         assertEquals(java.io.File(System.getProperty("user.home"), "Library/Caches/Highbridge"), Install.cacheDir(Install.dataDir()))
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+    @Test fun chatBubbleMenuAndRepeatsDialogClickWithoutHierarchyCrash() {
+        val owners = mutableListOf<androidx.compose.ui.semantics.SemanticsOwner>()
+        val platform = object : androidx.compose.ui.platform.PlatformContext by androidx.compose.ui.platform.PlatformContext.Empty {
+            override val semanticsOwnerListener = object : androidx.compose.ui.platform.PlatformContext.SemanticsOwnerListener {
+                override fun onSemanticsOwnerAppended(semanticsOwner: androidx.compose.ui.semantics.SemanticsOwner) { owners += semanticsOwner }
+                override fun onSemanticsOwnerRemoved(semanticsOwner: androidx.compose.ui.semantics.SemanticsOwner) { owners -= semanticsOwner }
+                override fun onSemanticsChange(semanticsOwner: androidx.compose.ui.semantics.SemanticsOwner) {}
+                override fun onLayoutChange(semanticsOwner: androidx.compose.ui.semantics.SemanticsOwner, semanticsNodeId: Int) {}
+            }
+        }
+        val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(800, 600)
+        val canvas = surface.canvas.asComposeCanvas()
+        val scene = androidx.compose.ui.scene.CanvasLayersComposeScene(
+            size = androidx.compose.ui.unit.IntSize(800, 600),
+            composeSceneContext = object : androidx.compose.ui.scene.ComposeSceneContext {
+                override val platformContext = platform
+            },
+        )
+        var timeNs = 0L
+        fun pump(frames: Int = 5) {
+            repeat(frames) {
+                timeNs += 50_000_000L
+                scene.render(canvas, timeNs)
+            }
+        }
+        fun findNodeCenter(label: String): androidx.compose.ui.geometry.Offset? {
+            for (owner in owners.asReversed()) {
+                for (node in owner.getAllSemanticsNodes(false)) {
+                    val desc = node.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }
+                    val texts = node.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.map { it.text }
+                    if (label in desc || texts.any { label in it }) return node.boundsInWindow.center
+                }
+            }
+            return null
+        }
+        fun mouseClick(at: androidx.compose.ui.geometry.Offset) {
+            scene.sendPointerEvent(
+                androidx.compose.ui.input.pointer.PointerEventType.Move,
+                position = at,
+                type = androidx.compose.ui.input.pointer.PointerType.Mouse,
+            )
+            pump(1)
+            scene.sendPointerEvent(
+                androidx.compose.ui.input.pointer.PointerEventType.Press,
+                position = at,
+                type = androidx.compose.ui.input.pointer.PointerType.Mouse,
+                button = androidx.compose.ui.input.pointer.PointerButton.Primary,
+            )
+            pump(1)
+            scene.sendPointerEvent(
+                androidx.compose.ui.input.pointer.PointerEventType.Release,
+                position = at,
+                type = androidx.compose.ui.input.pointer.PointerType.Mouse,
+                button = androidx.compose.ui.input.pointer.PointerButton.Primary,
+            )
+            pump(5)
+        }
+
+        val prevLang = org.highbridge.app.ui.I18n.override
+        org.highbridge.app.ui.I18n.override = "en"
+        val repeats = org.highbridge.app.ui.HeardCopy.encode(listOf(
+            org.highbridge.app.ui.HeardCopy(listOf("aa"), -5f, -90, 1_700_000_000_000L),
+            org.highbridge.app.ui.HeardCopy(listOf("bb"), -2f, -80, 1_700_000_001_000L),
+        ))
+        val msg = ChatMsg("m1", "MESHTASTIC:ch:0", "!a1", "Alice", "Hello mesh", 1_700_000_000_000L, mine = false)
+        var replied = false
+        try {
+            scene.setContent {
+                androidx.compose.material3.MaterialTheme {
+                    Bubble(
+                        m = msg, showName = true, quoted = null, canSend = true, quickEmoji = listOf("👍"),
+                        onReply = { replied = true }, onReact = {}, onMoreEmoji = {}, onMention = null,
+                        onTraceroute = null, onResend = {}, onDelete = {},
+                        below = { org.highbridge.app.ui.HeardRepeatsChip(repeats, outgoing = true, nameOf = { it }) },
+                    )
+                }
+            }
+            pump()
+
+            // Message body text itself remains selectable without crashing on mouse press.
+            val bodyCenter = findNodeCenter("Hello mesh")
+            assertTrue(bodyCenter != null, "message text should render")
+            mouseClick(bodyCenter)
+
+            // Opening the DropdownMenu popup and clicking an item must not crash across layout hierarchies (HB-T4CC).
+            val menuBtn = findNodeCenter("Message options")
+            assertTrue(menuBtn != null, "message options button should render")
+            mouseClick(menuBtn)
+            val replyItem = findNodeCenter("Reply")
+            assertTrue(replyItem != null, "DropdownMenu should show Reply item")
+            mouseClick(replyItem)
+            assertTrue(replied, "clicking Reply in Bubble DropdownMenu should invoke onReply")
+
+            // Opening HeardRepeatsDialog (AlertDialog) and clicking text inside it must also not crash.
+            val repeatsChip = findNodeCenter("Heard 2 repeats")
+            assertTrue(repeatsChip != null, "repeats chip should render")
+            mouseClick(repeatsChip)
+            val dialogTitle = findNodeCenter("Repeats heard")
+            assertTrue(dialogTitle != null, "HeardRepeatsDialog should open")
+            mouseClick(dialogTitle)
+            val closeBtn = findNodeCenter("Close")
+            assertTrue(closeBtn != null, "HeardRepeatsDialog should have Close button")
+            mouseClick(closeBtn)
+        } finally {
+            org.highbridge.app.ui.I18n.override = prevLang
+            scene.close()
+            surface.close()
+        }
     }
 }

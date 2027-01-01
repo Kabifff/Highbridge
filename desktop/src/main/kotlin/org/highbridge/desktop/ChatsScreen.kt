@@ -330,41 +330,39 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (list.isEmpty()) EmptyState(Icons.Default.ChatBubbleOutline, "No messages yet", "Say hello. Messages you send and receive here are saved on this computer.")
-            SelectionContainer {
-                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(vertical = 12.dp)) {
-                    items(shownList, key = { it.id + it.timeMs }) { m ->
-                        val canTrace = !m.mine && m.fromId.isNotBlank() && (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE)
-                        Bubble(m, conv.contains(":ch:"), m.replyTo?.let { quotable[it] }, canSend = radio != null,
-                            route = if (m.mine) null else opts.routeNote(m.hops, m.pathBytes, org.highbridge.app.ui.RelayName.label(m.relay, mtNames)),
-                            quickEmoji = (settings.recentEmoji + REACTIONS).distinct().take(6),
-                            onReply = { replyTo = m },
-                            onReact = { e -> react(m, e) },
-                            onMoreEmoji = { pickEmojiFor = m },
-                            onMention = if (!m.mine && conv.contains(":ch:") && radio != null) ({
-                                val t = org.highbridge.app.ui.Mentions.tag(m.fromName.substringBefore(" · ")) + draft.text
-                                draft = TextFieldValue(t, TextRange(t.length))
-                            }) else null,
-                            onTraceroute = if (canTrace && radio != null) ({
-                                scope.launch { error = radio.requestTraceroute(m.fromId).exceptionOrNull()?.message ?: tr("Traceroute sent. The route shows in the sender's details when it comes back.") }
-                            }) else null,
-                            onResend = { scope.launch { error = hub.resend(conv, m.id) } },
-                            onDelete = { hub.deleteMessage(conv, m.id) },
-                            onBlock = if (!m.mine && m.fromId.isNotBlank() && p != null) ({ hub.block(p, m.fromId); error = tr("Blocked. Unblock in Settings › Blocked senders.") }) else null,
-                            // MeshCore keeps trying a direct message until a receipt comes back; this stops it early.
-                            onStopTrying = if (m.mine && m.status in setOf("sending", "sent") && p == ProtocolType.MESHCORE && !conv.contains(":ch:")) ({
-                                val ok = (hub.radio(ProtocolType.MESHCORE) as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.stopRetrying(m.id) == true
-                                error = tr(if (ok) "Stopped trying to deliver it" else "It isn't being tried any more")
-                            }) else null,
-                            fullTime = opts.fullTimestamps,
-                            inside = { if (m.image == null) org.highbridge.app.ui.CodeWordLine(m.text) { settings.checkup[it] }
-                                if (m.image == null) org.highbridge.app.ui.MessagePreviews(m.text, settings.linkPreviews,
-                                settings.homeLat?.let { la -> settings.homeLon?.let { lo -> la to lo } }, java.util.Locale.getDefault().country !in setOf("US", "LR", "MM"),
-                                onShowOnMap = { la, lo -> onShowOnMap(la, lo, m.fromName.substringBefore(" · ")) },
-                                onOpen = { u -> runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(u)) } },
-                                image = { b, mod -> PreviewImage(b, mod) }) },
-                            below = { org.highbridge.app.ui.HeardRepeatsChip(m.repeats, m.mine, nameOfHop) })
-                    }
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(vertical = 12.dp)) {
+                items(shownList, key = { it.id + it.timeMs }) { m ->
+                    val canTrace = !m.mine && m.fromId.isNotBlank() && (p == ProtocolType.MESHTASTIC || p == ProtocolType.MESHCORE)
+                    Bubble(m, conv.contains(":ch:"), m.replyTo?.let { quotable[it] }, canSend = radio != null,
+                        route = if (m.mine) null else opts.routeNote(m.hops, m.pathBytes, org.highbridge.app.ui.RelayName.label(m.relay, mtNames)),
+                        quickEmoji = (settings.recentEmoji + REACTIONS).distinct().take(6),
+                        onReply = { replyTo = m },
+                        onReact = { e -> react(m, e) },
+                        onMoreEmoji = { pickEmojiFor = m },
+                        onMention = if (!m.mine && conv.contains(":ch:") && radio != null) ({
+                            val t = org.highbridge.app.ui.Mentions.tag(m.fromName.substringBefore(" · ")) + draft.text
+                            draft = TextFieldValue(t, TextRange(t.length))
+                        }) else null,
+                        onTraceroute = if (canTrace && radio != null) ({
+                            scope.launch { error = radio.requestTraceroute(m.fromId).exceptionOrNull()?.message ?: tr("Traceroute sent. The route shows in the sender's details when it comes back.") }
+                        }) else null,
+                        onResend = { scope.launch { error = hub.resend(conv, m.id) } },
+                        onDelete = { hub.deleteMessage(conv, m.id) },
+                        onBlock = if (!m.mine && m.fromId.isNotBlank() && p != null) ({ hub.block(p, m.fromId); error = tr("Blocked. Unblock in Settings › Blocked senders.") }) else null,
+                        // MeshCore keeps trying a direct message until a receipt comes back; this stops it early.
+                        onStopTrying = if (m.mine && m.status in setOf("sending", "sent") && p == ProtocolType.MESHCORE && !conv.contains(":ch:")) ({
+                            val ok = (hub.radio(ProtocolType.MESHCORE) as? org.highbridge.protocol.meshcore.MeshCoreRadio)?.stopRetrying(m.id) == true
+                            error = tr(if (ok) "Stopped trying to deliver it" else "It isn't being tried any more")
+                        }) else null,
+                        fullTime = opts.fullTimestamps,
+                        inside = { if (m.image == null) SelectionContainer { org.highbridge.app.ui.CodeWordLine(m.text) { settings.checkup[it] } }
+                            if (m.image == null) org.highbridge.app.ui.MessagePreviews(m.text, settings.linkPreviews,
+                            settings.homeLat?.let { la -> settings.homeLon?.let { lo -> la to lo } }, java.util.Locale.getDefault().country !in setOf("US", "LR", "MM"),
+                            onShowOnMap = { la, lo -> onShowOnMap(la, lo, m.fromName.substringBefore(" · ")) },
+                            onOpen = { u -> runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(u)) } },
+                            image = { b, mod -> PreviewImage(b, mod) }) },
+                        below = { org.highbridge.app.ui.HeardRepeatsChip(m.repeats, m.mine, nameOfHop) })
                 }
             }
             androidx.compose.foundation.VerticalScrollbar(rememberScrollbarAdapter(listState), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
@@ -448,7 +446,7 @@ private fun ConversationPane(hub: Hub, conv: String, onDeleted: () -> Unit, onSh
 private val REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 @Composable
-private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boolean, route: String? = null, quickEmoji: List<String>, onReply: () -> Unit, onReact: (String) -> Unit,
+internal fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boolean, route: String? = null, quickEmoji: List<String>, onReply: () -> Unit, onReact: (String) -> Unit,
                    onMoreEmoji: () -> Unit, onMention: (() -> Unit)?, onTraceroute: (() -> Unit)?, onResend: () -> Unit, onDelete: () -> Unit,
                    onBlock: (() -> Unit)? = null, onStopTrying: (() -> Unit)? = null, fullTime: Boolean = false,
                    inside: @Composable () -> Unit = {}, below: @Composable () -> Unit = {}) {
@@ -465,15 +463,19 @@ private fun Bubble(m: ChatMsg, showName: Boolean, quoted: ChatMsg?, canSend: Boo
             ) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     if (m.replyTo != null) Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-                        RawText(quoted?.let { "${if (it.mine) tr("You") else it.fromName}: ${it.text}" } ?: tr("Reply to an earlier message"),
-                            Modifier.padding(horizontal = 8.dp, vertical = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SelectionContainer {
+                            RawText(quoted?.let { "${if (it.mine) tr("You") else it.fromName}: ${it.text}" } ?: tr("Reply to an earlier message"),
+                                Modifier.padding(horizontal = 8.dp, vertical = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     m.image?.let { path ->
                         val bmp = remember(path) { runCatching { org.jetbrains.skia.Image.makeFromEncoded(java.io.File(path).readBytes()).toComposeImageBitmap() }.getOrNull() }
                         if (bmp != null) androidx.compose.foundation.Image(bmp, "Photo", Modifier.width(240.dp).padding(bottom = 4.dp), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
                     }
-                    androidx.compose.material3.Text(remember(m.text) { org.highbridge.app.ui.MessageFormat.format(m.text) })
+                    SelectionContainer {
+                        androidx.compose.material3.Text(remember(m.text) { org.highbridge.app.ui.MessageFormat.format(m.text) })
+                    }
                     inside()
                 }
             }
