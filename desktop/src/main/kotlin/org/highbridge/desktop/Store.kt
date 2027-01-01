@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kabifff and the Highbridge contributors
 package org.highbridge.desktop
 
+import org.highbridge.app.pro.field.MapStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -114,9 +115,12 @@ data class Settings(
     val recent: List<SavedLink> = emptyList(),
     val bridgeChannelMt: Int = 0,
     val bridgeChannelMc: Int = 0,
-    val mapLat: Double = 44.9537,
-    val mapLon: Double = -93.0900,
-    val mapZoom: Int = 11,
+    /** Where the map was left. The whole world until you, your nodes or a drag give it somewhere to be. */
+    val mapLat: Double = MapStart.WORLD.lat,
+    val mapLon: Double = MapStart.WORLD.lon,
+    val mapZoom: Int = MapStart.WORLD.zoom.toInt(),
+    /** The West Seventh picture at the top of Chats. */
+    val skyline: Boolean = true,
     val lastRead: Map<String, Long> = emptyMap(),
     /** The name each channel chat last had on its radio, so it keeps it while the radio is away or still listing its channels. */
     val channelTitles: Map<String, String> = emptyMap(),
@@ -186,7 +190,7 @@ data class Settings(
     val mapOpacity: Float = 1f,
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("longName", longName).put("shortName", shortName).put("theme", theme).put("oled", oled).put("accent", accent)
+        .put("longName", longName).put("shortName", shortName).put("theme", theme).put("oled", oled).put("skyline", skyline).put("accent", accent)
         .put("notify", notify.toJson()).put("notifyLevels", JSONObject(notifyLevels)).put("battery", JSONObject(battery)).put("radioGuard", radioGuard).put("radioGuardPct", radioGuardPct).put("powerSaving", powerSaving).put("updates", updates).put("keepInTray", keepInTray)
         .put("suggestions", suggestions).put("aprsCall", aprsCall).put("aprsSymbol", aprsSymbol).put("aprsComment", aprsComment)
         .put("aprsPath", aprsPath).put("aprsIsHost", aprsIsHost).put("aprsRadiusKm", aprsRadiusKm)
@@ -213,9 +217,12 @@ data class Settings(
 
         fun fromJson(o: JSONObject): Settings {
             val d = Settings()
+            // Before 0.27.2 a map nobody had moved was saved as Saint Paul's default view: treat that as not moved yet.
+            val left = MapStart.View(o.optDouble("mapLat", d.mapLat), o.optDouble("mapLon", d.mapLon), o.optInt("mapZoom", d.mapZoom).toDouble(), 2)
+            val at = if (left.lat == 44.9537 && left.lon == -93.09 && left.zoom == 11.0) MapStart.WORLD else left
             return Settings(
                 longName = o.optString("longName", d.longName), shortName = o.optString("shortName", d.shortName),
-                theme = o.optString("theme", d.theme), oled = o.optBoolean("oled", d.oled), accent = o.optString("accent", d.accent),
+                theme = o.optString("theme", d.theme), oled = o.optBoolean("oled", d.oled), skyline = o.optBoolean("skyline", d.skyline), accent = o.optString("accent", d.accent),
                 notify = NotifySettings.fromJson(o.optString("notify", "")), notifyLevels = o.strMap("notifyLevels"), battery = o.strMap("battery"), radioGuard = o.optBoolean("radioGuard", false), radioGuardPct = o.optInt("radioGuardPct", 25),
                 powerSaving = o.optString("powerSaving", "battery"), updates = o.optString("updates", ""),
                 keepInTray = o.optBoolean("keepInTray", d.keepInTray), suggestions = o.optBoolean("suggestions", d.suggestions),
@@ -226,7 +233,7 @@ data class Settings(
                 sharePrecisionM = o.optInt("sharePrecisionM", d.sharePrecisionM),
                 recent = o.optJSONArray("recent")?.let { a -> (0 until a.length()).map { SavedLink.fromJson(a.getJSONObject(it)) } } ?: emptyList(),
                 bridgeChannelMt = o.optInt("bridgeChannelMt", 0), bridgeChannelMc = o.optInt("bridgeChannelMc", 0),
-                mapLat = o.optDouble("mapLat", d.mapLat), mapLon = o.optDouble("mapLon", d.mapLon), mapZoom = o.optInt("mapZoom", d.mapZoom),
+                mapLat = at.lat, mapLon = at.lon, mapZoom = at.zoom.toInt(),
                 lastRead = o.longMap("lastRead"), channelTitles = o.strMap("channelTitles"),
                 mcRegion = o.optString("mcRegion", ""),
                 quickReplies = o.optJSONArray("quickReplies")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: d.quickReplies,

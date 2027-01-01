@@ -128,7 +128,13 @@ fun WardriveScreen() {
     }
     // osmdroid shuts a map down for good whenever it leaves the window, which happens every time you scroll it out of
     // sight or switch tabs. So the map stays alive while it's out of sight, and this screen shuts it down when it closes.
-    val mapView = remember { MapView(ctx).apply { setDestroyMode(false); setMultiTouchControls(true); setTileSource(TileSourceFactory.MAPNIK); controller.setZoom(15.0); controller.setCenter(GeoPoint(44.9340, -93.1180)) } }
+    val mapView = remember {
+        // Starts where you are or where the main map was; the drive's first fix takes over from there.
+        val app = HighbridgeApp.instance
+        val at = org.highbridge.app.pro.field.MapStart.run { pick(app.radios.myLocation.value, decode(app.prefs.checkup(KEY)), emptyList()) }
+        MapView(ctx).apply { setDestroyMode(false); setMultiTouchControls(true); setTileSource(TileSourceFactory.MAPNIK)
+            controller.setZoom(if (at.rank == 3) 15.0 else at.zoom); controller.setCenter(GeoPoint(at.lat, at.lon)) }
+    }
     DisposableEffect(Unit) { onDispose { mapView.onDetach() } }
 
     Column(Modifier.fillMaxSize().imePadding()) {

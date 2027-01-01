@@ -96,7 +96,7 @@ fun ChatsScreen(hub: Hub, nav: Nav) {
                 val bytes = requireNotNull(Hub::class.java.getResourceAsStream("/west_seventh.png")).use { it.readBytes() }
                 org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
             }
-            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(108.dp)) {
+            if (settings.skyline) androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(108.dp)) {
                 val half = print.height / 2
                 drawImage(print, srcOffset = androidx.compose.ui.unit.IntOffset(0, if (night) 1 else half + 1),
                     srcSize = androidx.compose.ui.unit.IntSize(print.width, half - 2),

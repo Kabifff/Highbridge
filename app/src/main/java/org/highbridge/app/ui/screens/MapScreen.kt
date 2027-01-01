@@ -61,6 +61,7 @@ import org.highbridge.app.data.GeofenceEntity
 import org.highbridge.app.data.NodeEntity
 import org.highbridge.app.data.RangeTestEntity
 import org.highbridge.app.pro.Geo
+import org.highbridge.app.pro.field.MapStart
 import org.highbridge.app.ui.HbHeader
 import org.highbridge.app.ui.theme.StPaulMeshPalette
 import org.highbridge.app.ui.theme.protocolColorOf
@@ -77,8 +78,6 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
 import java.io.File
-
-private val SAINT_PAUL = GeoPoint(44.9370, -93.1050) // the High Bridge
 
 /** Offline-capable community map with per-protocol or combined views. */
 @Composable
@@ -121,14 +120,30 @@ fun MapScreen() {
     var mbtiles by remember { mutableStateOf(File(ctx.filesDir, "osmdroid").listFiles()?.firstOrNull { it.extension == "mbtiles" }) }
     // This screen shuts the map down itself when it closes (below), so osmdroid mustn't do it on its own whenever the
     // view leaves the window: drawing on a map it has shut down crashes the app.
-    val mapView = remember { MapView(ctx).apply { setDestroyMode(false); setMultiTouchControls(true); controller.setZoom(13.0); controller.setCenter(SAINT_PAUL); zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER) } }
+    val mapView = remember { MapView(ctx).apply { setDestroyMode(false); setMultiTouchControls(true); controller.setZoom(MapStart.WORLD.zoom); controller.setCenter(GeoPoint(MapStart.WORLD.lat, MapStart.WORLD.lon)); zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER) } }
     val pinned by org.highbridge.app.ui.MapFocus.point.collectAsState()
+    // Opens on you, else your last view, else your nodes, and moves to a better one as it turns up (the first GPS fix),
+    // until you move the map yourself.
+    var moved by remember { mutableStateOf(false) }
+    var placed by remember { mutableStateOf(0) }
+    val savedView = remember { MapStart.decode(app.prefs.checkup(MapStart.KEY)) }
+    val withPlace = nodes.any { it.lat != null }
+    LaunchedEffect(me, withPlace, moved) {
+        if (moved || pinned != null || predicted != null) return@LaunchedEffect
+        val v = MapStart.pick(me, savedView, nodes.mapNotNull { n -> n.lat?.let { la -> n.lon?.let { la to it } } })
+        if (v.rank > placed) { placed = v.rank; mapView.controller.setZoom(v.zoom); mapView.controller.setCenter(GeoPoint(v.lat, v.lon)) }
+    }
+    val noLocation = org.highbridge.app.ui.rememberLocationFix()
     LaunchedEffect(pinned) { pinned?.let { p -> mapView.controller.setZoom(15.0); mapView.controller.animateTo(GeoPoint(p.lat, p.lon)) } }
     LaunchedEffect(predicted) { predicted?.let { c -> mapView.controller.animateTo(GeoPoint(c.lat, c.lon)); mapView.zoomToBoundingBox(org.osmdroid.util.BoundingBox.fromGeoPoints(Polygon.pointsAsCircle(GeoPoint(c.lat, c.lon), c.radiusM)), true, 40) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) mapView.onResume() else if (e == Lifecycle.Event.ON_PAUSE) mapView.onPause() }
-        lifecycle.addObserver(obs); onDispose { lifecycle.removeObserver(obs); mapView.onDetach() }
+        lifecycle.addObserver(obs); onDispose {
+            lifecycle.removeObserver(obs)
+            if (moved || placed > 0) mapView.mapCenter.let { app.prefs.setCheckup(MapStart.KEY, MapStart.encode(it.latitude, it.longitude, mapView.zoomLevelDouble)) }
+            mapView.onDetach()
+        }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri ?: return@rememberLauncherForActivityResult
@@ -203,7 +218,7 @@ fun MapScreen() {
             if (pinned != null) item { FilterChip(true, { org.highbridge.app.ui.MapFocus.point.value = null }, { Text(tr("Place from a message") + " ✕") }) }
         }
         Box(Modifier.weight(1f).clipToBounds()) {   // osmdroid can draw outside its bounds and cover the chips above
-            AndroidView({ mapView }, Modifier.fillMaxSize(), update = { mv ->
+            AndroidView({ mapView.apply { setOnTouchListener { _, _ -> moved = true; false } } }, Modifier.fillMaxSize(), update = { mv ->
                 applyStyle(mv, style, mbtiles, opacity)
                 mv.overlays.clear()
                 val now = System.currentTimeMillis()
@@ -247,7 +262,18 @@ fun MapScreen() {
                 if (showSdr) drawSdr(mv, planes, ships, offAir)
                 mv.invalidate()
             })
-            IconButton(onClick = { me?.let { mapView.controller.animateTo(GeoPoint(it.first, it.second)) } ?: mapView.controller.animateTo(SAINT_PAUL) },
+            IconButton(onClick = {
+                val here = me
+                if (here != null) {
+                    moved = true
+                    if (mapView.zoomLevelDouble < 11) mapView.controller.setZoom(MapStart.CLOSE)
+                    mapView.controller.animateTo(GeoPoint(here.first, here.second))
+                } else {
+                    // Nowhere to go yet: get location going, and the map moves to you when the first fix comes in.
+                    moved = false; placed = minOf(placed, 2)
+                    noLocation?.fix?.invoke() ?: ctx.toast(tr("Still finding where you are. It can take a minute outdoors, longer indoors."))
+                }
+            },
                 Modifier.align(Alignment.TopEnd).padding(12.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))) { Icon(Icons.Filled.MyLocation, "Center on me") }
             Row(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 26.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp)).padding(8.dp, 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {

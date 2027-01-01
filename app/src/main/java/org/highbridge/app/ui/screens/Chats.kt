@@ -162,11 +162,12 @@ fun ChatsScreen(openDrawer: () -> Unit) {
     val listScope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize()) {
-        // Your Maidenhead grid square (e.g. EN34kw), from the phone's location.
+        // Your Maidenhead grid square (e.g. EN34kw), from the phone's location; it follows you as you move.
         val here by app.radios.myLocation.collectAsState()
         val grid = here?.let { org.highbridge.app.pro.Geo.maidenhead(it.first, it.second) }
-        HbHeader("Highbridge", (grid?.let { tr("Grid") + " $it" } ?: tr("Finding your grid square…")) +
-            " · ${radios.size} radio${if (radios.size == 1) "" else "s"} connected", skyline = true, actions = {
+        val noLocation = org.highbridge.app.ui.rememberLocationFix()
+        HbHeader("Highbridge", (noLocation?.text ?: grid?.let { tr("Grid") + " $it" } ?: tr("Finding your grid square…")) +
+            " · ${radios.size} radio${if (radios.size == 1) "" else "s"} connected", skyline = true, onSubtitle = noLocation?.fix, actions = {
             IconButton(onClick = { nav.navigate("search") }) { Icon(Icons.Filled.Search, "Search messages") }
         })
         Row(Modifier.fillMaxWidth().padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {

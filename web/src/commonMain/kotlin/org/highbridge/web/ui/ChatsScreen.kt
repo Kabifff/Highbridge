@@ -93,14 +93,14 @@ fun ChatsScreen(hub: WebHub, open: String?, onOpen: (String?) -> Unit, wide: Boo
 
     if (wide) {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(340.dp).fillMaxHeight()) { BridgePanel { ChatList(hub, list, open, onOpen) } }
+            Box(Modifier.width(340.dp).fillMaxHeight()) { BridgePanel(settings.skyline) { ChatList(hub, list, open, onOpen) } }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (open != null) Thread(hub, open, null) else EmptyHint("Pick a chat on the left.")
             }
         }
     } else {
-        BridgePanel(compact = open != null) {
+        BridgePanel(settings.skyline, compact = open != null) {
             if (open != null) Thread(hub, open) { onOpen(null) } else ChatList(hub, list, null, onOpen)
         }
     }
@@ -108,9 +108,9 @@ fun ChatsScreen(hub: WebHub, open: String?, onOpen: (String?) -> Unit, wide: Boo
 
 // In split view the list owns the panorama. Keep all the space for messages on short screens.
 @Composable
-private fun BridgePanel(compact: Boolean = false, content: @Composable () -> Unit) {
+private fun BridgePanel(picture: Boolean, compact: Boolean = false, content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val showPrint = maxHeight >= 360.dp
+        val showPrint = picture && maxHeight >= 360.dp
         val height = minOf(maxWidth * .32f, if (compact) 64.dp else 114.dp)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (showPrint) {

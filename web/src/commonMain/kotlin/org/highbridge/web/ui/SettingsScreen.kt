@@ -82,6 +82,15 @@ fun SettingsScreen(hub: WebHub) {
                 }
                 Switch(settings.oled, { v -> hub.store.updateSettings { it.copy(oled = v) } })
             }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Show the West Seventh picture")
+                    Text("The drawing of Saint Paul at the top of Chats. Turn it off for more room.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(settings.skyline, { v -> hub.store.updateSettings { it.copy(skyline = v) } })
+            }
         }
 
         SectionCard("Problem reports", when (settings.reports) { "always" -> "Send automatically"; "never" -> "Don't send"; else -> "Ask me" } + " · Report a bug") {

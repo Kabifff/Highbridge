@@ -261,6 +261,36 @@ fun rememberPermissionAsk(key: String, perms: Array<String>, why: String, grante
     return { if (granted(ctx)) onResult(true) else explain = true }
 }
 
+/** What keeps Highbridge from knowing where you are: a short line to show and what tapping it does, or null when location is on. */
+class LocationFix(val text: String, val fix: () -> Unit)
+
+/** Checked again each time the screen comes back, since location can be switched on or off outside Highbridge. */
+@Composable
+fun rememberLocationFix(): LocationFix? {
+    val app = HighbridgeApp.instance
+    val ctx = LocalContext.current
+    val use by app.prefs.useLocation.collectAsState()
+    var resumes by remember { mutableStateOf(0) }
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumes++ }
+        lifecycle.addObserver(obs); onDispose { lifecycle.removeObserver(obs) }
+    }
+    val ask = rememberPermissionAsk("location", Perms.location(precise = false),
+        tr("Highbridge uses your approximate location for your grid square, the map and distances. Precise location is asked for separately, only by features that need it, like wardriving and track recording.")) { ok ->
+        app.prefs.setUseLocation(ok); if (ok) app.location.start()
+    }
+    val allowed = remember(resumes, use) { Perms.hasAnyLocation(ctx) }
+    val phoneOn = remember(resumes, use) {
+        ctx.getSystemService(android.location.LocationManager::class.java)?.let { androidx.core.location.LocationManagerCompat.isLocationEnabled(it) } != false
+    }
+    return when {
+        use != true || !allowed -> LocationFix(tr("Tap to turn on location for your grid square"), ask)
+        !phoneOn -> LocationFix(tr("Tap to turn on your phone's location"), { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } })
+        else -> null
+    }
+}
+
 // ---------------------------------------------------------------- safety notes
 
 const val RADIO_LAW_NOTE = "You are responsible for using your radio lawfully. Region presets and duty-cycle limits help but can't guarantee compliance everywhere. Amateur radio, including APRS, needs a licence."
