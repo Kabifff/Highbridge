@@ -165,7 +165,8 @@ class ScreensTest {
         show { NodeDetailsScreen(hub, key, onBack = {}, openChat = {}, remoteAdmin = { _, _ -> }) }
         onAllNodesWithText("Cathedral Hill")[0].assertExists()
         onNodeWithText("Its own name: Cathedral Hill repeater").assertExists()
-        onNodeWithText("EN34", substring = true).assertExists()
+        onNodeWithText("EN34kw").assertExists()
+        onNodeWithText("Cathedral Hill · EN34kw").assertExists()
         onNodeWithText("Out: You → W7TH (7.5 dB) → CHIL (5.5 dB)").assertExists()
         onNodeWithText("Sensor readings").assertExists()
         snap("node-details")
