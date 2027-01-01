@@ -5,11 +5,10 @@ package org.highbridge.desktop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -287,11 +286,12 @@ private fun LogCard(hub: Hub) {
         Text("To send it to the developer, use Report a bug in About and turn on the recent radio log.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         if (open) {
-            val state = rememberLazyListState()
-            LaunchedEffect(log.size) { if (log.isNotEmpty()) state.scrollToItem(log.size - 1) }
+            val scroll = rememberScrollState()
+            val joined = remember(log) { log.joinToString("\n") }
+            LaunchedEffect(log.size) { if (log.isNotEmpty()) scroll.scrollTo(scroll.maxValue) }
             SelectionContainer {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)).padding(8.dp), state = state) {
-                    items(log) { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+                Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)).verticalScroll(scroll).padding(8.dp)) {
+                    RawText(joined, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 }
             }
         }
