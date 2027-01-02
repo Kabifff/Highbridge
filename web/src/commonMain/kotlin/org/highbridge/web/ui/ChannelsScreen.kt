@@ -57,6 +57,20 @@ fun ChannelsScreen(hub: WebHub, openChat: (String) -> Unit) {
     var joinName by remember { mutableStateOf("") }
     var target by remember(radios.keys) { mutableStateOf(radios.keys.firstOrNull() ?: ProtocolType.MESHCORE) }
     var created by remember { mutableStateOf<String?>(null) }
+    var export by remember { mutableStateOf<String?>(null) }
+    export?.let { data ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { export = null },
+            title = { Text("Export channel QR?") },
+            text = { Text("This image includes the channel key. Anyone who scans it can join. Share it only with people you trust.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    export = null
+                    hub.toast(runCatching { Browser.exportQr(data) }.getOrDefault("QR export failed. Try copying the link."))
+                }) { Text(if (Browser.edition == "web") "Download PNG" else "Copy QR image") }
+            },
+            dismissButton = { TextButton(onClick = { export = null }) { Text("Cancel") } })
+    }
 
     PageColumn {
         PageTitle("Channels", "The channels on your radios. Join one from a link, by name, or make your own private channel.")
@@ -78,6 +92,10 @@ fun ChannelsScreen(hub: WebHub, openChat: (String) -> Unit) {
                         Text("Slot ${c.index}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = { openChat("${p.name}:ch:${c.index}") }) { Text("Open") }
+                    IconButton(onClick = {
+                        export = hub.shareLink(p, c.index)
+                        if (export == null) hub.toast("This radio didn't share that channel's key")
+                    }) { Text("QR") }
                     IconButton(onClick = {
                         val l = hub.shareLink(p, c.index)
                         if (l == null) hub.toast("This radio didn't share that channel's key") else { Browser.copy(l); hub.toast("Link copied: paste it to share ${c.name}") }
@@ -142,6 +160,7 @@ fun ChannelsScreen(hub: WebHub, openChat: (String) -> Unit) {
                 Text("Share link:", style = MaterialTheme.typography.labelLarge)
                 Text(l, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { Browser.copy(l); hub.toast("Link copied") }) { Text("Copy link") }
+                TextButton(onClick = { export = l }) { Text("Export QR image") }
             }
         }
     }

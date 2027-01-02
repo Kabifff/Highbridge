@@ -203,7 +203,7 @@ private fun ShareDialog(s: ShareInfo, close: () -> Unit) {
                 Text(if (s.protocol == ProtocolType.MESHTASTIC) "Scan the code with the Meshtastic app or Highbridge, or send the link. Anyone with it can read the channel."
                     else "Scan the code with the MeshCore app or Highbridge, or send the link. Anyone with it can read the channel.")
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { QrCode(s.link, Modifier.size(240.dp)) }
-                SaveQrButton(s.link)
+                SaveQrButton(s.link, s.name)
                 SelectionContainer { Text(s.link, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
                 SelectionContainer { Text("Key: " + ChannelLinks.keyText(s.protocol, s.key), fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -240,7 +240,7 @@ internal fun qrPng(text: String): ByteArray {
 }
 
 @Composable
-internal fun SaveQrButton(link: String) {
+internal fun SaveQrButton(link: String, caption: String = "MeshCore contact") {
     var message by remember(link) { mutableStateOf("") }
     TextButton(onClick = {
         val file = saveFile("Save private QR code", "Highbridge-QR.png") ?: return@TextButton
@@ -249,5 +249,13 @@ internal fun SaveQrButton(link: String) {
             "Saved QR code"
         }.getOrElse { "Cannot save QR code. Choose a new file name." }
     }) { Text("Save QR as PNG") }
+    TextButton(onClick = {
+        val file = saveFile("Save private QR label", "Highbridge-label.pdf") ?: return@TextButton
+        message = runCatching {
+            val pdf = org.highbridge.app.pro.field.QrLabel.pdf(link, caption)
+            java.nio.file.Files.write(file.toPath(), pdf, java.nio.file.StandardOpenOption.CREATE_NEW)
+            "Saved 30 mm label. Print at actual size."
+        }.getOrElse { "Cannot save label. Choose a new file name." }
+    }) { Text("Save 30 mm label (PDF)") }
     if (message.isNotEmpty()) Text(message)
 }

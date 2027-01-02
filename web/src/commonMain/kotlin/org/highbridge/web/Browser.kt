@@ -26,6 +26,7 @@ expect object Browser {
     fun ago(ms: Long): String
     fun open(url: String)
     fun copy(text: String)
+    fun exportQr(link: String): String
     /** Runs [cb] when the page closes or the app goes to the background, to save what's unsaved. */
     fun onLeave(cb: () -> Unit)
     /** The colours around the app (page background, toolbar or status bar), to match its theme. */

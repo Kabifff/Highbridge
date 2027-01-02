@@ -92,6 +92,12 @@ actual object Browser {
     }
 
     actual fun copy(text: String) { UIPasteboard.generalPasteboard.string = text }
+    actual fun exportQr(link: String): String {
+        val png = qrImage(link)
+        check(png.size > 8 && png[0] == 0x89.toByte() && png[1] == 0x50.toByte())
+        UIPasteboard.generalPasteboard.setData(png.toNSData(), forPasteboardType = "public.png")
+        return "QR image copied. Paste it into a message or note."
+    }
 
     actual fun onLeave(cb: () -> Unit) {
         listOf(UIApplicationDidEnterBackgroundNotification, UIApplicationWillTerminateNotification).forEach { name ->
