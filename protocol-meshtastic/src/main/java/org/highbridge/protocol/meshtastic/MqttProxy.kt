@@ -76,6 +76,9 @@ class MqttProxy(
         }
     }
 
+    /** Desktop can supply its platform trust store before the first connection. */
+    var tlsFactory: () -> SSLSocketFactory = { SSLSocketFactory.getDefault() as SSLSocketFactory }
+
     /**
      * A TLS connection to the broker that checks the certificate is for [host]. A bare SSLSocket only checks that the
      * certificate chains to a trusted CA, not whose it is, so without this anyone on the network path could present
@@ -84,7 +87,7 @@ class MqttProxy(
     private fun tlsSocket(host: String, port: Int): Socket {
         val raw = Socket().apply { connect(InetSocketAddress(host, port), 10_000) }
         try {
-            val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw, host, port, true) as SSLSocket
+            val ssl = tlsFactory().createSocket(raw, host, port, true) as SSLSocket
             ssl.sslParameters = ssl.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
             ssl.soTimeout = 10_000
             ssl.startHandshake()

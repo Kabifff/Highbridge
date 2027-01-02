@@ -194,12 +194,67 @@ fun main(args: Array<String>) {
                 }
             }
         }
+        var mapOpen by remember { mutableStateOf(false) }
+        var mapPinned by remember { mutableStateOf(false) }
+        LaunchedEffect(locked) { if (locked) mapOpen = false }
+        if (mapOpen && !locked) {
+            val board = remember { Nav().apply { screen = Screen.MAP } }
+            LaunchedEffect(board.screen) {
+                if (board.screen != Screen.MAP && !hub.locked.value) {
+                    nav.chat = board.chat
+                    nav.node = board.node
+                    show(board.screen)
+                    board.screen = Screen.MAP
+                }
+            }
+            val boardState = rememberWindowState(size = DpSize(920.dp, 680.dp))
+            Window(onCloseRequest = { mapOpen = false }, title = "Highbridge · " + tr("Map"),
+                icon = icon, alwaysOnTop = mapPinned,
+                state = boardState) {
+                val dark = when (settings.theme) {
+                    "dark" -> true
+                    "light" -> false
+                    else -> androidx.compose.foundation.isSystemInDarkTheme()
+                }
+                val accent = runCatching { org.highbridge.app.ui.theme.Accent.valueOf(settings.accent) }
+                    .getOrDefault(org.highbridge.app.ui.theme.Accent.COMO)
+                org.highbridge.app.ui.theme.StPaulMeshTheme(darkTheme = dark, accent = accent, oled = settings.oled) {
+                    androidx.compose.material3.Surface {
+                        androidx.compose.foundation.layout.Column {
+                            var awake by remember { mutableStateOf(false) }
+                            var unavailable by remember { mutableStateOf(false) }
+                            val minimized = boardState.isMinimized
+                            androidx.compose.runtime.DisposableEffect(awake, minimized) {
+                                val lease = if (awake && !minimized) WinPower.keepDisplayOn() else null
+                                unavailable = awake && !minimized && lease == null
+                                onDispose { lease?.close() }
+                            }
+                            androidx.compose.foundation.layout.Row {
+                                androidx.compose.material3.TextButton(onClick = { mapPinned = !mapPinned }) {
+                                    androidx.compose.material3.Text(if (mapPinned) "Unpin map" else "Keep map on top")
+                                }
+                                androidx.compose.material3.TextButton(onClick = { awake = !awake }) {
+                                    androidx.compose.material3.Text(when {
+                                        unavailable -> "Keep awake unavailable · dismiss"
+                                        awake -> "Allow display sleep"
+                                        else -> "Keep display awake"
+                                    })
+                                }
+                            }
+                            MapScreen(hub, board)
+                        }
+                    }
+                }
+            }
+        }
         if (isTraySupported) Tray(icon = icon, state = trayState, tooltip = tooltip, onAction = { show() }, menu = {
             Item(tr("Open Highbridge"), onClick = { show() })
             Item(trayStatus(radios.size, unread), enabled = false, onClick = {})
             Separator()
             Item(if (unread > 0) "${tr("Chats")} ($unread)" else tr("Chats"), onClick = { show(Screen.CHATS) })
             Item(tr("Map"), onClick = { show(Screen.MAP) })
+            CheckboxItem("Separate map window", checked = mapOpen, enabled = !locked,
+                onCheckedChange = { mapOpen = it && !hub.locked.value })
             Item(tr("Nodes"), onClick = { show(Screen.NODES) })
             Item(tr("Radios"), onClick = { show(Screen.RADIOS) })
             Separator()

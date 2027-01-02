@@ -5,6 +5,7 @@
 // Build the installer on Windows with:  gradlew :desktop:packageMsi   (or packageExe)
 // Build the disk image on macOS with:   ./gradlew -Phb.desktopOnly=true :desktop:packageDmg
 // Run it during development with:        gradlew :desktop:run
+import java.lang.module.ModuleFinder
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -106,6 +107,7 @@ compose.desktop {
             licenseFile.set(rootProject.file("LICENSE"))
             // The Bluetooth helper (HighbridgeBle.exe) is copied here by the release workflow.
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
+            if (ModuleFinder.ofSystem().find("jdk.crypto.mscapi").isPresent) modules("jdk.crypto.mscapi")
             modules("java.net.http", "java.desktop", "java.naming", "java.instrument", "java.sql", "jdk.unsupported", "jdk.crypto.ec", "jdk.accessibility")
             macOS {
                 bundleID = "com.stpaulmesh.highbridge.desktop"

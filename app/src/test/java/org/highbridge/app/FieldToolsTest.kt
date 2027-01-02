@@ -32,7 +32,7 @@ class FieldToolsTest {
     @Test fun checkInAndClearTraffic() {
         val file = File(HighbridgeApp.instance.cacheDir, "test-roster.json")
         file.delete()
-        show { FieldPage("Net control") { NetDesk(file) } }
+        show { FieldPage("Net control") { NetDesk(file) { } } }
         compose.waitUntil(5000) { compose.onAllNodes(hasSetTextAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasSetTextAction()).performTextInput("n0abc")
         compose.onNode(isToggleable()).performClick()

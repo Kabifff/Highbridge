@@ -1,0 +1,7 @@
+<resources>
+    <color name="widget_background">#111912</color>
+    <color name="widget_title">#FFFFFF</color>
+    <color name="widget_status">#D9E4DC</color>
+    <color name="widget_sos">#FFB4AB</color>
+    <dimen name="widget_corner">16dp</dimen>
+</resources>
