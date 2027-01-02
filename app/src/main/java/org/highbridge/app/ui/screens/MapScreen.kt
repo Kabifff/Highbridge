@@ -121,6 +121,20 @@ fun MapScreen() {
     // This screen shuts the map down itself when it closes (below), so osmdroid mustn't do it on its own whenever the
     // view leaves the window: drawing on a map it has shut down crashes the app.
     val mapView = remember { MapView(ctx).apply { setDestroyMode(false); setMultiTouchControls(true); controller.setZoom(MapStart.WORLD.zoom); controller.setCenter(GeoPoint(MapStart.WORLD.lat, MapStart.WORLD.lon)); zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER) } }
+    var cluster by remember { mutableStateOf(true) }
+    var bucketZoom by remember(mapView) { mutableStateOf(mapView.zoomLevelDouble.toInt()) }
+    var stationList by remember { mutableStateOf(false) }
+    DisposableEffect(mapView) {
+        val listener = object : org.osmdroid.events.MapListener {
+            override fun onZoom(event: org.osmdroid.events.ZoomEvent): Boolean {
+                bucketZoom = event.zoomLevel.toInt()
+                return false
+            }
+            override fun onScroll(event: org.osmdroid.events.ScrollEvent) = false
+        }
+        mapView.addMapListener(listener)
+        onDispose { mapView.removeMapListener(listener) }
+    }
     val pinned by org.highbridge.app.ui.MapFocus.point.collectAsState()
     // Opens on you, else your last view, else your nodes, and moves to a better one as it turns up (the first GPS fix),
     // until you move the map yourself.
@@ -204,6 +218,7 @@ fun MapScreen() {
                         RangeRings.STEPS.forEach { s -> check(if (s == 0.0) "Off" else RangeRings.label(s * 1000), ringStep != null && RangeRings.step(ringStep) == s) {
                             ringStep = s.toString(); app.prefs.setCheckup(RangeRings.KEY, ringStep) } }
                         head("Which nodes")
+                        check("Group nearby stations", cluster) { cluster = !cluster }
                         check("Hide stale", hideStale) { hideStale = !hideStale }
                         check("Favorites only", favoritesOnly) { favoritesOnly = !favoritesOnly }
                         head("Heard")
@@ -215,13 +230,33 @@ fun MapScreen() {
             }
             if (predicted != null) item { FilterChip(true, { org.highbridge.app.pro.LinkBudget.shownOnMap.value = null }, { Text(tr("Prediction ✕")) }) }
             if (healthOn) item { FilterChip(true, { app.meshHealth.onMap.value = false }, { Text(tr("Mesh health") + " ✕") }) }
+            item { FilterChip(stationList, { stationList = true }, { Text("Station list") }) }
             if (pinned != null) item { FilterChip(true, { org.highbridge.app.ui.MapFocus.point.value = null }, { Text(tr("Place from a message") + " ✕") }) }
         }
+        val stationNow = System.currentTimeMillis()
+        val stations = nodes.filter { it.lat != null && it.lon != null && ProtocolType.valueOf(it.protocol) in filter && !it.ignored && (!favoritesOnly || it.favorite) }
+                    .filter { !hideStale || it.lastHeardMs == 0L || stationNow - it.lastHeardMs < stale * 60_000L }
+                    .filter { org.highbridge.app.ui.MapNodeFilter.keep(it.hops?.takeIf { h -> h >= 0 }, it.longName, heard, kind) }
+            .sortedBy { it.key }
+        if (stationList) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { stationList = false },
+            title = { Text("Stations on map · ${stations.size}") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn {
+                    items(stations.size) { i ->
+                        val n = stations[i]
+                        TextButton(onClick = {
+                            stationList = false
+                            nav.navigate("node/${Uri.encode(n.key)}")
+                        }) { Text("${n.longName} · ${n.protocol} · ${n.key.substringAfter(':')}") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { stationList = false }) { Text("Close") } })
         Box(Modifier.weight(1f).clipToBounds()) {   // osmdroid can draw outside its bounds and cover the chips above
             AndroidView({ mapView.apply { setOnTouchListener { _, _ -> moved = true; false } } }, Modifier.fillMaxSize(), update = { mv ->
                 applyStyle(mv, style, mbtiles, opacity)
                 mv.overlays.clear()
-                val now = System.currentTimeMillis()
                 if (heatmap) drawRange(mv, range)
                 if (coverage) drawCoverage(mv, myCoverage)
                 drawFences(mv, fences)
@@ -255,10 +290,15 @@ fun MapScreen() {
                     }
                     mv.overlays += Marker(mv).apply { position = p; title = "You"; icon = dot(StPaulMeshPalette.Gold.toArgb(), 26); setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER) }
                 }
-                nodes.filter { it.lat != null && it.lon != null && ProtocolType.valueOf(it.protocol) in filter && !it.ignored && (!favoritesOnly || it.favorite) }
-                    .filter { !hideStale || it.lastHeardMs == 0L || now - it.lastHeardMs < stale * 60_000L }
-                    .filter { org.highbridge.app.ui.MapNodeFilter.keep(it.hops?.takeIf { h -> h >= 0 }, it.longName, heard, kind) }
-                    .forEach { n -> mv.overlays += nodeMarker(mv, n, me) { nav.navigate("node/${Uri.encode(n.key)}") } }
+                val groups = if (cluster && bucketZoom < 17) stations.groupBy {
+                    markerCell(it.lat!!, it.lon!!, bucketZoom)
+                }.values else stations.map { listOf(it) }
+                mv.contentDescription = "Map with ${stations.size} stations in ${groups.size} markers. Use Station list for details."
+                groups.forEach { group ->
+                    val n = group.first()
+                    if (group.size == 1) mv.overlays += nodeMarker(mv, n, me) { nav.navigate("node/${Uri.encode(n.key)}") }
+                    else mv.overlays += groupMarker(mv, group, bucketZoom)
+                }
                 if (showSdr) drawSdr(mv, planes, ships, offAir)
                 mv.invalidate()
             })
@@ -424,6 +464,39 @@ private fun drawSdr(mv: MapView, planes: List<org.highbridge.sdr.Aircraft>, ship
     ships.forEach { v -> if (v.lat != null) mark(v.lat!!, v.lon!!, v.name ?: v.mmsi.toString(), listOfNotNull(v.typeName?.let { tr(it) }, v.speedKn?.let { "%.1f kn".format(it) }, v.destination?.let { "→ $it" }, timeAgo(v.heardAt)).joinToString(" · "),
         heading(StPaulMeshPalette.SchmidtBrick.toArgb(), size, (v.headingDeg?.toDouble() ?: v.courseDeg).takeIf { v.kind == org.highbridge.sdr.Ship.Kind.SHIP })) }
     stations.forEach { s -> if (s.lat != null) mark(s.lat, s.lon!!, s.call, listOf(s.text, timeAgo(s.at)).filter { it.isNotBlank() }.joinToString(" · "), dot(StPaulMeshPalette.Aprs.toArgb(), 26)) }
+}
+
+/** Fixed Web Mercator cells keep cluster membership stable when panning. */
+internal fun markerCell(lat: Double, lon: Double, zoom: Int): Pair<Int,Int> {
+    val cells = 8 shl zoom.coerceIn(0, 17)
+    val y = kotlin.math.asinh(kotlin.math.tan(Math.toRadians(lat.coerceIn(-85.05112878,85.05112878))))
+    return (((lon + 180) / 360 * cells).toInt().coerceIn(0,cells-1) to
+        ((1 - y / Math.PI) * 0.5 * cells).toInt().coerceIn(0,cells-1))
+}
+
+private fun groupMarker(mv: MapView, group: List<NodeEntity>, zoom: Int) = Marker(mv).apply {
+    position = GeoPoint(group.map { it.lat!! }.average(), group.map { it.lon!! }.average())
+    title = "${group.size} stations"
+    snippet = group.take(4).joinToString { it.longName }
+    val size = (36 * mv.resources.displayMetrics.density).toInt().coerceAtLeast(32)
+    val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val center = size / 2f
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    paint.color = AColor.WHITE
+    canvas.drawCircle(center,center,center,paint)
+    paint.color = AColor.rgb(24,65,59)
+    canvas.drawCircle(center,center,center * .9f,paint)
+    paint.color = AColor.WHITE
+    paint.textAlign = android.graphics.Paint.Align.CENTER
+    paint.textSize = size * .33f
+    canvas.drawText(if (group.size > 999) "999+" else group.size.toString(), center, center - (paint.ascent()+paint.descent())/2, paint)
+    icon = android.graphics.drawable.BitmapDrawable(mv.resources, bitmap)
+    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+    setOnMarkerClickListener { marker, map ->
+        map.controller.animateTo(marker.position, (zoom + 2).coerceAtMost(17).toDouble(), 350L)
+        true
+    }
 }
 
 private fun nodeMarker(mv: MapView, n: NodeEntity, me: Pair<Double, Double>?, onOpen: () -> Unit) = Marker(mv).apply {

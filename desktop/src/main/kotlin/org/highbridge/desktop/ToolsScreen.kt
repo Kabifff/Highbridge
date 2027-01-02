@@ -85,7 +85,14 @@ fun ToolsScreen(hub: Hub, showMap: () -> Unit = {}) {
                         "GPX tracks" -> NodeTrackTool(hub)
                         "Geofences" -> GeofenceTool(hub)
                         "RF lab" -> RfLab()
-                        "Net control" -> org.highbridge.app.pro.field.NetDesk(java.io.File(hub.store.dir, "net-roster.json"))
+                        "Net control" -> org.highbridge.app.pro.field.NetDesk(java.io.File(hub.store.dir, "net-roster.json")) { net ->
+                            var status by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+                            androidx.compose.material3.OutlinedButton(onClick = {
+                                val out = saveFile("Export reminder", "highbridge-net.ics") ?: return@OutlinedButton
+                                status = runCatching { out.writeText(net.calendar()); "Reminder saved" }.getOrElse { "Could not save reminder" }
+                            }) { androidx.compose.material3.Text("Export reminder") }
+                            if (status.isNotEmpty()) androidx.compose.material3.Text(status)
+                        }
                         "QSO log" -> QsoLogTool(hub)
                         "Diagnostics" -> MeshDiagnosticsTool(hub)
                         else -> PacketMonitorTool(hub)

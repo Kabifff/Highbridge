@@ -9,6 +9,36 @@ import org.junit.Test
 import java.time.Instant
 
 class NetAndSensorTest {
+    @Test fun markerCellsRemainStableAndSplitAtHigherZoom() {
+        fun cell(lat: Double, lon: Double, zoom: Int) = org.highbridge.app.ui.screens.markerCell(lat,lon,zoom)
+        assertEquals(cell(44.946,-93.109,7),cell(44.947,-93.108,7))
+        assertNotEquals(cell(44.946,-93.109,16),cell(44.947,-93.108,16))
+        assertEquals(0, cell(90.0,-180.0,3).second)
+        assertEquals(63, cell(-90.0,180.0,3).second)
+    }
+
+    @Test fun weeklyNetUsesUtcAndEscapesCalendarFields() {
+        val now = Instant.parse("2026-03-02T04:05:06Z")
+        val net = org.highbridge.app.pro.field.FavoriteNet("É".repeat(40) + ", A", "M17", "REF;B",
+            java.time.DayOfWeek.MONDAY, java.time.LocalTime.of(4, 5))
+        assertEquals(Instant.parse("2026-03-09T04:05:00Z"), net.next(now))
+        val data = net.calendar(now)
+        assertTrue(data.contains("DTSTART:20260309T040500Z"))
+        assertTrue(data.contains("RRULE:FREQ=WEEKLY"))
+        assertTrue(data.contains("TRIGGER:-PT10M"))
+        assertTrue(data.contains("REF\\;B"))
+        assertTrue(data.lines().all { it.toByteArray().size <= 75 })
+        assertThrows(IllegalArgumentException::class.java) { net.copy(name = "a\nEND:VEVENT") }
+    }
+
+    @Test fun voiceContactsExportDigitalVoiceSubmodes() {
+        for (mode in listOf("DMR","M17","DSTAR","C4FM","FREEDV")) {
+            val q = org.highbridge.app.pro.field.Qso("K0ABC", 440.0, mode, "", "")
+            assertTrue(org.highbridge.app.pro.field.QsoExport.adif(listOf(q))
+                .contains("<MODE:12>DIGITALVOICE <SUBMODE:${mode.length}>$mode"))
+        }
+    }
+
     @Test fun rosterOrderAndExport() {
         val time = Instant.parse("2026-03-02T04:05:06Z")
         val first = NetRoster.add(emptyList(), " n0abc/p ", true, time)

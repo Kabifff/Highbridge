@@ -21,7 +21,27 @@ object WinPower {
         @JvmField var BatteryFullLifeTime: Int = 0
     }
 
-    private interface Kernel32 : Library { fun GetSystemPowerStatus(status: SystemPowerStatus): Boolean }
+    private interface Kernel32 : Library {
+        fun GetSystemPowerStatus(status: SystemPowerStatus): Boolean
+        fun SetThreadExecutionState(flags: Int): Int
+    }
+
+    /** Acquire and release from the same Compose UI thread. */
+    fun keepDisplayOn(): AutoCloseable? = runCatching {
+        val kernel = k32
+        when {
+            kernel != null -> {
+                val previous = kernel.SetThreadExecutionState(Int.MIN_VALUE or 3)
+                check(previous != 0)
+                AutoCloseable { kernel.SetThreadExecutionState(previous or Int.MIN_VALUE) }
+            }
+            Install.isMacOS -> {
+                val child = ProcessBuilder("/usr/bin/caffeinate", "-di", "-w", ProcessHandle.current().pid().toString()).start()
+                AutoCloseable { child.destroy() }
+            }
+            else -> null
+        }
+    }.getOrNull()
 
     private val k32: Kernel32? by lazy {
         if (!System.getProperty("os.name", "").startsWith("Windows")) null

@@ -353,7 +353,7 @@ class Hub(val store: Store, private val scope: CoroutineScope, private val notif
     fun forget(link: SavedLink) = store.updateSettings { s -> s.copy(recent = s.recent.filter { it.key != link.key }) }
 
     private suspend fun attachMeshtastic(link: MeshtasticLink, closer: AutoCloseable) {
-        attach(MeshtasticRadio(link), AutoCloseable { link.close(); runCatching { closer.close() } })
+        attach(MeshtasticRadio(link).apply { mqttProxy.tlsFactory = { BrokerTrust.factory } }, AutoCloseable { link.close(); runCatching { closer.close() } })
     }
 
     private suspend fun attachMeshCore(stream: StreamLink, isSerial: Boolean) {

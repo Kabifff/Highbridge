@@ -45,6 +45,10 @@ object NetRoster {
     fun write(file: File, rows: List<CheckIn>) {
         val data = JSONArray()
         rows.forEach { data.put(JSONObject().put("call", it.call).put("utc", it.time.toString()).put("traffic", it.traffic)) }
+        writeArray(file, data)
+    }
+
+    internal fun writeArray(file: File, data: JSONArray) {
         val tmp = Files.createTempFile(file.absoluteFile.parentFile.toPath(), "roster-", ".tmp")
         try {
             Files.write(tmp, data.toString().toByteArray())
@@ -59,7 +63,7 @@ object NetRoster {
 }
 
 @Composable
-fun NetDesk(file: File) {
+fun NetDesk(file: File, export: @Composable (FavoriteNet) -> Unit) {
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
@@ -68,6 +72,9 @@ fun NetDesk(file: File) {
     var traffic by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
     var loaded by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<CheckIn?>(null) }
+    var frequency by remember { mutableStateOf("") }
+    var mode by remember { mutableStateOf("FM") }
     var confirm by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     LaunchedEffect(file) {
@@ -120,11 +127,35 @@ fun NetDesk(file: File) {
                     Text("${i + 1}. ${entry.call}")
                     Text(entry.time.toString().take(19).replace('T', ' ') + " UTC", style = MaterialTheme.typography.bodySmall)
                 }
+                TextButton(enabled = ready, onClick = { selected = entry }) { Text("Log QSO") }
                 TextButton(enabled = ready, onClick = {
                     save(rows.toMutableList().apply { set(i, entry.copy(traffic = !entry.traffic)) })
                 }) { Text(if (entry.traffic) "Clear traffic" else "Mark traffic") }
             }
         }
+        Favorites(file.resolveSibling("favorite-nets.json"), export)
+    }
+    selected?.let { entry ->
+        AlertDialog(onDismissRequest = { if (!busy) selected = null },
+            title = { Text("Log contact with ${entry.call}") },
+            text = { Column {
+                Text("Confirm a two-way contact at the check-in time, ${entry.time}. Signal reports will be blank.")
+                OutlinedTextField(frequency, { frequency = it.take(20) }, singleLine = true, label = { Text("Frequency (MHz)") })
+                NetChoice("Mode", mode, QsoExport.modes) { mode = it }
+            } },
+            confirmButton = { TextButton(enabled = !busy && (frequency.replace(',', '.').toDoubleOrNull() ?: 0.0).let { it > 0 && it < 100000 }, onClick = {
+                val q = Qso(entry.call, frequency.replace(',', '.').toDouble(), mode, "", "", entry.time)
+                busy = true
+                scope.launch {
+                    note = runCatching { withContext(Dispatchers.IO) {
+                        val log = LocalQsoLog(file.resolveSibling("qso-log.json"))
+                        if (q in log.load()) "Contact already logged." else { log.append(q); "Contact saved to the logbook." }
+                    } }.getOrElse { "Could not save the contact." }
+                    busy = false
+                    selected = null
+                }
+            }) { Text("Save QSO") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { selected = null }) { Text("Cancel") } })
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text("Start a new net?") },

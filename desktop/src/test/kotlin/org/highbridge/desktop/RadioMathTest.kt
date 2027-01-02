@@ -11,6 +11,29 @@ import org.highbridge.core.protocol.MeshNode
 import org.highbridge.core.protocol.ProtocolType
 
 class RadioMathTest {
+    @Test fun brokerTrustIsIsolatedAndHandlesEmptyStores() {
+        val default = javax.net.ssl.SSLContext.getDefault()
+        assertNull(BrokerTrust.combined(emptyList()))
+        assertTrue(BrokerTrust.factory.supportedCipherSuites.isNotEmpty())
+        assertSame(default, javax.net.ssl.SSLContext.getDefault())
+    }
+
+    @Test fun favoriteNetsRoundTripWithoutChangingRoster() {
+        val dir = Files.createTempDirectory("net-test").toFile()
+        try {
+            val file = dir.resolve("favorite-nets.json")
+            val net = FavoriteNet("Local", "DMR", "TG9", java.time.DayOfWeek.FRIDAY, java.time.LocalTime.NOON)
+            assertTrue(FavoriteNet.read(file).isEmpty())
+            FavoriteNet.write(file, listOf(net))
+            assertEquals(listOf(net), FavoriteNet.read(file))
+            FavoriteNet.write(file, emptyList())
+            assertTrue(FavoriteNet.read(file).isEmpty())
+            file.writeText("corrupt")
+            assertFails { FavoriteNet.read(file) }
+            assertEquals("corrupt", file.readText())
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun powerAndAntenna() {
         assertEquals(30.0,RadioMath.wattsToDbm(1.0),1e-9)
         assertEquals(5.0,RadioMath.dbmToWatts(RadioMath.wattsToDbm(5.0)),1e-9)

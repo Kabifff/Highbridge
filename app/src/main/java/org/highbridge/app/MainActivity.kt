@@ -354,7 +354,9 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         composable("hamref") { org.highbridge.app.ui.screens.HamReferenceTools() }
                         composable("netcontrol") {
                             org.highbridge.app.ui.screens.FieldPage("Net control") {
-                                org.highbridge.app.pro.field.NetDesk(java.io.File(HighbridgeApp.instance.filesDir, "net-roster.json"))
+                                org.highbridge.app.pro.field.NetDesk(java.io.File(HighbridgeApp.instance.filesDir, "net-roster.json")) { net ->
+                                    org.highbridge.app.ui.screens.ExportButton("Export reminder", "highbridge-net.ics", "text/calendar", true) { net.calendar() }
+                                }
                             }
                         }
                         composable("qsolog") { org.highbridge.app.ui.screens.QsoLogTool() }

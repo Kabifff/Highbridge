@@ -69,7 +69,7 @@ object RadioMath {
 
 data class Qso(val call: String, val mhz: Double, val mode: String, val sent: String, val received: String, val time: Instant = Instant.now())
 object QsoExport {
-    val modes = listOf("FM", "SSB", "CW", "AM", "FT8", "FT4", "RTTY", "PSK31")
+    val modes = listOf("FM", "SSB", "CW", "AM", "FT8", "FT4", "RTTY", "PSK31", "DMR", "M17", "C4FM", "DSTAR", "FREEDV")
     fun validate(q: Qso) {
         require(q.call.matches(Regex("[A-Z0-9/]{3,20}")) && q.call.any(Char::isDigit) && q.call.any(Char::isLetter)) { "Enter a call sign." }
         require(q.mhz.isFinite() && q.mhz > 0 && q.mhz < 100_000) { "Enter a frequency in MHz." }
@@ -85,6 +85,7 @@ object QsoExport {
             field("CALL",q.call)
             field("FREQ",java.math.BigDecimal.valueOf(q.mhz).stripTrailingZeros().toPlainString())
             if(q.mode in listOf("FT8","FT4")) { field("MODE","MFSK"); field("SUBMODE",q.mode) }
+            else if(q.mode in listOf("DMR","M17","C4FM","DSTAR","FREEDV")) { field("MODE","DIGITALVOICE"); field("SUBMODE",q.mode) }
             else if(q.mode=="PSK31") { field("MODE","PSK"); field("SUBMODE","PSK31") }
             else field("MODE",q.mode)
             field("QSO_DATE", DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC).format(q.time))
