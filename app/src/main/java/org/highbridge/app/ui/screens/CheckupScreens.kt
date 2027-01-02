@@ -165,11 +165,22 @@ private fun rememberPlan(host: CheckHost, start: Pair<Double, Double>? = null): 
     }, start = start)
 }
 
-/** [at] is "latitude,longitude" when another screen picked the place. */
+/** Accept one point or a pair of points from a map. */
+internal fun siteCoordinates(at: String?): List<Pair<Double, Double>> {
+    val fields = at?.split(',') ?: return emptyList()
+    if (fields.size != 2 && fields.size != 4) return emptyList()
+    return fields.chunked(2).map {
+        val lat = it[0].toDoubleOrNull() ?: return emptyList()
+        val lon = it[1].toDoubleOrNull() ?: return emptyList()
+        if (lat !in -85.0..85.0 || lon !in -180.0..180.0) return emptyList()
+        lat to lon
+    }
+}
+
 @Composable
 fun SitePlanScreen(at: String?) {
-    val start = remember(at) { at?.split(',')?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] } }
-    CheckPage("Site planner", "Score a place, find a better one, or a spot for a relay") { SitePlannerTool(rememberPlan(rememberHost(), start)) }
+    val points = remember(at) { siteCoordinates(at) }
+    CheckPage("Site planner", "Score a place, find a better one, or a spot for a relay") { SitePlannerTool(rememberPlan(rememberHost(), points.firstOrNull()), points.getOrNull(1)) }
 }
 
 @Composable

@@ -15,6 +15,50 @@ object UpdateChecker {
     data class Release(val project: String, val id: Long, val tag: String, val name: String, val prerelease: Boolean, val publishedAt: String,
                        val notes: String, val assets: List<Asset>)
 
+    private const val NIGHTLY = "https://nightly.meshtastic.org/"
+
+    /** The nightly index links to a mixture of board firmware, erase images and helper binaries.
+     * Never resolve arbitrary URLs from the page. Only offer named, versioned board packages. */
+    internal fun nightlyIndex(html: String): Release {
+        val links = Regex("""href="(?:\.\./|\./|/)?(firmware-[A-Za-z0-9_.-]{1,100}-([0-9]+\.[0-9]+\.[0-9]+\.[a-fA-F0-9]{7,40})(?:\.factory\.bin|\.bin|\.uf2|-ota\.zip))""" + "\"")
+        val files = links.findAll(html).map { it.groupValues[1] to it.groupValues[2] }.distinct().toList()
+        val build = files.map { it.second }.distinct().singleOrNull()
+            ?: error("No consistent nightly build found. Check the Meshtastic nightly page.")
+        return Release("Meshtastic", -1L, build, "Nightly", true, "", "",
+            files.map { Asset(it.first, NIGHTLY + it.first, 0) })
+    }
+
+    suspend fun nightly(): List<Release> = withContext(Dispatchers.IO) {
+        withReleaseConnection(NIGHTLY, userAgent, "text/html") { c ->
+            check(c.responseCode == 200) { "Nightly server answered HTTP ${c.responseCode}" }
+            val html = c.inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(8192)
+                buildString {
+                    while (true) {
+                        val n = reader.read(buffer)
+                        if (n < 0) break
+                        check(length + n <= 2_000_000) { "Unexpected nightly index size" }
+                        append(buffer, 0, n)
+                    }
+                }
+            }
+            listOf(nightlyIndex(html))
+        }
+    }
+
+    fun buildStatus(info: String, release: Release): String? {
+        if (release.project != "Meshtastic" || !info.startsWith("Meshtastic ")) return null
+        val version = info.substringAfter(' ').substringBefore(' ').removePrefix("v")
+        val tag = release.tag.removePrefix("v")
+        if (version.isBlank() || tag.isBlank()) return null
+        return when {
+            version == tag -> "Installed build matches $tag"
+            isNewer(tag, version) -> "Update available · $tag"
+            isNewer(version, tag) -> "Installed version is newer than $tag"
+            else -> "Different build available · $tag"
+        }
+    }
+
     val PROJECTS = mapOf(
         "Meshtastic" to "meshtastic/firmware",
         "MeshCore" to "meshcore-dev/MeshCore",

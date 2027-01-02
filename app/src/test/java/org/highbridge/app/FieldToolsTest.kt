@@ -29,6 +29,25 @@ class FieldToolsTest {
         compose.waitForIdle()
     }
 
+    @Test fun tvMenuOpensRadioTools() {
+        var destination = ""
+        show { TvHome { destination = it } }
+        compose.onNodeWithText("Net control").performScrollTo().performClick()
+        Assert.assertEquals("netcontrol", destination)
+    }
+
+    @Test fun indexLegendSavesItsPreference() {
+        val values = mutableMapOf<String, String>()
+        show {
+            androidx.compose.foundation.layout.Column {
+                org.highbridge.app.ui.GasScale(org.highbridge.core.protocol.SensorReading("VOC index", 200.0), values::get) { k, v -> values[k] = v }
+            }
+        }
+        compose.onNodeWithText("Show index bands").performClick()
+        compose.onNodeWithText("101–250").assertExists()
+        Assert.assertEquals("open", values["voc-scale"])
+    }
+
     @Test fun checkInAndClearTraffic() {
         val file = File(HighbridgeApp.instance.cacheDir, "test-roster.json")
         file.delete()

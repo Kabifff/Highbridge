@@ -191,7 +191,12 @@ fun NodeDetailsScreen(hub: WebHub, key: String, onBack: () -> Unit, openChat: (S
             }
             if (sensors.isNotEmpty()) {
                 Text("Sensor readings", fontWeight = FontWeight.SemiBold)
-                sensors.forEach { r -> SelectionContainer { Text(Readings.line(r)) } }
+                sensors.forEach { r ->
+                    SelectionContainer { Text(Readings.line(r)) }
+                    org.highbridge.app.ui.GasScale(r, org.highbridge.web.Browser.Storage::get) { k, v ->
+                        org.highbridge.web.Browser.Storage.set(k, v)
+                    }
+                }
             }
             Spark("Battery %", readings.mapNotNull { r -> r.batteryPct?.takeIf { it in 0..100 }?.toFloat() }, Color(0xFF2E7D32))
             Spark("Temperature °C", readings.mapNotNull { it.temperatureC }, Color(0xFFD84315))

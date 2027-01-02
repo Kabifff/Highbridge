@@ -390,6 +390,15 @@ fun ConnectScreen() {
                     Column(Modifier.weight(1f)) {
                         Text(dev ?: r.protocol.name, fontWeight = FontWeight.Bold); Text(if (st is ConnectionState.Connected) tr("Connected") else st.toString(), fontSize = 12.sp)
                         RadioBatteries(only = r.protocol)
+                        if (r.protocol == ProtocolType.MESHTASTIC) {
+                            val region by app.prefs.region.collectAsState()
+                            TextButton(onClick = { nav.navigate("radio") { launchSingleTop = true } }) {
+                                Text(if (region == MeshtasticRegion.UNSET) tr("Set region") else tr("Radio & region") + " · " + region.label)
+                            }
+                            TextButton(onClick = { nav.navigate("updates") { launchSingleTop = true } }) {
+                                Text(tr("Firmware updates"))
+                            }
+                        }
                     }
                     TextButton(onClick = { scope.launch { app.radios.disconnect(r.protocol) } }) { Text(tr("Disconnect")) }
                 }

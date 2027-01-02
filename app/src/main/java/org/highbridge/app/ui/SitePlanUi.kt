@@ -159,57 +159,66 @@ private fun radioOf(host: CheckHost, clutter: LinkModel.Clutter, theirs: Double)
 }
 
 @Composable
-private fun PlacePick(h: PlanHost, text: String, label: String, onText: (String) -> Unit) {
+private fun PlacePick(h: PlanHost, text: String, label: String, source: (String?) -> Unit = {}, onText: (String) -> Unit) {
     val known = rememberKnown(h.check.mc, h.check)
-    OutlinedTextField(text, { onText(it.take(60)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) }, placeholder = { Text("44.94000, -93.10000") })
+    OutlinedTextField(text, { source(null); onText(it.take(60)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) }, placeholder = { Text("44.94000, -93.10000") })
     Line {
-        h.check.here?.let { (a, b) -> OutlinedButton(onClick = { onText(coords(a, b)) }) { Text(tr("Where I am")) } }
-        RepeaterPicker(h.check, known.filter { it.lat != null }, null, tr("At a repeater")) { onText(coords(it.lat!!, it.lon!!)) }
+        h.check.here?.let { (a, b) -> OutlinedButton(onClick = { source(null); onText(coords(a, b)) }) { Text(tr("Where I am")) } }
+        RepeaterPicker(h.check, known.filter { it.lat != null }, null, tr("At a repeater")) { source(it.keyHex); onText(coords(it.lat!!, it.lon!!)) }
     }
 }
 
 // ------------------------------------------------------------------ site planner
 
 @Composable
-fun SitePlannerTool(h: PlanHost) {
+fun SitePlannerTool(h: PlanHost, end: Pair<Double, Double>? = null) {
     val host = h.check; val metric = host.metric; val scope = rememberCoroutineScope()
     val known = rememberKnown(host.mc, host)
     var place by remember(h.start) { mutableStateOf((h.start ?: host.here)?.let { coords(it.first, it.second) }.orEmpty()) }
-    var other by remember { mutableStateOf("") }
+    var other by remember(end) { mutableStateOf(end?.let { coords(it.first, it.second) }.orEmpty()) }
     var mast by remember { mutableFloatStateOf(6f) }; var theirs by remember { mutableFloatStateOf(8f) }
     var clutter by remember { mutableStateOf(LinkModel.Clutter.MIXED) }
-    var mode by remember { mutableIntStateOf(0) }
+    var mode by remember(end) { mutableIntStateOf(if (end == null) 0 else 2) }
     var plan by remember { mutableStateOf<SitePlanner.Plan?>(null) }; var second by remember { mutableStateOf<SitePlanner.Plan?>(null) }; var taller by remember { mutableStateOf<SitePlanner.Plan?>(null) }
+    var direct by remember { mutableStateOf<LinkModel.Link?>(null) }
     var relay by remember { mutableStateOf<SitePlanner.Relay?>(null) }
     var ground by remember { mutableStateOf<Ground?>(null) }
     var busy by remember { mutableStateOf(false) }; var note by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var saved by remember { mutableStateOf(SitePlanner.decode(host.load("plans"))) }
+    var selectedKey by remember(h.start) { mutableStateOf<String?>(null) }
+    var scoredKey by remember { mutableStateOf<String?>(null) }
     val placed = known.count { it.lat != null }
     val radio = radioOf(host, clutter, theirs.toDouble())
-    fun clear() { plan = null; second = null; taller = null; relay = null; note = null }
+    fun clear() { direct = null; plan = null; second = null; taller = null; relay = null; note = null }
     fun work(block: suspend () -> Unit) { if (busy) return; busy = true; note = null; scope.launch { try { withContext(Dispatchers.Default) { block() } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { note = (e.message ?: "Didn't work") to false } finally { busy = false } } }
     fun score() = work {
+        val origin = selectedKey
         val a = parseCoords(place) ?: error("Enter a place as latitude, longitude")
         val g = h.terrain.around(a.first, a.second, SitePlanner.RANGE_M).getOrThrow(); ground = g
         val p = SitePlanner.plan(g, SitePlanner.Site(a.first, a.second, mast.toDouble()), known, radio)
-        plan = p; taller = SitePlanner.taller(g, p, 5.0, known, radio); second = null; relay = null
+        scoredKey = origin; plan = p; taller = SitePlanner.taller(g, p, 5.0, known, radio); second = null; relay = null
         if (mode == 1) parseCoords(other)?.let { b -> val g2 = h.terrain.around(b.first, b.second, SitePlanner.RANGE_M).getOrThrow(); second = SitePlanner.plan(g2, SitePlanner.Site(b.first, b.second, mast.toDouble()), known, radio) } ?: run { if (mode == 1) error("Enter the second place as latitude, longitude") }
     }
     fun findRelay() = work {
         val a = parseCoords(place) ?: error("Enter a place as latitude, longitude"); val b = parseCoords(other) ?: error("Enter the second place as latitude, longitude")
+        direct = null
+        relay = null
+        check(kotlin.math.abs(a.second - b.second) <= 180) { "This terrain source cannot cross the date line." }
+        check(Geo.distanceM(a.first, a.second, b.first, b.second) >= 1.0) { "Choose two separate places." }
         check(Geo.distanceM(a.first, a.second, b.first, b.second) < 100_000) { "Those places are more than 100 km apart" }
         val pad = 0.1; val g = h.terrain.box(minOf(a.first, b.first) - pad, minOf(a.second, b.second) - pad, maxOf(a.first, b.first) + pad, maxOf(a.second, b.second) + pad).getOrThrow()
+        direct = LinkModel.link(g, a.first, a.second, theirs.toDouble(), b.first, b.second, theirs.toDouble(), radio)
         relay = SitePlanner.relay(g, SitePlanner.Site(a.first, a.second, theirs.toDouble()), SitePlanner.Site(b.first, b.second, theirs.toDouble()), mast.toDouble(), radio) ?: error("Those places are too close to need one")
     }
 
     host.section(tr("Site planner"), tr("Scores a place for a repeater or a home station, from the ground between it and the repeaters around it.")) {
         Line(gapDp = 6) { listOf("Score a place", "Compare two", "Link two places").forEachIndexed { i, t -> FilterChip(mode == i, { mode = i; clear() }, { Text(tr(t)) }) } }
-        PlacePick(h, place, if (mode == 0) tr("Place (latitude, longitude)") else tr("First place")) { place = it; clear() }
+        PlacePick(h, place, if (mode == 0) tr("Place (latitude, longitude)") else tr("First place"), source = { selectedKey = it }) { place = it; clear() }
         if (mode > 0) PlacePick(h, other, tr("Second place")) { other = it; clear() }
         Text(tr("Antenna above the ground") + ": " + height(mast.toDouble(), metric), fontSize = 13.sp); Slider(mast, { mast = it }, valueRange = 1f..40f)
         Text(tr("Their antennas, roughly") + ": " + height(theirs.toDouble(), metric), fontSize = 13.sp); Slider(theirs, { theirs = it }, valueRange = 2f..40f)
         Line(gapDp = 6) { LinkModel.Clutter.entries.forEach { c -> FilterChip(clutter == c, { clutter = c }, { Text(tr(c.label)) }) } }
-        Button(onClick = { if (mode == 2) findRelay() else score() }, enabled = !busy) { Text(if (busy) tr("Working…") else if (mode == 2) tr("Find a spot for a relay") else tr("Score it")) }
+        Button(onClick = { if (mode == 2) findRelay() else score() }, enabled = !busy) { Text(if (busy) tr("Working…") else if (mode == 2) "Check path and find a relay" else tr("Score it")) }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         note?.let { (t, ok) -> Text(tr(t), color = if (ok) Strong else MaterialTheme.colorScheme.error, fontSize = 13.sp) }
         if (mode != 2 && placed < 3) Note(tr("Only %d repeaters with a known place. Scores count only those; a mesh analyzer (under Mesh health) adds more.").format(placed))
@@ -233,10 +242,11 @@ fun SitePlannerTool(h: PlanHost) {
                 listOf(1000.0, 3000.0).forEach { r -> OutlinedButton(enabled = !busy, onClick = { work {
                     val b = SitePlanner.better(ground!!, p, r, known, radio)
                     if (b == null) note = "No better spot found that close." to true
-                    else { place = coords(b.site.lat, b.site.lon); plan = b; taller = SitePlanner.taller(ground!!, b, 5.0, known, radio); note = "Moved to a better spot nearby. Check that you can use that land." to true }
+                    else { selectedKey = null; scoredKey = null; place = coords(b.site.lat, b.site.lon); plan = b; taller = SitePlanner.taller(ground!!, b, 5.0, known, radio); note = "Moved to a better spot nearby. Check that you can use that land." to true }
                 } }) { Text(tr("Better spot within %s").format(Geo.formatDistance(r, metric))) } }
                 OutlinedButton(onClick = {
-                    val name = "Site ${saved.size + 1}"; saved = listOf(SitePlanner.Saved(name, p.site.lat, p.site.lon, p.site.heightM, p.score, System.currentTimeMillis())) + saved
+                    val name = known.firstOrNull { it.keyHex == scoredKey }?.name ?: "Site ${saved.size + 1}"
+                    saved = listOf(SitePlanner.Saved(name, p.site.lat, p.site.lon, p.site.heightM, p.score, System.currentTimeMillis(), scoredKey)) + saved.take(49)
                     host.save("plans", SitePlanner.encode(saved)); host.notify(tr("Plan saved"), true)
                 }) { Text(tr("Save plan")) }
                 OutlinedButton(onClick = { h.savePdf("Highbridge site plan.pdf", planPdf(p, radio, metric)) }) { Text(tr("Save as PDF")) }
@@ -244,16 +254,25 @@ fun SitePlannerTool(h: PlanHost) {
         }
         LinkList(host, p, ground, radio)
     }
+    direct?.let { link ->
+        host.section("Direct line of sight", null) {
+            LinkLine("End to end", link, metric)
+            GroundChart(link.profile)
+            Text(tr("Expected signal %.0f dB · hills cost %.0f dB").format(link.snr, link.hillLossDb), fontSize = 12.sp)
+        }
+    }
     relay?.let { r ->
         host.section(tr("Best spot for a relay"), coords(r.site.lat, r.site.lon)) {
             listOf(tr("First place") to r.first, tr("Second place") to r.second).forEach { (n, l) -> LinkLine(n, l, metric) }
             if (r.chance < 0.5) Text(tr("Even the best spot is doubtful. Try a taller mast, or two relays."), color = Maybe, fontSize = 13.sp)
-            OutlinedButton(onClick = { place = coords(r.site.lat, r.site.lon); mode = 0; clear(); score() }) { Text(tr("Score this spot")) }
+            OutlinedButton(onClick = { selectedKey = null; place = coords(r.site.lat, r.site.lon); mode = 0; clear(); score() }) { Text(tr("Score this spot")) }
         }
     }
     if (saved.isNotEmpty()) host.section(tr("Saved plans"), null) {
         saved.forEach { s -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f).clickable { place = coords(s.lat, s.lon); mast = s.heightM.toFloat().coerceIn(1f, 40f); mode = 0; clear() }) { Text("${s.name} · ${s.score}"); Note(coords(s.lat, s.lon) + " · " + height(s.heightM, metric)) }
+            Column(Modifier.weight(1f).clickable { selectedKey = s.sourceKey; place = coords(s.lat, s.lon); mast = s.heightM.toFloat().coerceIn(1f, 40f); mode = 0; clear() }) { Text("${s.name} · ${s.score}")
+                s.sourceKey?.let { key -> Note((known.firstOrNull { it.keyHex == key }?.name ?: tr("Repeater")) + " · " + key) }
+                Note(coords(s.lat, s.lon) + " · " + height(s.heightM, metric)) }
             TextButton(onClick = { saved = saved - s; host.save("plans", SitePlanner.encode(saved)) }) { Text(tr("Delete")) }
         } }
     }

@@ -67,6 +67,7 @@ fun FirmwareScreen(hub: Hub) {
     var project by remember { mutableStateOf("Meshtastic") }
     var sources by remember { mutableStateOf(UpdateChecker.customSources) }
     var stale by remember { mutableStateOf(false) }
+    var nightly by remember(project) { mutableStateOf(false) }
     var includePre by remember { mutableStateOf(false) }
     var releases by remember { mutableStateOf<List<UpdateChecker.Release>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -102,9 +103,9 @@ fun FirmwareScreen(hub: Hub) {
 
     val cable = remember { DesktopCable(hub) { port } }
 
-    LaunchedEffect(project, includePre) {
+    LaunchedEffect(project, includePre, nightly) {
         checkError = null; releases = emptyList(); openRelease = null; files = null; loading = true
-        runCatching { UpdateChecker.releases(project, includePre) }.onSuccess { releases = it; stale = UpdateChecker.fromCache }.onFailure { checkError = it.message ?: "No connection" }
+        runCatching { if (nightly) UpdateChecker.nightly() else UpdateChecker.releases(project, includePre) }.onSuccess { releases = it; stale = !nightly && UpdateChecker.fromCache }.onFailure { checkError = it.message ?: "No connection" }
         loading = false
     }
 
@@ -161,7 +162,7 @@ fun FirmwareScreen(hub: Hub) {
                     Picker("Project", (PROJECTS + sources).map { it to it }, project) { project = it }
                     org.highbridge.app.ui.FirmwareSources({ hub.saveCheckup("fw-sources", it) }) { sources = UpdateChecker.customSources; if ('/' in project && project !in sources) project = "MeshCore" }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Switch(includePre, { includePre = it }); Spacer(Modifier.width(6.dp)); Text("Include alpha and beta builds")
+                        Switch(includePre, { includePre = it }, enabled = !nightly); Spacer(Modifier.width(6.dp)); Text("Include alpha and beta builds")
                     }
                     Spacer(Modifier.weight(1f))
                     OutlinedButton(onClick = {
@@ -169,7 +170,20 @@ fun FirmwareScreen(hub: Hub) {
                         if (d.file != null) useFile(File(d.directory, d.file))
                     }) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(6.dp)); Text("Use a file on this computer") }
                 }
-                installed?.let { Text("Your radio: $it", style = MaterialTheme.typography.bodySmall) }
+                if (project == "Meshtastic") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(nightly, { nightly = it }, enabled = busy == null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Nightly firmware")
+                    }
+                    if (nightly) Text("Untested development build. No published checksum. Back up settings first.", color = MaterialTheme.colorScheme.error)
+                }
+                installed?.let { info ->
+                    Text("Your radio · $info", style = MaterialTheme.typography.bodySmall)
+                    if (!loading && !stale && busy == null) (releases.firstOrNull { it.id == openRelease } ?: releases.firstOrNull())?.let { release ->
+                        UpdateChecker.buildStatus(info, release)?.let { Text(it) }
+                    }
+                }
                 OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Your board (narrows the file lists)") }, placeholder = { Text("e.g. heltec-v3, heltec_v4, rak4631, t-echo, t114") })
                 RawText(FirmwareGuide.about(project), style = MaterialTheme.typography.bodySmall)
@@ -199,7 +213,7 @@ fun FirmwareScreen(hub: Hub) {
                                 openRelease = r.id; files = null
                                 val proj = project
                                 scope.launch {
-                                    runCatching { UpdateChecker.allAssets(proj, r.id) }
+                                    runCatching { if (r.id == -1L) r.assets else UpdateChecker.allAssets(proj, r.id) }
                                         .onSuccess { all -> if (openRelease == r.id) files = all.filter { FirmwareGuide.installable(proj, it.name) } }
                                         .onFailure { e -> if (openRelease == r.id) { files = emptyList(); say("Error: ${e.message}") } }
                                 }
@@ -237,7 +251,7 @@ fun FirmwareScreen(hub: Hub) {
                                             RawText(a.name, fontSize = 13.sp)
                                             FileHelp(FirmwareGuide.describe(project, a.name), FirmwareGuide.isBestMatch(project, a.name, installed))
                                         }
-                                        Text("%.1f MB".format(a.sizeBytes / 1_048_576.0), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(if (a.sizeBytes > 0) "%.1f MB".format(a.sizeBytes / 1_048_576.0) else "Nightly · untested", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 if (shown.size > 60) Text("Type more of your board's name to narrow the list.", style = MaterialTheme.typography.bodySmall)

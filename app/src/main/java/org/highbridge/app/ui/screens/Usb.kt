@@ -245,6 +245,7 @@ fun UpdatesScreen() {
     var project by remember { mutableStateOf("Meshtastic") }
     var sources by remember { mutableStateOf(UpdateChecker.projects()) }
     var stale by remember { mutableStateOf(false) }
+    var nightly by remember(project) { mutableStateOf(false) }
     var includePre by remember { mutableStateOf(false) }
     var releases by remember { mutableStateOf<List<UpdateChecker.Release>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -261,9 +262,9 @@ fun UpdatesScreen() {
     val ownInfo = own?.deviceInfo?.collectAsState()?.value
     val installed = (own ?: radios[ProtocolType.MESHTASTIC] ?: radios[ProtocolType.MESHCORE])?.deviceInfo?.collectAsState()?.value
     var filter by remember(project, installed) { mutableStateOf(UpdateChecker.boardHint(installed)) }
-    LaunchedEffect(project, includePre) {
+    LaunchedEffect(project, includePre, nightly) {
         error = null; releases = emptyList(); openRelease = null; files = null; loading = true
-        runCatching { UpdateChecker.releases(project, includePre) }.onSuccess { releases = it; stale = UpdateChecker.fromCache }.onFailure { error = it.message ?: "No connection" }
+        runCatching { if (nightly) UpdateChecker.nightly() else UpdateChecker.releases(project, includePre) }.onSuccess { releases = it; stale = !nightly && UpdateChecker.fromCache }.onFailure { error = it.message ?: "No connection" }
         loading = false
     }
     // Bring the install card into view as soon as a download finishes.
@@ -282,6 +283,14 @@ fun UpdatesScreen() {
     LazyColumn(Modifier.fillMaxSize(), state = listState) {
         item { HbHeader(tr("Firmware updates"), tr("From each project's GitHub releases"), onBack = { nav.popBackStack() }) }
         item {
+            installed?.let { info ->
+                HbCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text("Your radio · $info", fontWeight = FontWeight.Bold)
+                    if (!loading && !stale && ready == null) (releases.firstOrNull { it.id == openRelease } ?: releases.firstOrNull())?.let { release ->
+                            UpdateChecker.buildStatus(info, release)?.let { Text(it) }
+                        }
+                }
+            }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { sources.forEach { p -> FilterChip(project == p, { project = p }, { Text(p) }) }
                 org.highbridge.app.ui.FirmwareSources({ app.prefs.setCheckup("fw-sources", it) }) { sources = UpdateChecker.projects(); if (project !in sources) project = "MeshCore" } }
             HbCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -293,9 +302,16 @@ fun UpdatesScreen() {
                 if (tipsOpen) FirmwareGuide.tips(project).forEach { Text("• $it", fontSize = 13.sp) }
             }
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Include alpha / pre-releases"), Modifier.weight(1f)); Switch(includePre, { includePre = it })
+                Text(tr("Include alpha / pre-releases"), Modifier.weight(1f)); Switch(includePre, { includePre = it }, enabled = !nightly)
             }
-            installed?.let { Text("Your radio: $it", Modifier.padding(16.dp, 4.dp)) }
+            if (project == "Meshtastic") {
+                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Nightly firmware", Modifier.weight(1f))
+                    Switch(nightly, { nightly = it }, enabled = downloading == null)
+                }
+                if (nightly) Text("Untested development build. No published checksum. Back up your settings before installation.",
+                    Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
+            }
             OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
                 label = { Text(tr("Board (filters the file list)")) }, placeholder = { Text(tr("e.g. heltec-v3, rak4631, t-echo")) })
             UpdateChecker.replaceWarning(project, installed)?.let { Text(tr(it), Modifier.padding(16.dp, 4.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.tertiary) }
@@ -320,7 +336,7 @@ fun UpdatesScreen() {
                             openRelease = r.id; files = null
                             val proj = project
                             scope.launch {
-                                runCatching { UpdateChecker.allAssets(proj, r.id) }
+                                runCatching { if (r.id == -1L) r.assets else UpdateChecker.allAssets(proj, r.id) }
                                     .onSuccess { all -> if (openRelease == r.id) files = all.filter { FirmwareGuide.installable(proj, it.name) } }
                                     .onFailure { e -> if (openRelease == r.id) { files = emptyList(); ctx.toast(e.message, long = true) } }
                             }
@@ -353,7 +369,7 @@ fun UpdatesScreen() {
                                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                         Text(a.name, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                         FirmwareFileHelp(FirmwareGuide.describe(project, a.name), FirmwareGuide.isBestMatch(project, a.name, installed),
-                                            "%.1f MB".format(a.sizeBytes / 1_048_576.0))
+                                            if (a.sizeBytes > 0) "%.1f MB".format(a.sizeBytes / 1_048_576.0) else "Nightly · untested")
                                         if (downloading == a.url) LinearProgressIndicator(progress = { dl }, Modifier.fillMaxWidth().padding(top = 4.dp))
                                     }
                                 }

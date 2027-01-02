@@ -22,6 +22,9 @@ class NetAndSensorTest {
         val net = org.highbridge.app.pro.field.FavoriteNet("É".repeat(40) + ", A", "M17", "REF;B",
             java.time.DayOfWeek.MONDAY, java.time.LocalTime.of(4, 5))
         assertEquals(Instant.parse("2026-03-09T04:05:00Z"), net.next(now))
+        assertEquals(Instant.parse("2026-03-02T04:05:00Z"), net.windowStart(now))
+        assertEquals(net.next(now), net.windowStart(Instant.parse("2026-03-02T05:05:00Z")))
+        assertEquals("https://qso1.net/nets/m17", net.directory())
         val data = net.calendar(now)
         assertTrue(data.contains("DTSTART:20260309T040500Z"))
         assertTrue(data.contains("RRULE:FREQ=WEEKLY"))

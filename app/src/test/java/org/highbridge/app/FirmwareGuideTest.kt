@@ -19,6 +19,22 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class FirmwareGuideTest {
+    @Test fun nightlyOnlyOffersBoardFilesFromOneBuild() {
+        val checker = org.highbridge.app.flasher.UpdateChecker
+        val html = """
+            <a href="../firmware-heltec-v3-2.8.4.be967fb.bin">
+            <a href="../firmware-t-echo-2.8.4.be967fb.uf2">
+            <a href="../erase.uf2">
+            <a href="https://example.org/firmware-test-2.8.4.be967fb.bin">
+        """.trimIndent()
+        val r = checker.nightlyIndex(html)
+        assertEquals(2, r.assets.size)
+        assertTrue(r.assets.all { it.url == "https://nightly.meshtastic.org/" + it.name })
+        assertTrue(checker.buildStatus("Meshtastic 2.8.4.abc1234 · T_ECHO", r)!!.contains("Different build"))
+        assertNull(checker.buildStatus("MeshCore 1.0", r))
+        assertTrue(runCatching { checker.nightlyIndex(html + html.replace("be967fb", "abcdef0")) }.isFailure)
+    }
+
     @After fun reset() { I18n.override = null; I18n.refreshSystem(Locale.ENGLISH) }
 
     private fun zipWith(vararg names: String): File {

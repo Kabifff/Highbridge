@@ -114,6 +114,7 @@ fun MapScreen() {
     val routes by app.db.dao().routes().collectAsState(emptyList())
     val waypoints by remember { app.db.dao().waypoints(System.currentTimeMillis()) }.collectAsState(emptyList())
     val myCoverage by app.db.dao().wardriveAllProtocols().collectAsState(emptyList())
+    var firstSite by remember { mutableStateOf<GeoPoint?>(null) }
     var dropAt by remember { mutableStateOf<GeoPoint?>(null) }
     var openWaypoint by remember { mutableStateOf<org.highbridge.app.data.WaypointEntity?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -230,6 +231,7 @@ fun MapScreen() {
             }
             if (predicted != null) item { FilterChip(true, { org.highbridge.app.pro.LinkBudget.shownOnMap.value = null }, { Text(tr("Prediction ✕")) }) }
             if (healthOn) item { FilterChip(true, { app.meshHealth.onMap.value = false }, { Text(tr("Mesh health") + " ✕") }) }
+            if (firstSite != null) item { FilterChip(true, { firstSite = null }, { Text("Long-press second site · Cancel ✕") }) }
             item { FilterChip(stationList, { stationList = true }, { Text("Station list") }) }
             if (pinned != null) item { FilterChip(true, { org.highbridge.app.ui.MapFocus.point.value = null }, { Text(tr("Place from a message") + " ✕") }) }
         }
@@ -299,6 +301,14 @@ fun MapScreen() {
                     if (group.size == 1) mv.overlays += nodeMarker(mv, n, me) { nav.navigate("node/${Uri.encode(n.key)}") }
                     else mv.overlays += groupMarker(mv, group, bucketZoom)
                 }
+                firstSite?.let { site ->
+                    mv.overlays += Marker(mv).apply {
+                        position = site
+                        title = "First site"
+                        icon = dot(StPaulMeshPalette.Gold.toArgb(), 38, square = true)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    }
+                }
                 if (showSdr) drawSdr(mv, planes, ships, offAir)
                 mv.invalidate()
             })
@@ -324,7 +334,21 @@ fun MapScreen() {
                 Modifier.align(Alignment.BottomEnd).padding(6.dp), style = MaterialTheme.typography.labelSmall)
         }
     }
-    dropAt?.let { p -> DropWaypointDialog(p.latitude, p.longitude) { dropAt = null } }
+    dropAt?.let { p ->
+        val first = firstSite
+        DropWaypointDialog(p.latitude, p.longitude,
+            linkLabel = if (first == null) "Start line of sight here" else "Check line of sight to here",
+            onLink = {
+                if (first == null) {
+                    firstSite = p
+                    android.widget.Toast.makeText(ctx, "Long-press the second site on the map", android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    val pair = "%.5f,%.5f,%.5f,%.5f".format(java.util.Locale.US, first.latitude, first.longitude, p.latitude, p.longitude)
+                    firstSite = null
+                    nav.navigate("siteplan?at=" + Uri.encode(pair))
+                }
+            }) { dropAt = null }
+    }
     openWaypoint?.let { w ->
         org.highbridge.app.ui.HbAlertDialog(onDismissRequest = { openWaypoint = null },
             title = { Text(w.name.ifBlank { "Waypoint" }) },
@@ -343,7 +367,7 @@ fun MapScreen() {
 
 /** Long-press on the map: name a pin and share it with your Meshtastic channel. */
 @Composable
-internal fun DropWaypointDialog(lat: Double, lon: Double, onDone: () -> Unit) {
+internal fun DropWaypointDialog(lat: Double, lon: Double, linkLabel: String? = null, onLink: () -> Unit = {}, onDone: () -> Unit) {
     val app = HighbridgeApp.instance
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -361,6 +385,7 @@ internal fun DropWaypointDialog(lat: Double, lon: Double, onDone: () -> Unit) {
                 listOf(1 to "1 h", 24 to "1 day", 168 to "1 week", 0 to "Never").forEach { (h, l) -> FilterChip(hours == h, { hours = h }, { Text(l) }) }
             }
             LocalNav.current.let { nav -> TextButton(onClick = { onDone(); nav.navigate("siteplan?at=" + Uri.encode("%.5f,%.5f".format(java.util.Locale.US, lat, lon))) }) { Text(tr("Plan a repeater here")) } }
+            if (linkLabel != null) TextButton(onClick = { onDone(); onLink() }) { Text(linkLabel) }
             if (!canShare) Text(tr("Connect a Meshtastic radio to share pins. The pin is kept on this phone either way."), style = MaterialTheme.typography.labelSmall)
         } },
         confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {

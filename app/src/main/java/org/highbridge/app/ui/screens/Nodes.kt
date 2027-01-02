@@ -270,7 +270,10 @@ fun NodeDetailScreen(key: String) {
                             Text(org.highbridge.app.ui.Aqi.line(q), fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    rs.forEach { r -> Text(org.highbridge.app.ui.Readings.line(r)) }
+                    rs.forEach { r ->
+                        Text(org.highbridge.app.ui.Readings.line(r))
+                        org.highbridge.app.ui.GasScale(r, app.prefs::checkup, app.prefs::setCheckup)
+                    }
                 }
             }
             if (proto == ProtocolType.MESHTASTIC) NeighborsCard(n.id)
