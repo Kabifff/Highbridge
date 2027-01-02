@@ -283,7 +283,7 @@ fun ChannelQrDialog(c: EncryptedChannel, onDismiss: () -> Unit) {
                 c.protocol == ProtocolType.MESHCORE -> "Works in Highbridge and the MeshCore app. Anyone who scans it can read and post here, so only show it to people you trust."
                 else -> "Anyone who scans this can read and post on this channel. Only show it to people you trust."
             }, fontSize = 12.sp)
-            QrActions(bmp, code)
+            QrActions(bmp, code, c.name)
             if (org.highbridge.app.nfc.NfcShare.available(ctx)) TextButton(onClick = { nfc = true }) { Text(tr("Write to an NFC tag")) }
         } })
 }

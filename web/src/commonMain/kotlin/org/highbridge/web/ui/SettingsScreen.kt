@@ -165,6 +165,9 @@ fun SettingsScreen(hub: WebHub) {
             Spacer(Modifier.height(4.dp))
             Text(Browser.aboutLine(),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var license by remember { mutableStateOf(false) }
+            TextButton(onClick = { license = !license }) { Text("QR Code Kotlin 4.5.0 · MIT license") }
+            if (license) Text(org.highbridge.web.QR_LICENSE, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { Browser.open(Texts.DOWNLOAD_URL) }) { Text("Get the apps") }

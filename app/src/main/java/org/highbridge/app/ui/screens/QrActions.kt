@@ -44,11 +44,32 @@ internal fun qrImageIntent(
 }
 
 @Composable
-internal fun QrActions(bitmap: Bitmap, link: String) {
+internal fun QrActions(bitmap: Bitmap, link: String, caption: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     fun failed() = Toast.makeText(ctx, "Could not open the QR action.", Toast.LENGTH_SHORT).show()
+    var pending by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val label = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val snapshot = pending
+        pending = null
+        if (uri != null && snapshot != null) scope.launch {
+            busy = true
+            try {
+                withContext(Dispatchers.IO) {
+                    val bytes = org.highbridge.app.pro.field.QrLabel.pdf(snapshot.first, snapshot.second)
+                    checkNotNull(ctx.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                }
+                Toast.makeText(ctx, "Saved 30 mm label. Print at actual size.", Toast.LENGTH_SHORT).show()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed()
+            } finally { busy = false }
+        } else if (uri != null) failed()
+    }
     Row {
         TextButton(enabled = !busy, onClick = {
             busy = true
@@ -72,4 +93,8 @@ internal fun QrActions(bitmap: Bitmap, link: String) {
             }.onFailure { failed() }
         }) { Text("Print QR") }
     }
+    TextButton(enabled = !busy && pending == null, onClick = {
+        pending = link to caption
+        runCatching { label.launch("Highbridge-label.pdf") }.onFailure { pending = null; failed() }
+    }) { Text("Save 30 mm label (PDF)") }
 }

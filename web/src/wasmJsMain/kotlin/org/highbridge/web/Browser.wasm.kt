@@ -10,6 +10,14 @@ import kotlin.js.Promise
 private fun jsPost(url: String, body: String): Promise<JsAny?> =
     js("fetch(url, { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' }, body: body }).then(r => r.text().then(t => r.status + '\\n' + t))")
 private fun jsResultText(v: JsAny): String = js("String(v)")
+private fun downloadQr(dataUrl: String): Unit = js("""{
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = 'Highbridge-QR.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+}""")
 private fun jsOnErrors(cb: (String) -> Unit): Unit = js("""{
   window.addEventListener('error', e => cb(String((e && e.message) || 'Script error') + (e && e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')));
   window.addEventListener('unhandledrejection', e => cb('Unhandled: ' + String((e && e.reason && (e.reason.stack || e.reason.message)) || (e && e.reason) || 'rejection')));
@@ -74,6 +82,12 @@ actual object Browser {
     }
     actual fun open(url: String) = jsOpen(url)
     actual fun copy(text: String) = jsCopy(text)
+    actual fun exportQr(link: String): String {
+        val png = qrImage(link).decodeToString()
+        check(png.startsWith("data:image/png;base64,"))
+        downloadQr(png)
+        return "QR image download requested"
+    }
     actual fun onLeave(cb: () -> Unit) = jsOnUnload(cb)
     /** The page's own background and the browser's toolbar colour, to match the app's theme. */
     actual fun setPageColors(dark: Boolean, oled: Boolean) = when {

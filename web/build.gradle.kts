@@ -116,6 +116,7 @@ kotlin {
             kotlin.srcDir(versionSource)
             dependencies {
                 implementation(project(":core"))
+                implementation("io.github.g0dkar:qrcode-kotlin:4.5.0")
                 implementation(compose.runtime)
                 implementation(compose.foundation)
                 implementation(compose.material3)

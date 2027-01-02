@@ -123,6 +123,10 @@ private class QuietStream : StreamLink {
  */
 @OptIn(ExperimentalTestApi::class)
 class ScreensTest {
+    @Test fun channelQrIsLocalPng() {
+        val bytes = qrImage("https://meshtastic.org/e/#example-test-only")
+        assertTrue(bytes.take(8) == listOf(137,80,78,71,13,10,26,10).map { it.toByte() })
+    }
     private val scope = CoroutineScope(SupervisorJob() + RadioThread.dispatcher)
     private val hub = WebHub(Store(scope), scope)
 

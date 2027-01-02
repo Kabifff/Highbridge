@@ -11,6 +11,15 @@ import org.highbridge.core.protocol.MeshNode
 import org.highbridge.core.protocol.ProtocolType
 
 class RadioMathTest {
+    @Test fun reflectorDirectorySkipsMalformedAndEncryptedEntries() {
+        val rows = M17Directory.parse("""{"reflectors":[
+            {"designator":"M17-ABC","modules":["A","B","C","C","!"],"encrypted":["B"]},
+            {"designator":"M17-XYZ","modules":["D"],"encrypted":["D"]},
+            {"designator":"bad","modules":["A"]}
+        ]}""")
+        assertEquals("M17-ABC", rows.single().code)
+        assertEquals(listOf("A","C"), rows.single().modules)
+    }
     @Test fun brokerTrustIsIsolatedAndHandlesEmptyStores() {
         val default = javax.net.ssl.SSLContext.getDefault()
         assertNull(BrokerTrust.combined(emptyList()))

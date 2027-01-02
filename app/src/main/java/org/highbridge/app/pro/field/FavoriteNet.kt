@@ -123,7 +123,11 @@ internal fun Favorites(file: File, export: @Composable (FavoriteNet) -> Unit) {
     OutlinedButton(enabled = nets != null && !busy, onClick = { edit = !edit }) { Text(if (edit) "Cancel" else "Add weekly net") }
     if (edit) {
         OutlinedTextField(name,{ name = it.take(48) },singleLine=true,label={ Text("Net name") })
-        NetChoice("Network",network,FavoriteNet.networks.keys.toList()) { network = it }
+        NetChoice("Network",network,FavoriteNet.networks.keys.toList()) {
+            if (network != it) target = ""
+            network = it
+        }
+        if (network == "M17") ReflectorPicker { target = it }
         OutlinedTextField(target,{ target = it.take(48) },singleLine=true,label={ Text("Frequency, node, talkgroup or reflector") })
         NetChoice("Day",day.name,DayOfWeek.values().map { it.name }) { day = DayOfWeek.valueOf(it) }
         OutlinedTextField(time,{ time = it.take(5) },singleLine=true,label={ Text("UTC time (HH:mm)") })
