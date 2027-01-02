@@ -27,6 +27,13 @@ import java.util.zip.CRC32
 import java.util.zip.Deflater
 
 class SitePlanTest {
+    @Test fun mapEndpoints() {
+        fun points(text: String) = org.highbridge.app.ui.screens.siteCoordinates(text)
+        assertEquals(listOf(45.0 to -93.0), points("45,-93"))
+        assertEquals(listOf(45.0 to -93.0, 46.0 to -94.0), points("45,-93,46,-94"))
+        for (invalid in listOf("45,NaN", "45,-93,abc,2", "1,2,3", "1,2,3,181")) assertTrue(points(invalid).isEmpty())
+    }
+
     private val flat = Ground { _, _ -> 250.0 }
     private val lat = 44.95; private val lon = -93.10
     private val radio = LinkModel.Radio(clutter = LinkModel.Clutter.OPEN)
@@ -93,6 +100,8 @@ class SitePlanTest {
 
     @Test fun savedPlansSurvive() {
         val l = listOf(SitePlanner.Saved("Mom's \"roof\"", 44.9, -93.1, 8.0, 71, 5L))
+        val linked = l + l.first().copy(sourceKey = "1234abcd")
+        assertEquals(linked, SitePlanner.decode(SitePlanner.encode(linked)))
         assertEquals(l, SitePlanner.decode(SitePlanner.encode(l))); assertTrue(SitePlanner.decode("nonsense").isEmpty())
     }
 

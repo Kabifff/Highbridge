@@ -163,12 +163,12 @@ object SitePlanner {
 
     // ------------------------------------------------------------------ saved plans
 
-    data class Saved(val name: String, val lat: Double, val lon: Double, val heightM: Double, val score: Int, val timeMs: Long)
+    data class Saved(val name: String, val lat: Double, val lon: Double, val heightM: Double, val score: Int, val timeMs: Long, val sourceKey: String? = null)
     fun decode(s: String?): List<Saved> = runCatching {
         val a = JSONArray(s ?: "[]")
-        (0 until a.length()).map { a.getJSONObject(it) }.map { Saved(it.getString("n"), it.getDouble("la"), it.getDouble("lo"), it.getDouble("h"), it.getInt("s"), it.getLong("t")) }
+        (0 until a.length()).map { a.getJSONObject(it) }.map { Saved(it.getString("n"), it.getDouble("la"), it.getDouble("lo"), it.getDouble("h"), it.getInt("s"), it.getLong("t"), it.optString("node").takeIf { key -> key.isNotBlank() }) }
     }.getOrDefault(emptyList())
-    fun encode(l: List<Saved>): String = JSONArray().also { a -> l.take(50).forEach { a.put(JSONObject().put("n", it.name).put("la", it.lat).put("lo", it.lon).put("h", it.heightM).put("s", it.score).put("t", it.timeMs)) } }.toString()
+    fun encode(l: List<Saved>): String = JSONArray().also { a -> l.take(50).forEach { a.put(JSONObject().put("n", it.name).put("la", it.lat).put("lo", it.lon).put("h", it.heightM).put("s", it.score).put("t", it.timeMs).put("node", it.sourceKey)) } }.toString()
 }
 
 /** The skyline around a place, and which repeaters stand above it. */

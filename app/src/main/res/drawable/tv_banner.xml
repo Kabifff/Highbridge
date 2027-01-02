@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp" android:height="90dp" android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#204C39" android:pathData="M0,0H320V180H0Z" />
+    <group android:translateX="106" android:translateY="2">
+    <!-- The High Bridge arch over the river, with a gold signal dot. Safe zone is the middle 66dp. -->
+    <path android:fillColor="#FDF6EC" android:pathData="M27,45h54v5h-54z" />
+    <path android:strokeColor="#FDF6EC" android:strokeWidth="5" android:fillColor="#00000000" android:pathData="M36,81 Q54,22 72,81" />
+    <path android:strokeColor="#FDF6EC" android:strokeWidth="3" android:pathData="M42,50V61 M48,50V52 M60,50V52 M66,50V61" />
+    <path android:fillColor="#7CC3E0" android:pathData="M29,79h50a2.5,2.5 0,0 1,0 5h-50a2.5,2.5 0,0 1,0 -5z" />
+    <path android:fillColor="#F0A030" android:pathData="M54,30m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    </group>
+    <!-- HIGHBRIDGE -->
+    <group android:translateX="39" android:translateY="108">
+        <path android:fillColor="#00000000" android:strokeColor="#FDF6EC" android:strokeWidth="4"
+            android:pathData="M0,0V28 M16,0V28 M0,14H16 M31,0V28
+                M60,5Q59,1 53,1Q44,1 44,14Q44,27 53,27Q58,27 60,24V15H52
+                M71,0V28 M87,0V28 M71,14H87
+                M99,2V26H107Q115,26 115,20Q115,14 107,14H99H107Q114,14 114,8Q114,2 107,2Z
+                M126,28V2H134Q142,2 142,9Q142,16 134,16H126 M134,16L143,28
+                M155,0V28 M168,2V26H174Q185,26 185,14Q185,2 174,2Z
+                M212,5Q211,1 205,1Q196,1 196,14Q196,27 205,27Q210,27 212,24V15H204
+                M240,2H224V26H240 M224,14H238" />
+    </group>
+</vector>

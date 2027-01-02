@@ -57,7 +57,7 @@ val sharedSources by tasks.registering(Sync::class) {
             "org/highbridge/app/ui/MtSettingsPanel.kt", "org/highbridge/app/ui/PosixTz.kt", "org/highbridge/app/ui/MtFieldSpec.kt", "org/highbridge/app/ui/BugReport.kt",
             "org/highbridge/app/ui/I18nMt.kt", "org/highbridge/app/pro/MorseKeying.kt", "org/highbridge/app/ui/MorseTyper.kt", "org/highbridge/app/ui/I18nButtons.kt", "org/highbridge/app/ui/MeshExtras.kt", "org/highbridge/app/ui/HistoryCharts.kt", "org/highbridge/app/ui/I18nExtras.kt", "org/highbridge/app/ui/BridgeUi.kt",
             "org/highbridge/app/ui/CrashReports.kt", "org/highbridge/app/ui/CrashReportUi.kt",
-            "org/highbridge/app/ui/LocalPrefs.kt", "org/highbridge/app/ui/I18nParity.kt",
+            "org/highbridge/app/ui/LocalPrefs.kt", "org/highbridge/app/ui/GasScale.kt", "org/highbridge/app/ui/I18nParity.kt",
             "org/highbridge/app/ui/MessageFormat.kt", "org/highbridge/app/ui/I18nParity2.kt", "org/highbridge/app/ui/I18nFr.kt", "org/highbridge/app/ui/I18nDe.kt",
             "org/highbridge/app/ui/LockdownPanel.kt", "org/highbridge/app/ui/I18nFirmware.kt",
             "org/highbridge/app/ui/RadioScreenMirror.kt", "org/highbridge/app/ui/BeaconInvites.kt", "org/highbridge/app/ui/I18nV20.kt", "org/highbridge/app/ui/I18nWardrive.kt",

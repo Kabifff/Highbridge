@@ -193,6 +193,8 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
     val app = HighbridgeApp.instance
     val ctx = LocalContext.current
     val nav = rememberNavController()
+    val tv = org.highbridge.app.ui.screens.isTelevision(ctx)
+    val home = if (tv) "tv" else "chats"
     val onboarded by app.prefs.onboarded.collectAsState()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -244,7 +246,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                         scope.launch { drawer.close() }
                         if (nav.currentDestination?.route == r) return
                         if (here == r) { nav.popBackStack(r, inclusive = false); return }   // back up to it from one of its own pages
-                        if (tabs.any { it.route == r }) nav.navigate(r) { popUpTo("chats"); launchSingleTop = true } else nav.navigate(r) { launchSingleTop = true }
+                        if (tabs.any { it.route == r }) nav.navigate(r) { popUpTo(home); launchSingleTop = true } else nav.navigate(r) { launchSingleTop = true }
                     }
                     @Composable fun item(r: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector) =
                         NavigationDrawerItem(label = { Text(label) }, icon = { Icon(icon, null) }, selected = here == r, onClick = { go(r) },
@@ -288,7 +290,7 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
             androidx.compose.runtime.CompositionLocalProvider(org.highbridge.app.ui.LocalOpenDrawer provides
                 (if (onboarded && route != "welcome") ({ scope.launch { drawer.open() } }) else null)) {
             Scaffold(modifier = Modifier.printGrain(), containerColor = MaterialTheme.colorScheme.background, bottomBar = {
-                if (onboarded && tabs.any { it.route == route }) NavigationBar(
+                if (!tv && onboarded && tabs.any { it.route == route }) NavigationBar(
                     containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp,
                     modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                 ) {
@@ -324,8 +326,9 @@ fun HighbridgeRoot(pendingRoute: String?, consumed: () -> Unit) {
                 }
             }) { pad ->
                 Box(Modifier.padding(pad).fillMaxSize()) {
-                    val start = remember { if (onboarded) "chats" else "welcome" }
+                    val start = remember { if (onboarded) home else "welcome" }
                     NavHost(nav, startDestination = start) {
+                        composable("tv") { org.highbridge.app.ui.screens.TvHome { nav.navigate(it) { launchSingleTop = true } } }
                         composable("welcome") { WelcomeScreen() }
                         composable("chats") { ChatsScreen(openDrawer = { scope.launch { drawer.open() } }) }
                         composable("chat/{c}") { ChatScreen(Uri.decode(it.arguments?.getString("c") ?: "")) }

@@ -151,14 +151,16 @@ object ChannelRetention {
 /** Sensor readings, translated: "PM2.5", "Wind speed", "Temperature probe 2". Shared with the desktop app. */
 object Readings {
     // Meshtastic design #53, rules 12–13. These are relative gas indexes, not AQI.
+    fun gasLimits(name: String): List<Int>? = when (name) {
+        "VOC index" -> listOf(100, 250, 400)
+        "NOx index" -> listOf(20, 150, 300)
+        else -> null
+    }
+
     fun gasBand(r: SensorReading): String? {
         val v = r.value
         if (!v.isFinite() || v <= 0 || v > 500) return null
-        val limits = when (r.name) {
-            "VOC index" -> listOf(100, 250, 400)
-            "NOx index" -> listOf(20, 150, 300)
-            else -> return null
-        }
+        val limits = gasLimits(r.name) ?: return null
         return when {
             v <= limits[0] -> "Normal"
             v <= limits[1] -> "Moderate"

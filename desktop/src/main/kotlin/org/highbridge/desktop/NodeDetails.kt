@@ -142,7 +142,10 @@ fun NodeDetails(hub: Hub, nav: Nav, key: String, onClose: () -> Unit) {
             val sensors = remember(readings) { hub.latestReadings(key) }
             if (sensors.isNotEmpty()) {
                 Text("Sensor readings", fontWeight = FontWeight.SemiBold)
-                sensors.forEach { r -> SelectionContainer { RawText(org.highbridge.app.ui.Readings.line(r)) } }
+                sensors.forEach { r ->
+                    SelectionContainer { RawText(org.highbridge.app.ui.Readings.line(r)) }
+                    org.highbridge.app.ui.GasScale(r, { settings.checkup[it] }) { k, v -> hub.saveCheckup(k, v) }
+                }
             }
             Spark("Battery %", readings.mapNotNull { r -> r.batteryPct?.takeIf { it in 0..100 }?.toFloat() }, Color(0xFF2E7D32))
             Spark("Temperature °C", readings.mapNotNull { it.temperatureC }, Color(0xFFD84315))

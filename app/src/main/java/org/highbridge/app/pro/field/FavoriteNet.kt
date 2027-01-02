@@ -6,6 +6,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -28,6 +30,11 @@ data class FavoriteNet(val name: String, val network: String, val target: String
         val start = date.atTime(time).toInstant(ZoneOffset.UTC)
         return if (start < now) start.plusSeconds(604800) else start
     }
+    /** Use the same one-hour window as the exported event, including across midnight. */
+    fun windowStart(now: Instant): Instant = next(now.minusSeconds(3600).plusNanos(1))
+
+    fun directory(): String = if (network == "RF") "https://qso1.net/nets"
+        else "https://qso1.net/nets/" + network.lowercase(java.util.Locale.ROOT)
     fun calendar(now: Instant = Instant.now()): String {
         val fmt = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'", java.util.Locale.ROOT).withZone(ZoneOffset.UTC)
         val start = next(now)
@@ -47,7 +54,7 @@ data class FavoriteNet(val name: String, val network: String, val target: String
         val id = UUID.nameUUIDFromBytes(listOf(name,network,target,day,time).joinToString("\u0000").toByteArray())
         return listOf("BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Highbridge//Net control//EN","BEGIN:VEVENT",
             "UID:$id@highbridge","DTSTAMP:${fmt.format(now)}","DTSTART:${fmt.format(start)}","DURATION:PT1H",
-            "RRULE:FREQ=WEEKLY",line("SUMMARY:$name"),line("DESCRIPTION:$network · $target"),
+            "RRULE:FREQ=WEEKLY",line("SUMMARY:$name"),line("DESCRIPTION:$network · $target"),"URL:${directory()}",
             "BEGIN:VALARM","ACTION:DISPLAY","TRIGGER:-PT10M",line("DESCRIPTION:$name starts in 10 minutes"),
             "END:VALARM","END:VEVENT","END:VCALENDAR").joinToString("\r\n", postfix = "\r\n")
     }
@@ -84,6 +91,14 @@ internal fun Favorites(file: File, export: @Composable (FavoriteNet) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(nets.isNullOrEmpty()) {
+        while (!nets.isNullOrEmpty()) {
+            now = Instant.now()
+            kotlinx.coroutines.delay(60_000L - Math.floorMod(now.toEpochMilli(), 60_000L))
+        }
+    }
     val scope = rememberCoroutineScope()
     LaunchedEffect(file) {
         runCatching { withContext(Dispatchers.IO) { FavoriteNet.read(file) } }
@@ -119,10 +134,27 @@ internal fun Favorites(file: File, export: @Composable (FavoriteNet) -> Unit) {
         }) { Text("Save favorite") }
     }
     if (note.isNotBlank()) Text(note)
-    nets.orEmpty().forEach { net -> key(net) {
+    nets.orEmpty().sortedBy { it.windowStart(now) }.forEach { net -> key(net) {
         Text(net.name,style=MaterialTheme.typography.titleSmall)
         Text("${net.day} ${net.time} UTC · ${net.network} · ${net.target}")
+        val start = net.windowStart(now)
+        val local = start.atZone(ZoneId.systemDefault())
+        val minutes = (Duration.between(now, start).toMillis() + 59_999) / 60_000
+        Text(when {
+            start <= now -> "Scheduled now · check the directory for live status"
+            minutes <= 10 -> "Starts in $minutes min"
+            else -> local.format(DateTimeFormatter.ofPattern("EEE, MMM d · HH:mm z"))
+        }, color = MaterialTheme.colorScheme.primary)
         export(net)
+        Row {
+            TextButton(onClick = {
+                runCatching { uri.openUri(net.directory()) }.onFailure { note = "Open ${net.directory()} in a browser." }
+            }) { Text("Find nets ↗") }
+            TextButton(onClick = {
+                clipboard.setText(AnnotatedString(net.target))
+                note = "Destination copied."
+            }) { Text("Copy destination") }
+        }
         Row {
             val link = FavoriteNet.networks.getValue(net.network)
             if (link.isNotEmpty()) TextButton(onClick = {
